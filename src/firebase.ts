@@ -1,0 +1,864 @@
+import {getApp, getApps, initializeApp} from 'firebase/app';
+import {getAuth} from 'firebase/auth';
+import {
+  Timestamp,
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  getFirestore,
+  initializeFirestore,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import type {DocumentSnapshot, Firestore, FirestoreSettings} from 'firebase/firestore';
+import firebaseConfig from '@/firebase-applet-config.json';
+import type {Booking, BookingStatus, CourierDispatch, CourierMode, CustomerRecord, PartnerProfile} from './types';
+
+export const BOOKINGS_COLLECTION = 'bookings';
+export const SSPART_BOOKINGS_COLLECTION = 'sspart_bookings';
+export const SSPART_PARTNERS_COLLECTION = 'sspart_partners';
+export const SSPART_COURIER_DISPATCH_COLLECTION = 'sspart_courier_dispatch';
+export const CUSTOMERS_COLLECTION = 'customers';
+export const BOOKING_EPOCH = 2;
+
+const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+
+type ExtendedFirestoreSettings = FirestoreSettings & {
+  useFetchStreams?: boolean;
+};
+
+function createDb(): Firestore {
+  const useSameOriginProxy =
+    typeof window !== 'undefined' &&
+    Boolean(window.location?.host) &&
+    (/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname) ||
+      /\.run\.app$/i.test(window.location.hostname));
+
+  const settings: ExtendedFirestoreSettings = {
+    experimentalForceLongPolling: true,
+    ignoreUndefinedProperties: true,
+    useFetchStreams: true,
+    ...(useSameOriginProxy
+      ? {
+          host: window.location.host,
+          ssl: window.location.protocol === 'https:',
+        }
+      : {}),
+  };
+
+  try {
+    return initializeFirestore(app, settings, firebaseConfig.firestoreDatabaseId);
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
+export const db = createDb();
+export const auth = getAuth(app);
+
+export const FIELD_LIMITS = {
+  ownerUidPattern: /^cust_[a-zA-Z0-9_\-]+$/,
+  ownerUidMax: 128,
+  serviceIdPattern: /^[a-zA-Z0-9_\-]+$/,
+  serviceIdMax: 40,
+  serviceTitleMax: 120,
+  customerMax: 100,
+  emailMax: 160,
+  phonePattern: /^[0-9]{10,15}$/,
+  phoneMax: 15,
+  addressMax: 400,
+  localityMax: 120,
+  notesMax: 400,
+  timeSlotMax: 40,
+  createdAtLabelMax: 60,
+} as const;
+
+export const PARTNER_LIMITS = {
+  uidPattern: /^rider_[0-9]{10}$/,
+  uidMax: 128,
+  partnerIdPattern: /^SSP-[0-9]{4}$/,
+  nameMax: 100,
+  phonePattern: /^[0-9]{10,15}$/,
+  areaMax: 120,
+  bikeNumberMax: 30,
+  passwordHashPattern: /^pbkdf2\$[0-9a-f]{32}\$[0-9a-f]{64}$/,
+  passwordHashMax: 140,
+} as const;
+
+export const DISPATCH_LIMITS = {
+  localityMax: 120,
+  itemSummaryMax: 200,
+  createdAtLabelMax: 60,
+} as const;
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const u = auth.currentUser;
+  const info = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: u?.uid ?? null,
+      email: u?.email ?? null,
+      emailVerified: u?.emailVerified ?? null,
+      isAnonymous: u?.isAnonymous ?? null,
+      tenantId: u?.tenantId ?? null,
+      providerInfo:
+        u?.providerData.map((p) => ({
+          providerId: p.providerId,
+          email: p.email,
+        })) ?? [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(info));
+  throw new Error(JSON.stringify(info));
+}
+
+async function testConnection() {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+void testConnection();
+
+function clampStr(val: string, max: number): string {
+  return val.trim().slice(0, max);
+}
+
+export interface BookingCreateInput {
+  orderNumber: number;
+  bookingId?: string;
+  trackingId?: string;
+  serviceId: string;
+  serviceTe: string;
+  serviceEn: string;
+  customer: string;
+  phone: string;
+  address: string;
+  pickupLocality?: string;
+  dropLocality?: string;
+  pickupLat?: number;
+  pickupLng?: number;
+  dropLat?: number;
+  dropLng?: number;
+  pickupOtp?: string;
+  courierMode?: CourierMode;
+  distanceKm?: number;
+  estimatedAmount: number;
+  timeSlot: string;
+  notes?: string;
+  type: 'courier' | 'service';
+  createdAtLabel: string;
+}
+
+export function buildBookingPayload(input: BookingCreateInput, ownerUid: string): Record<string, unknown> {
+  const cleanPhone = input.phone.replace(/\D/g, '').slice(-10);
+  if (!FIELD_LIMITS.phonePattern.test(cleanPhone)) {
+    throw new Error('Invalid customer phone number format.');
+  }
+  if (!FIELD_LIMITS.serviceIdPattern.test(input.serviceId)) {
+    throw new Error('Invalid service identifier.');
+  }
+  const cleanOwnerUid = clampStr(ownerUid, FIELD_LIMITS.ownerUidMax);
+  if (!FIELD_LIMITS.ownerUidPattern.test(cleanOwnerUid)) {
+    throw new Error('Invalid customer device identifier.');
+  }
+
+  const orderNumber = Math.max(1000, Math.min(99999999, Math.round(input.orderNumber)));
+  const cleanCustomer = clampStr(input.customer, FIELD_LIMITS.customerMax) || 'Customer';
+  const cleanAddress = clampStr(input.address, FIELD_LIMITS.addressMax) || 'Hyderabad';
+  const cleanPickup =
+    clampStr(input.pickupLocality?.trim() || cleanAddress, FIELD_LIMITS.addressMax) || 'Hyderabad';
+  const cleanDrop =
+    clampStr(
+      input.dropLocality?.trim() || (input.type === 'courier' ? cleanAddress : 'Home Service Visit'),
+      FIELD_LIMITS.addressMax
+    ) || 'Hyderabad';
+  const fareAmount = Math.max(0, Math.min(100000, Math.round(input.estimatedAmount)));
+  const trackingId = clampStr(input.trackingId?.trim() || `SSP-${orderNumber}`, 64);
+
+  const payload: Record<string, unknown> = {
+    orderNumber,
+    trackingId,
+    ownerUid: cleanOwnerUid,
+    serviceId: clampStr(input.serviceId, FIELD_LIMITS.serviceIdMax),
+    serviceTe: clampStr(input.serviceTe, FIELD_LIMITS.serviceTitleMax) || 'Service',
+    serviceEn: clampStr(input.serviceEn, FIELD_LIMITS.serviceTitleMax) || 'Service',
+    customer: cleanCustomer,
+    customerName: cleanCustomer,
+    phone: cleanPhone,
+    customerPhone: cleanPhone,
+    address: cleanAddress,
+    pickup: cleanPickup,
+    drop: cleanDrop,
+    estimatedAmount: fareAmount,
+    fare: fareAmount,
+    timeSlot: clampStr(input.timeSlot, FIELD_LIMITS.timeSlotMax) || 'asap',
+    type: input.type,
+    status: 'pending',
+    createdAtLabel: clampStr(input.createdAtLabel, FIELD_LIMITS.createdAtLabelMax),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    bookingEpoch: BOOKING_EPOCH,
+  };
+
+  if (input.bookingId?.trim()) {
+    payload.bookingId = clampStr(input.bookingId.trim(), FIELD_LIMITS.ownerUidMax);
+  }
+  if (input.pickupLocality?.trim()) {
+    payload.pickupLocality = clampStr(input.pickupLocality, FIELD_LIMITS.localityMax);
+  }
+  if (input.dropLocality?.trim()) {
+    payload.dropLocality = clampStr(input.dropLocality, FIELD_LIMITS.localityMax);
+  }
+  if (
+    typeof input.pickupLat === 'number' &&
+    !Number.isNaN(input.pickupLat) &&
+    input.pickupLat >= -90 &&
+    input.pickupLat <= 90
+  ) {
+    payload.pickupLat = Number(input.pickupLat.toFixed(6));
+  }
+  if (
+    typeof input.pickupLng === 'number' &&
+    !Number.isNaN(input.pickupLng) &&
+    input.pickupLng >= -180 &&
+    input.pickupLng <= 180
+  ) {
+    payload.pickupLng = Number(input.pickupLng.toFixed(6));
+  }
+  if (
+    typeof input.dropLat === 'number' &&
+    !Number.isNaN(input.dropLat) &&
+    input.dropLat >= -90 &&
+    input.dropLat <= 90
+  ) {
+    payload.dropLat = Number(input.dropLat.toFixed(6));
+  }
+  if (
+    typeof input.dropLng === 'number' &&
+    !Number.isNaN(input.dropLng) &&
+    input.dropLng >= -180 &&
+    input.dropLng <= 180
+  ) {
+    payload.dropLng = Number(input.dropLng.toFixed(6));
+  }
+  if (input.pickupOtp && /^[0-9]{4}$/.test(input.pickupOtp.trim())) {
+    payload.pickupOtp = input.pickupOtp.trim();
+  }
+  if (input.courierMode) {
+    payload.courierMode = input.courierMode;
+  }
+  if (typeof input.distanceKm === 'number' && !Number.isNaN(input.distanceKm)) {
+    payload.distanceKm = Math.max(1, Math.min(200, Math.round(input.distanceKm * 10) / 10));
+  }
+  if (input.notes?.trim()) {
+    payload.notes = clampStr(input.notes, FIELD_LIMITS.notesMax);
+  }
+
+  return payload;
+}
+
+export function buildLegacyBookingPayload(
+  bookingId: string,
+  input: BookingCreateInput,
+  ownerUid: string
+): Record<string, unknown> {
+  const cleanPhone = input.phone.replace(/\D/g, '').slice(-10);
+  if (!FIELD_LIMITS.phonePattern.test(cleanPhone)) {
+    throw new Error('Invalid customer phone number format.');
+  }
+  const cleanOwnerUid = clampStr(ownerUid, FIELD_LIMITS.ownerUidMax);
+  const orderNumber = Math.max(1000, Math.min(99999999, Math.round(input.orderNumber)));
+  const trackingId = clampStr(input.trackingId?.trim() || `SSP-${orderNumber}`, 64);
+  const cleanCustomer = clampStr(input.customer, FIELD_LIMITS.customerMax) || 'Customer';
+  const cleanAddress = clampStr(input.address, FIELD_LIMITS.addressMax) || 'Hyderabad';
+  const cleanPickupLoc =
+    clampStr(input.pickupLocality?.trim() || cleanAddress, 200) || 'Hyderabad Pickup';
+  const cleanDropLoc =
+    clampStr(
+      input.dropLocality?.trim() || (input.type === 'courier' ? cleanAddress : 'Home Service Visit'),
+      200
+    ) || 'Hyderabad Drop';
+  const fareAmount = Math.max(0, Math.min(100000, Math.round(input.estimatedAmount)));
+
+  const payload: Record<string, unknown> = {
+    orderNumber,
+    bookingId: clampStr(bookingId, FIELD_LIMITS.ownerUidMax),
+    trackingId,
+    ownerUid: cleanOwnerUid,
+    serviceId: clampStr(input.serviceId, 64),
+    serviceEn: clampStr(input.serviceEn, 120) || 'Service',
+    serviceTe: clampStr(input.serviceTe, 120) || 'Service',
+    type: input.type,
+    customer: cleanCustomer,
+    customerName: cleanCustomer,
+    phone: cleanPhone,
+    customerPhone: cleanPhone,
+    pickup: cleanPickupLoc,
+    drop: cleanDropLoc,
+    pickupLocality: cleanPickupLoc,
+    dropLocality: cleanDropLoc,
+    pickupAddress: clampStr(input.pickupLocality?.trim() || cleanAddress, 300) || 'Hyderabad',
+    dropAddress: clampStr(cleanDropLoc, 300) || 'Hyderabad',
+    address: cleanAddress,
+    estimatedAmount: fareAmount,
+    fare: fareAmount,
+    timeSlot: clampStr(input.timeSlot, 120) || 'asap',
+    status: 'pending',
+    createdAtLabel: clampStr(input.createdAtLabel, FIELD_LIMITS.createdAtLabelMax),
+    bookingEpoch: BOOKING_EPOCH,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (
+    typeof input.pickupLat === 'number' &&
+    !Number.isNaN(input.pickupLat) &&
+    input.pickupLat >= -90 &&
+    input.pickupLat <= 90
+  ) {
+    payload.pickupLat = Number(input.pickupLat.toFixed(6));
+  }
+  if (
+    typeof input.pickupLng === 'number' &&
+    !Number.isNaN(input.pickupLng) &&
+    input.pickupLng >= -180 &&
+    input.pickupLng <= 180
+  ) {
+    payload.pickupLng = Number(input.pickupLng.toFixed(6));
+  }
+  if (
+    typeof input.dropLat === 'number' &&
+    !Number.isNaN(input.dropLat) &&
+    input.dropLat >= -90 &&
+    input.dropLat <= 90
+  ) {
+    payload.dropLat = Number(input.dropLat.toFixed(6));
+  }
+  if (
+    typeof input.dropLng === 'number' &&
+    !Number.isNaN(input.dropLng) &&
+    input.dropLng >= -180 &&
+    input.dropLng <= 180
+  ) {
+    payload.dropLng = Number(input.dropLng.toFixed(6));
+  }
+  if (input.pickupOtp && /^[0-9]{4}$/.test(input.pickupOtp.trim())) {
+    payload.pickupOtp = input.pickupOtp.trim();
+  }
+  if (input.courierMode) {
+    payload.courierMode = input.courierMode;
+  }
+  if (typeof input.distanceKm === 'number' && !Number.isNaN(input.distanceKm)) {
+    payload.distanceKm = Math.max(0, Math.min(500, Math.round(input.distanceKm * 10) / 10));
+  }
+  if (input.notes?.trim()) {
+    payload.notes = clampStr(input.notes, 600);
+  }
+
+  return payload;
+}
+
+export function buildPartnerPayload(input: {
+  partnerId: string;
+  name: string;
+  phone: string;
+  area: string;
+  bikeNumber: string;
+  passwordHash: string;
+}) {
+  const cleanPhone = input.phone.replace(/\D/g, '').slice(-10);
+  if (!PARTNER_LIMITS.phonePattern.test(cleanPhone) || cleanPhone.length !== 10) {
+    throw new Error('Invalid 10-digit WhatsApp phone number.');
+  }
+  const uid = `rider_${cleanPhone}`;
+  if (!PARTNER_LIMITS.uidPattern.test(uid)) {
+    throw new Error('Invalid partner identifier.');
+  }
+  const cleanPartnerId = input.partnerId.trim().toUpperCase();
+  if (!PARTNER_LIMITS.partnerIdPattern.test(cleanPartnerId)) {
+    throw new Error('Invalid Partner ID format.');
+  }
+  const cleanBike = clampStr(input.bikeNumber.toUpperCase(), PARTNER_LIMITS.bikeNumberMax);
+  if (cleanBike.length < 2) {
+    throw new Error('Please enter a valid vehicle number.');
+  }
+  const cleanName = clampStr(input.name, PARTNER_LIMITS.nameMax);
+  const cleanArea = clampStr(input.area, PARTNER_LIMITS.areaMax);
+  if (!cleanName || !cleanArea) {
+    throw new Error('Name and Hyderabad area are required.');
+  }
+  if (!PARTNER_LIMITS.passwordHashPattern.test(input.passwordHash)) {
+    throw new Error('Invalid password credential digest.');
+  }
+
+  return {
+    uid,
+    partnerId: cleanPartnerId,
+    name: cleanName,
+    phone: cleanPhone,
+    area: cleanArea,
+    bikeNumber: cleanBike,
+    passwordHash: input.passwordHash,
+    status: 'pending' as const,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+export function buildDispatchPayload(
+  bookingId: string,
+  input: BookingCreateInput,
+  ownerUid: string
+): Record<string, unknown> {
+  const cleanOwnerUid = clampStr(ownerUid, FIELD_LIMITS.ownerUidMax);
+  if (!FIELD_LIMITS.ownerUidPattern.test(cleanOwnerUid)) {
+    throw new Error('Invalid customer device identifier.');
+  }
+  const orderNumber = Math.max(1000, Math.min(99999999, Math.round(input.orderNumber)));
+  const trackingId = clampStr(input.trackingId?.trim() || `SSP-${orderNumber}`, 64);
+  const cleanCustomer = clampStr(input.customer, FIELD_LIMITS.customerMax) || 'Customer';
+  const cleanPhone = input.phone.replace(/\D/g, '').slice(-10);
+  const pickupLocality =
+    clampStr(input.pickupLocality || 'Hyderabad Pickup', DISPATCH_LIMITS.localityMax) ||
+    'Hyderabad Pickup';
+  const dropLocality =
+    clampStr(input.dropLocality || 'Hyderabad Drop', DISPATCH_LIMITS.localityMax) ||
+    'Hyderabad Drop';
+  const fareAmount = Math.max(30, Math.min(100000, Math.round(input.estimatedAmount)));
+
+  const payload: Record<string, unknown> = {
+    orderNumber,
+    bookingId: clampStr(bookingId, FIELD_LIMITS.ownerUidMax),
+    trackingId,
+    ownerUid: cleanOwnerUid,
+    customerName: cleanCustomer,
+    customerPhone: cleanPhone,
+    pickup: pickupLocality,
+    drop: dropLocality,
+    pickupLocality,
+    dropLocality,
+    courierMode: input.courierMode || 'SpotDelivery',
+    distanceKm:
+      typeof input.distanceKm === 'number' && !Number.isNaN(input.distanceKm)
+        ? Math.max(1, Math.min(200, Math.round(input.distanceKm * 10) / 10))
+        : 3,
+    estimatedAmount: fareAmount,
+    fare: fareAmount,
+    status: 'pending',
+    createdAtLabel: clampStr(input.createdAtLabel, DISPATCH_LIMITS.createdAtLabelMax),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    bookingEpoch: BOOKING_EPOCH,
+  };
+
+  if (input.pickupOtp && /^[0-9]{4}$/.test(input.pickupOtp.trim())) {
+    payload.pickupOtp = input.pickupOtp.trim();
+  }
+  if (
+    typeof input.pickupLat === 'number' &&
+    !Number.isNaN(input.pickupLat) &&
+    input.pickupLat >= -90 &&
+    input.pickupLat <= 90
+  ) {
+    payload.pickupLat = Number(input.pickupLat.toFixed(6));
+  }
+  if (
+    typeof input.pickupLng === 'number' &&
+    !Number.isNaN(input.pickupLng) &&
+    input.pickupLng >= -180 &&
+    input.pickupLng <= 180
+  ) {
+    payload.pickupLng = Number(input.pickupLng.toFixed(6));
+  }
+  if (
+    typeof input.dropLat === 'number' &&
+    !Number.isNaN(input.dropLat) &&
+    input.dropLat >= -90 &&
+    input.dropLat <= 90
+  ) {
+    payload.dropLat = Number(input.dropLat.toFixed(6));
+  }
+  if (
+    typeof input.dropLng === 'number' &&
+    !Number.isNaN(input.dropLng) &&
+    input.dropLng >= -180 &&
+    input.dropLng <= 180
+  ) {
+    payload.dropLng = Number(input.dropLng.toFixed(6));
+  }
+  if (input.notes?.trim()) {
+    payload.itemSummary = clampStr(input.notes, DISPATCH_LIMITS.itemSummaryMax);
+  }
+
+  return payload;
+}
+
+const customerSyncQueues = new Map<string, Promise<void>>();
+
+export interface CustomerSyncInput {
+  docId: string;
+  name?: string;
+  phone?: string;
+  email?: string;
+  location?: string;
+  pickupAddress?: string;
+  lat?: number;
+  lng?: number;
+  source?: 'app_open' | 'gps' | 'login' | 'profile' | 'booking';
+  createdAtLabel?: string;
+}
+
+function isDefaultLoc(val: string): boolean {
+  const low = val.trim().toLowerCase();
+  return low === '' || low === 'hyderabad';
+}
+
+async function performCustomerSync(docId: string, input: CustomerSyncInput): Promise<void> {
+  const cleanName = clampStr(input.name ?? '', FIELD_LIMITS.customerMax);
+  const rawDigits = (input.phone ?? '').replace(/\D/g, '');
+  const cleanPhone = rawDigits.length >= 10 ? rawDigits.slice(-10) : '';
+  const cleanEmail = clampStr(input.email ?? '', FIELD_LIMITS.emailMax);
+  const rawLocation = clampStr(input.location ?? input.pickupAddress ?? '', FIELD_LIMITS.addressMax);
+  const rawPickup = clampStr(input.pickupAddress ?? input.location ?? '', FIELD_LIMITS.addressMax);
+  const nowLabel = new Date().toLocaleString([], {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const createdAtLabel = clampStr(input.createdAtLabel || nowLabel, FIELD_LIMITS.createdAtLabelMax);
+  const hasLat =
+    typeof input.lat === 'number' && !Number.isNaN(input.lat) && input.lat >= -90 && input.lat <= 90;
+  const hasLng =
+    typeof input.lng === 'number' && !Number.isNaN(input.lng) && input.lng >= -180 && input.lng <= 180;
+
+  try {
+    const ref = doc(db, CUSTOMERS_COLLECTION, docId);
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      const prev = snap.data();
+      const prevName = typeof prev.name === 'string' ? clampStr(prev.name, FIELD_LIMITS.customerMax) : '';
+      const prevDigits = typeof prev.phone === 'string' ? prev.phone.replace(/\D/g, '') : '';
+      const prevPhone = prevDigits.length >= 10 && prevDigits.length <= 15 ? prevDigits : '';
+      const prevEmail = typeof prev.email === 'string' ? clampStr(prev.email, FIELD_LIMITS.emailMax) : '';
+      const prevLoc = typeof prev.location === 'string' ? clampStr(prev.location, FIELD_LIMITS.addressMax) : '';
+      const prevPickup =
+        typeof prev.pickupAddress === 'string' ? clampStr(prev.pickupAddress, FIELD_LIMITS.addressMax) : '';
+      const prevCreatedLabel =
+        typeof prev.createdAtLabel === 'string'
+          ? clampStr(prev.createdAtLabel, FIELD_LIMITS.createdAtLabelMax)
+          : '';
+      const nextLoc = rawLocation && (!isDefaultLoc(rawLocation) || isDefaultLoc(prevLoc)) ? rawLocation : prevLoc || 'Hyderabad';
+      const nextPickup =
+        rawPickup && (!isDefaultLoc(rawPickup) || isDefaultLoc(prevPickup)) ? rawPickup : prevPickup || 'Hyderabad';
+      const justRegistered =
+        !prevPhone &&
+        Boolean(cleanPhone || cleanName || cleanEmail) &&
+        (input.source === 'login' || input.source === 'profile' || input.source === 'booking');
+
+      const updateData: Record<string, unknown> = {
+        name: cleanName || prevName,
+        phone: cleanPhone || prevPhone,
+        email: cleanEmail || prevEmail,
+        location: nextLoc,
+        pickupAddress: nextPickup,
+        source: input.source ?? 'app_open',
+        createdAtLabel: justRegistered || !prevCreatedLabel ? createdAtLabel : prevCreatedLabel,
+        lastActive: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (hasLat && input.lat !== undefined) updateData.lat = Number(input.lat.toFixed(6));
+      if (hasLng && input.lng !== undefined) updateData.lng = Number(input.lng.toFixed(6));
+      await updateDoc(ref, updateData);
+    } else {
+      const createData: Record<string, unknown> = {
+        uid: docId,
+        name: cleanName,
+        phone: cleanPhone,
+        email: cleanEmail,
+        location: rawLocation || 'Hyderabad',
+        pickupAddress: rawPickup || 'Hyderabad',
+        source: input.source ?? 'app_open',
+        createdAtLabel,
+        lastActive: serverTimestamp(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (hasLat && input.lat !== undefined) createData.lat = Number(input.lat.toFixed(6));
+      if (hasLng && input.lng !== undefined) createData.lng = Number(input.lng.toFixed(6));
+      await setDoc(ref, createData);
+    }
+  } catch (err) {
+    console.error('Customer directory sync Firestore error:', err);
+  }
+}
+
+export function syncCustomerDirectory(input: CustomerSyncInput): Promise<void> | undefined {
+  const docId = input.docId.trim().slice(0, 128);
+  if (!/^[a-zA-Z0-9_\-]+$/.test(docId)) return undefined;
+  const next = (customerSyncQueues.get(docId) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(() => performCustomerSync(docId, input));
+  customerSyncQueues.set(docId, next);
+  return next;
+}
+
+export function readTimestampMs(val: unknown): number | undefined {
+  if (val instanceof Timestamp) return val.toMillis();
+  if (val && typeof val === 'object' && 'toMillis' in val && typeof (val as {toMillis: unknown}).toMillis === 'function') {
+    return (val as {toMillis: () => number}).toMillis();
+  }
+  return undefined;
+}
+
+function pickStr(...vals: unknown[]): string | undefined {
+  for (const v of vals) {
+    if (typeof v === 'string' && v.trim()) return v.trim();
+  }
+  return undefined;
+}
+
+export function mapBookingDoc(snap: DocumentSnapshot): Booking {
+  const d = snap.data() ?? {};
+  const ts = d.createdAt;
+  const createdAtMs =
+    readTimestampMs(ts) ?? (typeof d.createdAtMs === 'number' ? d.createdAtMs : Date.now());
+  const updatedAtMs = readTimestampMs(d.updatedAt);
+  const ratedAtMs = readTimestampMs(d.ratedAt);
+  const rawMode = d.courierMode;
+  const courierMode: CourierMode | undefined =
+    rawMode === 'SpotDelivery' || rawMode === 'Courier' || rawMode === 'SameDayDelivery'
+      ? rawMode
+      : undefined;
+
+  const orderNumber =
+    typeof d.orderNumber === 'number' ? d.orderNumber : Math.floor(1000 + (createdAtMs % 9000));
+  const customerName = pickStr(d.customer, d.customerName) ?? 'Customer';
+  const customerPhone = pickStr(d.phone, d.customerPhone) ?? '';
+  const pickupLocality = pickStr(d.pickupLocality, d.pickup);
+  const dropLocality = pickStr(d.dropLocality, d.drop);
+  const fareAmount =
+    typeof d.estimatedAmount === 'number'
+      ? d.estimatedAmount
+      : typeof d.fare === 'number'
+        ? d.fare
+        : 199;
+
+  return {
+    id: orderNumber,
+    docId: snap.id,
+    bookingId: pickStr(d.bookingId) ?? snap.id,
+    trackingId: pickStr(d.trackingId) ?? `SSP-${orderNumber}`,
+    orderNumber,
+    ownerUid: typeof d.ownerUid === 'string' ? d.ownerUid : undefined,
+    serviceId: typeof d.serviceId === 'string' ? d.serviceId : 'courier',
+    serviceTe: typeof d.serviceTe === 'string' ? d.serviceTe : 'సూపర్ సర్వీస్',
+    serviceEn: typeof d.serviceEn === 'string' ? d.serviceEn : 'Service',
+    customer: customerName,
+    customerName,
+    phone: customerPhone,
+    customerPhone,
+    address:
+      pickStr(d.address) ??
+      (pickupLocality && dropLocality ? `${pickupLocality} → ${dropLocality}` : pickupLocality ?? ''),
+    pickup: pickupLocality,
+    drop: dropLocality,
+    pickupLocality,
+    dropLocality,
+    pickupLat: typeof d.pickupLat === 'number' ? d.pickupLat : undefined,
+    pickupLng: typeof d.pickupLng === 'number' ? d.pickupLng : undefined,
+    dropLat: typeof d.dropLat === 'number' ? d.dropLat : undefined,
+    dropLng: typeof d.dropLng === 'number' ? d.dropLng : undefined,
+    pickupOtp: typeof d.pickupOtp === 'string' ? d.pickupOtp : undefined,
+    courierMode,
+    distanceKm: typeof d.distanceKm === 'number' ? d.distanceKm : undefined,
+    estimatedAmount: fareAmount,
+    fare: fareAmount,
+    timeSlot: typeof d.timeSlot === 'string' ? d.timeSlot : 'now',
+    notes: typeof d.notes === 'string' ? d.notes : undefined,
+    type: d.type === 'courier' ? 'courier' : 'service',
+    status: (typeof d.status === 'string' ? d.status : 'pending') as BookingStatus,
+    createdAtLabel: typeof d.createdAtLabel === 'string' ? d.createdAtLabel : '',
+    createdAtMs,
+    updatedAtMs,
+    acceptedByUid: pickStr(d.acceptedByUid, d.riderId, d.partnerId),
+    acceptedByPartnerId: pickStr(d.acceptedByPartnerId, d.partnerId),
+    acceptedByName: pickStr(d.acceptedByName, d.partnerName, d.riderName),
+    acceptedByPhone: pickStr(d.acceptedByPhone, d.partnerPhone, d.riderPhone),
+    acceptedByBikeNumber: pickStr(d.acceptedByBikeNumber, d.bikeNumber),
+    rating: typeof d.rating === 'number' ? d.rating : undefined,
+    ratingTags: Array.isArray(d.ratingTags)
+      ? d.ratingTags.filter((t): t is string => typeof t === 'string')
+      : undefined,
+    ratingComment: typeof d.ratingComment === 'string' ? d.ratingComment : undefined,
+    ratedAtMs,
+    bookingEpoch: typeof d.bookingEpoch === 'number' ? d.bookingEpoch : undefined,
+  };
+}
+
+export function mapPartnerDoc(snap: DocumentSnapshot): PartnerProfile | null {
+  const d = snap.data();
+  if (!d) return null;
+  const createdAtMs =
+    readTimestampMs(d.createdAt) ?? (typeof d.createdAtMs === 'number' ? d.createdAtMs : Date.now());
+  const updatedAtMs = readTimestampMs(d.updatedAt) ?? createdAtMs;
+  const lastLocationAt =
+    readTimestampMs(d.lastLocationAt) ??
+    (typeof d.lastLocationAt === 'number' ? d.lastLocationAt : undefined);
+  const rawStatus = typeof d.status === 'string' ? d.status : 'pending';
+  const status: 'pending' | 'approved' | 'rejected' =
+    rawStatus === 'approved' || rawStatus === 'rejected' ? rawStatus : 'pending';
+
+  return {
+    docId: snap.id,
+    uid: typeof d.uid === 'string' ? d.uid : snap.id,
+    partnerId: typeof d.partnerId === 'string' ? d.partnerId : '',
+    name: typeof d.name === 'string' ? d.name : '',
+    phone: typeof d.phone === 'string' ? d.phone : '',
+    area: typeof d.area === 'string' ? d.area : '',
+    bikeNumber: typeof d.bikeNumber === 'string' ? d.bikeNumber : '',
+    passwordHash: typeof d.passwordHash === 'string' ? d.passwordHash : '',
+    status,
+    isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : undefined,
+    lat: typeof d.lat === 'number' ? d.lat : undefined,
+    lng: typeof d.lng === 'number' ? d.lng : undefined,
+    lastLocationAt,
+    createdAtMs,
+    updatedAtMs,
+  };
+}
+
+export function mapCustomerDoc(snap: DocumentSnapshot): CustomerRecord | null {
+  const d = snap.data();
+  if (!d) return null;
+  const lastActiveMs = readTimestampMs(d.lastActive) ?? Date.now();
+  const createdAtMs = readTimestampMs(d.createdAt) ?? lastActiveMs;
+  const rawSource = typeof d.source === 'string' ? d.source : 'app_open';
+  const source: CustomerRecord['source'] =
+    rawSource === 'gps' ||
+    rawSource === 'login' ||
+    rawSource === 'profile' ||
+    rawSource === 'booking'
+      ? rawSource
+      : 'app_open';
+
+  return {
+    docId: snap.id,
+    uid: typeof d.uid === 'string' ? d.uid : snap.id,
+    name: typeof d.name === 'string' ? d.name : '',
+    phone: typeof d.phone === 'string' ? d.phone : '',
+    email: typeof d.email === 'string' ? d.email : '',
+    location: typeof d.location === 'string' ? d.location : '',
+    pickupAddress: typeof d.pickupAddress === 'string' ? d.pickupAddress : '',
+    lat: typeof d.lat === 'number' ? d.lat : undefined,
+    lng: typeof d.lng === 'number' ? d.lng : undefined,
+    source,
+    createdAtLabel: typeof d.createdAtLabel === 'string' ? d.createdAtLabel : '',
+    lastActiveMs,
+    createdAtMs,
+  };
+}
+
+export function mapDispatchDoc(snap: DocumentSnapshot): CourierDispatch {
+  const d = snap.data() ?? {};
+  const createdAtMs =
+    readTimestampMs(d.createdAt) ?? (typeof d.createdAtMs === 'number' ? d.createdAtMs : Date.now());
+  const rawMode = d.courierMode;
+  const courierMode: CourierMode =
+    rawMode === 'SameDayDelivery' || rawMode === 'Courier' ? rawMode : 'SpotDelivery';
+  const orderNumber =
+    typeof d.orderNumber === 'number' ? d.orderNumber : Math.floor(1000 + (createdAtMs % 9000));
+  const pickupLocality =
+    pickStr(d.pickupLocality, d.pickup, d.pickupAddress, d.address) ?? 'Hyderabad';
+  const dropLocality =
+    pickStr(d.dropLocality, d.drop, d.dropAddress, d.serviceEn, d.address) ?? 'Hyderabad';
+  const fareAmount =
+    typeof d.estimatedAmount === 'number'
+      ? d.estimatedAmount
+      : typeof d.fare === 'number'
+        ? d.fare
+        : 30;
+
+  return {
+    docId: snap.id,
+    orderNumber,
+    bookingId: pickStr(d.bookingId) ?? snap.id,
+    trackingId: pickStr(d.trackingId) ?? `SSP-${orderNumber}`,
+    ownerUid: typeof d.ownerUid === 'string' ? d.ownerUid : '',
+    customerName: pickStr(d.customerName, d.customer),
+    customerPhone: pickStr(d.customerPhone, d.phone),
+    pickup: pickupLocality,
+    drop: dropLocality,
+    pickupLocality,
+    dropLocality,
+    pickupLat: typeof d.pickupLat === 'number' ? d.pickupLat : undefined,
+    pickupLng: typeof d.pickupLng === 'number' ? d.pickupLng : undefined,
+    dropLat: typeof d.dropLat === 'number' ? d.dropLat : undefined,
+    dropLng: typeof d.dropLng === 'number' ? d.dropLng : undefined,
+    pickupOtp: pickStr(d.pickupOtp),
+    courierMode,
+    distanceKm: typeof d.distanceKm === 'number' ? d.distanceKm : 3,
+    estimatedAmount: fareAmount,
+    fare: fareAmount,
+    itemSummary: pickStr(d.itemSummary, d.notes, d.serviceEn),
+    status: (typeof d.status === 'string' ? d.status : 'pending') as BookingStatus,
+    createdAtLabel: typeof d.createdAtLabel === 'string' ? d.createdAtLabel : '',
+    acceptedByUid: pickStr(d.acceptedByUid, d.riderId, d.partnerId),
+    acceptedByPartnerId: pickStr(d.acceptedByPartnerId, d.partnerId),
+    acceptedByName: pickStr(d.acceptedByName, d.partnerName, d.riderName),
+    acceptedByPhone: pickStr(d.acceptedByPhone, d.partnerPhone, d.riderPhone),
+    acceptedByBikeNumber: pickStr(d.acceptedByBikeNumber, d.bikeNumber),
+    createdAtMs,
+    bookingEpoch: typeof d.bookingEpoch === 'number' ? d.bookingEpoch : undefined,
+  };
+}
+
+export {
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+};

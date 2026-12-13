@@ -1,0 +1,145 @@
+{
+  "admin": null,
+  "bookings": [
+    {
+      "id": "bk_seed_1",
+      "tracking_id": "SSC-7K2P9X",
+      "sender_name": "Sri Lakshmi Bakery",
+      "phone": "9848011223",
+      "pickup_location": "Vaidehi Nagar Main Road, Vanasthalipuram",
+      "drop_location": "BN Reddy Nagar, Phase 2",
+      "receiver_name": "Ananya Reddy",
+      "receiver_phone": "9849055667",
+      "item_category": "Food & Bakery Items",
+      "parcel_weight": "1.5 kg",
+      "parcel_dimensions": "25 x 25 x 18 cm",
+      "delivery_option": "express",
+      "parcel_details": "1 kg Butterscotch celebration cake — handle upright",
+      "terms_accepted": true,
+      "status": "out_for_delivery",
+      "fare": 31,
+      "status_history": [
+        {
+          "status": "new",
+          "at": "2026-11-21T04:02:58.804Z",
+          "note": "Booking received via web portal"
+        },
+        {
+          "status": "confirmed",
+          "at": "2026-11-21T04:20:58.804Z",
+          "note": "Rider assigned from Vanasthalipuram hub"
+        },
+        {
+          "status": "picked_up",
+          "at": "2026-11-21T05:02:58.804Z",
+          "note": "Collected safely from Sri Lakshmi Bakery"
+        },
+        {
+          "status": "in_transit",
+          "at": "2026-11-21T05:32:58.804Z",
+          "note": "Crossing Sagar Ring Road"
+        },
+        {
+          "status": "out_for_delivery",
+          "at": "2026-11-21T05:59:58.804Z",
+          "note": "Approaching BN Reddy Nagar Phase 2"
+        }
+      ],
+      "created_at": "2026-11-21T04:02:58.804Z",
+      "updated_at": "2026-11-21T05:59:58.804Z"
+    },
+    {
+      "id": "bk_seed_2",
+      "tracking_id": "SSC-4M8R1N",
+      "sender_name": "Ramesh Kirana & General",
+      "phone": "9701234567",
+      "pickup_location": "Ganesh Temple Road, Vanasthalipuram",
+      "drop_location": "LB Nagar Cross Roads",
+      "receiver_name": "Karthik Sharma",
+      "receiver_phone": "9989112233",
+      "item_category": "Documents & Office",
+      "parcel_weight": "400 g",
+      "parcel_dimensions": "32 x 24 x 2 cm",
+      "delivery_option": "standard",
+      "parcel_details": "Sealed property registration folder",
+      "terms_accepted": true,
+      "status": "delivered",
+      "fare": 30,
+      "status_history": [
+        {
+          "status": "new",
+          "at": "2026-11-21T00:14:58.804Z",
+          "note": "Booking received"
+        },
+        {
+          "status": "confirmed",
+          "at": "2026-11-21T00:38:58.804Z",
+          "note": "Confirmed by dispatch desk"
+        },
+        {
+          "status": "picked_up",
+          "at": "2026-11-21T01:14:58.804Z",
+          "note": "Picked up from sender"
+        },
+        {
+          "status": "in_transit",
+          "at": "2026-11-21T01:50:58.804Z",
+          "note": "En route via NH65"
+        },
+        {
+          "status": "out_for_delivery",
+          "at": "2026-11-21T02:20:58.804Z",
+          "note": "Near LB Nagar junction"
+        },
+        {
+          "status": "delivered",
+          "at": "2026-11-21T02:38:58.804Z",
+          "note": "Handed over to Karthik Sharma"
+        }
+      ],
+      "created_at": "2026-11-21T00:14:58.804Z",
+      "updated_at": "2026-11-21T02:38:58.804Z"
+    },
+    {
+      "id": "bk_seed_3",
+      "tracking_id": "SSC-9W3T5Q",
+      "sender_name": "Kaveri Silk Boutique",
+      "phone": "9440223344",
+      "pickup_location": "NGOs Colony, Vanasthalipuram",
+      "drop_location": "Nagole Bandlaguda Road",
+      "receiver_name": "Deepthi Rao",
+      "receiver_phone": "9121334455",
+      "item_category": "Fashion & Garments",
+      "parcel_weight": "2 kg",
+      "parcel_dimensions": "35 x 28 x 10 cm",
+      "delivery_option": "standard",
+      "parcel_details": "Two custom stitched pattu sarees in garment box",
+      "terms_accepted": true,
+      "status": "new",
+      "fare": 32,
+      "status_history": [
+        {
+          "status": "new",
+          "at": "2026-11-21T05:50:58.804Z",
+          "note": "Awaiting dispatch confirmation"
+        }
+      ],
+      "created_at": "2026-11-21T05:50:58.804Z",
+      "updated_at": "2026-11-21T05:50:58.804Z"
+    }
+  ],
+  "riders": [
+    {
+      "id": "rd_seed_1",
+      "application_id": "RID-2048",
+      "full_name": "Suresh Naik",
+      "phone": "9866445511",
+      "area": "Vanasthalipuram & Hayathnagar",
+      "vehicle_type": "Two-Wheeler (Petrol)",
+      "license_number": "TS07-2019-004821",
+      "availability": "Full day (6 AM – 10 PM)",
+      "status": "approved",
+      "created_at": "2026-11-19T18:14:58.804Z"
+    }
+  ]
+}

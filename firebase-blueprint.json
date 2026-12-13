@@ -1,0 +1,988 @@
+{
+  "entities": {
+    "TechnicianRating": {
+      "title": "TechnicianRating",
+      "description": "Direct customer star rating (1-5) and optional Telugu/English review for a Sspart Courier technician without requiring login.",
+      "type": "object",
+      "properties": {
+        "customerName": {
+          "type": "string",
+          "description": "Name entered by the customer submitting the rating.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "technician": {
+          "type": "string",
+          "description": "Technician name or service category (e.g., General Technician, AC Service, CCTV).",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Star rating from 1 to 5."
+        },
+        "review": {
+          "type": "string",
+          "description": "Customer review text describing the service experience (optional).",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether the review is publicly visible on the site."
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp recorded when the rating was submitted."
+        }
+      },
+      "required": [
+        "customerName",
+        "technician",
+        "rating",
+        "review",
+        "isPublic",
+        "timestamp"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Administrative user marker document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        }
+      },
+      "required": ["email", "role"]
+    },
+    "Booking": {
+      "title": "Sspart Booking",
+      "description": "A customer courier, spot delivery, or home technician booking in Hyderabad.",
+      "type": "object",
+      "properties": {
+        "orderNumber": {
+          "type": "number",
+          "description": "Sequential human-readable booking reference number."
+        },
+        "bookingId": {
+          "type": "string",
+          "description": "Primary booking document ID matching sspart_bookings.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "trackingId": {
+          "type": "string",
+          "description": "Human-readable SSP tracking ID (e.g. SSP-9226).",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Device client identifier (cust_<id>) for the customer who created the booking.",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^cust_[a-zA-Z0-9_\\-]+$"
+        },
+        "serviceId": {
+          "type": "string",
+          "description": "Service catalog identifier (e.g. courier, elec, plumb).",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "serviceTe": {
+          "type": "string",
+          "description": "Telugu title of the booked service.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "serviceEn": {
+          "type": "string",
+          "description": "English title of the booked service.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "customer": {
+          "type": "string",
+          "description": "Customer full name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Unified customer full name field for delivery partner sync.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "description": "10-digit customer mobile phone number.",
+          "minLength": 10,
+          "maxLength": 15,
+          "pattern": "^[0-9]{10,15}$"
+        },
+        "customerPhone": {
+          "type": "string",
+          "description": "Unified 10-digit customer phone field for delivery partner sync.",
+          "minLength": 10,
+          "maxLength": 15,
+          "pattern": "^[0-9]{10,15}$"
+        },
+        "address": {
+          "type": "string",
+          "description": "Full pickup/drop or service address in Hyderabad.",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "pickup": {
+          "type": "string",
+          "description": "Unified pickup location summary for delivery partner sync.",
+          "maxLength": 400
+        },
+        "drop": {
+          "type": "string",
+          "description": "Unified drop location summary for delivery partner sync.",
+          "maxLength": 400
+        },
+        "pickupLocality": {
+          "type": "string",
+          "description": "Optional courier pickup locality or address.",
+          "maxLength": 120
+        },
+        "dropLocality": {
+          "type": "string",
+          "description": "Optional courier drop locality or address.",
+          "maxLength": 120
+        },
+        "pickupLat": {
+          "type": "number",
+          "description": "Optional pickup latitude coordinate."
+        },
+        "pickupLng": {
+          "type": "number",
+          "description": "Optional pickup longitude coordinate."
+        },
+        "dropLat": {
+          "type": "number",
+          "description": "Optional drop latitude coordinate."
+        },
+        "dropLng": {
+          "type": "number",
+          "description": "Optional drop longitude coordinate."
+        },
+        "pickupOtp": {
+          "type": "string",
+          "description": "Optional 4-digit pickup verification OTP generated for courier orders.",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$"
+        },
+        "courierMode": {
+          "type": "string",
+          "description": "Optional courier delivery speed mode.",
+          "enum": ["SpotDelivery", "Courier", "SameDayDelivery"],
+          "maxLength": 20
+        },
+        "distanceKm": {
+          "type": "number",
+          "description": "Optional estimated courier distance in kilometers."
+        },
+        "estimatedAmount": {
+          "type": "number",
+          "description": "Estimated courier fare or ₹199 home service registration charge."
+        },
+        "fare": {
+          "type": "number",
+          "description": "Unified fare field for delivery partner sync."
+        },
+        "timeSlot": {
+          "type": "string",
+          "description": "Preferred service or pickup time slot identifier.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional repair or parcel handling notes.",
+          "maxLength": 400
+        },
+        "type": {
+          "type": "string",
+          "description": "Booking category: home/professional service or courier.",
+          "enum": ["service", "courier"],
+          "maxLength": 20
+        },
+        "status": {
+          "type": "string",
+          "description": "Lifecycle status of the booking.",
+          "enum": ["pending", "searching_rider", "accepted", "picked_up", "delivered", "completed", "cancelled"],
+          "maxLength": 20
+        },
+        "createdAtLabel": {
+          "type": "string",
+          "description": "Localized display timestamp string.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated last update timestamp."
+        },
+        "acceptedByUid": {
+          "type": "string",
+          "description": "Optional rider UID or document ID of the assigned delivery partner.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "acceptedByPartnerId": {
+          "type": "string",
+          "description": "Optional assigned delivery partner ID (e.g. SSP-1234).",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "acceptedByName": {
+          "type": "string",
+          "description": "Optional assigned delivery partner full name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "acceptedByPhone": {
+          "type": "string",
+          "description": "Optional assigned delivery partner phone number.",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "acceptedByBikeNumber": {
+          "type": "string",
+          "description": "Optional assigned delivery partner vehicle number.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "partnerId": {
+          "type": "string",
+          "description": "Alias for assigned partner ID.",
+          "maxLength": 64
+        },
+        "partnerName": {
+          "type": "string",
+          "description": "Alias for assigned partner name.",
+          "maxLength": 100
+        },
+        "partnerPhone": {
+          "type": "string",
+          "description": "Alias for assigned partner phone.",
+          "maxLength": 30
+        },
+        "riderId": {
+          "type": "string",
+          "description": "Alias for assigned rider UID.",
+          "maxLength": 128
+        },
+        "riderName": {
+          "type": "string",
+          "description": "Alias for assigned rider name.",
+          "maxLength": 100
+        },
+        "riderPhone": {
+          "type": "string",
+          "description": "Alias for assigned rider phone.",
+          "maxLength": 30
+        },
+        "bikeNumber": {
+          "type": "string",
+          "description": "Alias for assigned rider bike number.",
+          "maxLength": 40
+        },
+        "acceptedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the delivery partner accepted the booking."
+        },
+        "pickedUpAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the parcel was picked up."
+        },
+        "deliveredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the parcel was delivered."
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the job was completed."
+        },
+        "rating": {
+          "type": "number",
+          "description": "Optional customer 1-5 star rating submitted after completion."
+        },
+        "ratingTags": {
+          "type": "array",
+          "description": "Optional quick feedback tags selected by the customer."
+        },
+        "ratingComment": {
+          "type": "string",
+          "description": "Optional customer review comment.",
+          "maxLength": 400
+        },
+        "ratedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated rating submission timestamp."
+        },
+        "bookingEpoch": {
+          "type": "number",
+          "description": "Production booking stream epoch separating fresh live bookings from cleared legacy test bookings."
+        }
+      },
+      "required": [
+        "orderNumber",
+        "ownerUid",
+        "serviceId",
+        "serviceTe",
+        "serviceEn",
+        "customer",
+        "phone",
+        "address",
+        "estimatedAmount",
+        "timeSlot",
+        "type",
+        "status",
+        "createdAtLabel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LegacyBooking": {
+      "title": "Legacy Booking Mirror",
+      "description": "Coordinated booking record in /bookings synchronized atomically with customer booking submit and delivery partner live listeners.",
+      "type": "object",
+      "properties": {
+        "orderNumber": {
+          "type": "integer",
+          "description": "Numeric order reference."
+        },
+        "bookingId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "trackingId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "serviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "serviceEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "serviceTe": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "type": {
+          "type": "string",
+          "enum": ["courier", "service"]
+        },
+        "customer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 30
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 30
+        },
+        "pickup": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "drop": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "pickupLocality": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "dropLocality": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "pickupAddress": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "dropAddress": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "address": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "pickupLat": { "type": "number" },
+        "pickupLng": { "type": "number" },
+        "dropLat": { "type": "number" },
+        "dropLng": { "type": "number" },
+        "pickupOtp": { "type": "string", "maxLength": 10 },
+        "courierMode": {
+          "type": "string",
+          "enum": ["SpotDelivery", "SameDayDelivery", "Courier"]
+        },
+        "distanceKm": { "type": "number" },
+        "estimatedAmount": { "type": "number" },
+        "fare": { "type": "number" },
+        "timeSlot": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "searching_rider", "accepted", "picked_up", "delivered", "completed", "cancelled"]
+        },
+        "acceptedByUid": { "type": "string", "maxLength": 128 },
+        "acceptedByPartnerId": { "type": "string", "maxLength": 64 },
+        "acceptedByName": { "type": "string", "maxLength": 100 },
+        "acceptedByPhone": { "type": "string", "maxLength": 30 },
+        "acceptedByBikeNumber": { "type": "string", "maxLength": 40 },
+        "partnerId": { "type": "string", "maxLength": 64 },
+        "partnerName": { "type": "string", "maxLength": 100 },
+        "partnerPhone": { "type": "string", "maxLength": 30 },
+        "riderId": { "type": "string", "maxLength": 128 },
+        "riderName": { "type": "string", "maxLength": 100 },
+        "riderPhone": { "type": "string", "maxLength": 30 },
+        "bikeNumber": { "type": "string", "maxLength": 40 },
+        "acceptedAt": { "type": "string", "format": "date-time" },
+        "pickedUpAt": { "type": "string", "format": "date-time" },
+        "deliveredAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "rating": { "type": "number" },
+        "ratingTags": { "type": "array" },
+        "ratingComment": { "type": "string", "maxLength": 400 },
+        "ratedAt": { "type": "string", "format": "date-time" },
+        "createdAtLabel": { "type": "string", "maxLength": 60 },
+        "bookingEpoch": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderNumber",
+        "trackingId",
+        "serviceId",
+        "serviceEn",
+        "serviceTe",
+        "type",
+        "customerName",
+        "customerPhone",
+        "pickupLocality",
+        "dropLocality",
+        "pickupAddress",
+        "dropAddress",
+        "address",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DeliveryPartner": {
+      "title": "Delivery Partner",
+      "description": "Registered S Spot Courier delivery rider profile synced across devices with live GPS tracking and online status.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Deterministic rider document ID (rider_<10-digit-phone>).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "partnerId": {
+          "type": "string",
+          "description": "Auto-generated S Spot Partner ID (SSP-XXXX).",
+          "minLength": 8,
+          "maxLength": 16,
+          "pattern": "^SSP-[0-9]{4}$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Rider full name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "description": "10-digit WhatsApp mobile number.",
+          "minLength": 10,
+          "maxLength": 15,
+          "pattern": "^[0-9]{10,15}$"
+        },
+        "area": {
+          "type": "string",
+          "description": "Primary Hyderabad operating locality.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "bikeNumber": {
+          "type": "string",
+          "description": "Rider vehicle registration plate number.",
+          "minLength": 2,
+          "maxLength": 30
+        },
+        "passwordHash": {
+          "type": "string",
+          "description": "Salted PBKDF2-SHA256 hash of the rider login password.",
+          "minLength": 100,
+          "maxLength": 140,
+          "pattern": "^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$"
+        },
+        "status": {
+          "type": "string",
+          "description": "Partner approval status (pending Customer Care approval, approved, or rejected).",
+          "enum": ["pending", "approved", "rejected"],
+          "maxLength": 20
+        },
+        "isOnline": {
+          "type": "boolean",
+          "description": "Whether the approved delivery partner is currently online on duty."
+        },
+        "lat": {
+          "type": "number",
+          "description": "Live GPS latitude coordinate of the delivery partner."
+        },
+        "lng": {
+          "type": "number",
+          "description": "Live GPS longitude coordinate of the delivery partner."
+        },
+        "lastLocationAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest GPS location ping."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated registration timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated last update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "partnerId",
+        "name",
+        "phone",
+        "area",
+        "bikeNumber",
+        "passwordHash",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CourierDispatch": {
+      "title": "Courier Dispatch Summary",
+      "description": "Courier dispatch job summary visible to delivery partners with proximity coordinates.",
+      "type": "object",
+      "properties": {
+        "orderNumber": {
+          "type": "number",
+          "description": "Sequential human-readable booking reference number."
+        },
+        "bookingId": {
+          "type": "string",
+          "description": "Matching document ID inside sspart_bookings.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "trackingId": {
+          "type": "string",
+          "description": "Human-readable SSP tracking ID (e.g. SSP-9226).",
+          "maxLength": 64
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Device client identifier (cust_<id>) of the customer who placed the courier order.",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^cust_[a-zA-Z0-9_\\-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Customer full name for rider coordination.",
+          "maxLength": 100
+        },
+        "customerPhone": {
+          "type": "string",
+          "description": "Customer phone number for rider coordination.",
+          "maxLength": 30
+        },
+        "pickup": {
+          "type": "string",
+          "description": "Unified pickup location summary.",
+          "maxLength": 400
+        },
+        "drop": {
+          "type": "string",
+          "description": "Unified drop location summary.",
+          "maxLength": 400
+        },
+        "pickupLocality": {
+          "type": "string",
+          "description": "Pickup locality or address summary.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "dropLocality": {
+          "type": "string",
+          "description": "Drop locality or address summary.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "pickupLat": {
+          "type": "number",
+          "description": "Optional pickup latitude for nearby rider radius matching."
+        },
+        "pickupLng": {
+          "type": "number",
+          "description": "Optional pickup longitude for nearby rider radius matching."
+        },
+        "dropLat": {
+          "type": "number",
+          "description": "Optional drop latitude."
+        },
+        "dropLng": {
+          "type": "number",
+          "description": "Optional drop longitude."
+        },
+        "pickupOtp": {
+          "type": "string",
+          "description": "Optional 4-digit pickup OTP.",
+          "maxLength": 10
+        },
+        "courierMode": {
+          "type": "string",
+          "description": "Delivery mode (SpotDelivery, Courier, or SameDayDelivery).",
+          "enum": ["SpotDelivery", "Courier", "SameDayDelivery"],
+          "maxLength": 20
+        },
+        "distanceKm": {
+          "type": "number",
+          "description": "Estimated route distance in kilometers."
+        },
+        "estimatedAmount": {
+          "type": "number",
+          "description": "Calculated delivery fare (₹8/extra km after 3 km, minimum ₹30)."
+        },
+        "fare": {
+          "type": "number",
+          "description": "Unified delivery fare amount."
+        },
+        "itemSummary": {
+          "type": "string",
+          "description": "Optional parcel description.",
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "description": "Lifecycle status of the courier dispatch.",
+          "enum": ["pending", "searching_rider", "accepted", "picked_up", "delivered", "completed", "cancelled"],
+          "maxLength": 20
+        },
+        "createdAtLabel": {
+          "type": "string",
+          "description": "Localized display timestamp string.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "acceptedByUid": {
+          "type": "string",
+          "description": "Optional rider UID or ID of the rider who claimed the job.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "acceptedByPartnerId": {
+          "type": "string",
+          "description": "Optional S Spot Partner ID of the assigned rider.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "acceptedByName": {
+          "type": "string",
+          "description": "Optional assigned rider full name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "acceptedByPhone": {
+          "type": "string",
+          "description": "Optional assigned rider phone number.",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "acceptedByBikeNumber": {
+          "type": "string",
+          "description": "Optional assigned rider bike registration number.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "partnerId": {
+          "type": "string",
+          "description": "Alias for assigned partner ID.",
+          "maxLength": 64
+        },
+        "partnerName": {
+          "type": "string",
+          "description": "Alias for assigned partner name.",
+          "maxLength": 100
+        },
+        "partnerPhone": {
+          "type": "string",
+          "description": "Alias for assigned partner phone.",
+          "maxLength": 30
+        },
+        "riderId": {
+          "type": "string",
+          "description": "Alias for assigned rider UID.",
+          "maxLength": 128
+        },
+        "riderName": {
+          "type": "string",
+          "description": "Alias for assigned rider name.",
+          "maxLength": 100
+        },
+        "riderPhone": {
+          "type": "string",
+          "description": "Alias for assigned rider phone.",
+          "maxLength": 30
+        },
+        "bikeNumber": {
+          "type": "string",
+          "description": "Alias for assigned rider bike number.",
+          "maxLength": 40
+        },
+        "acceptedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the rider accepted the dispatch."
+        },
+        "pickedUpAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the rider picked up the parcel."
+        },
+        "deliveredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the rider delivered the parcel."
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the dispatch completed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated last update timestamp."
+        },
+        "bookingEpoch": {
+          "type": "number",
+          "description": "Production booking stream epoch separating fresh live dispatches from cleared legacy test dispatches."
+        }
+      },
+      "required": [
+        "orderNumber",
+        "bookingId",
+        "ownerUid",
+        "pickupLocality",
+        "dropLocality",
+        "courierMode",
+        "distanceKm",
+        "estimatedAmount",
+        "status",
+        "createdAtLabel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Customer": {
+      "title": "Active & Registered Customer",
+      "description": "Customer visitor or registered user record synced on app open, GPS lock, login/registration, profile update, or booking.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Customer document or device identifier (cust_<id> or phone_<digits>).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Customer full name (empty until provided).",
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "description": "10-digit customer mobile phone number (empty until provided).",
+          "maxLength": 15,
+          "pattern": "^([0-9]{10,15})?$"
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional customer email address (empty until provided).",
+          "maxLength": 160
+        },
+        "location": {
+          "type": "string",
+          "description": "Latest live GPS or typed location string.",
+          "maxLength": 400
+        },
+        "pickupAddress": {
+          "type": "string",
+          "description": "Latest resolved pickup address.",
+          "maxLength": 400
+        },
+        "lat": {
+          "type": "number",
+          "description": "Optional latest GPS latitude."
+        },
+        "lng": {
+          "type": "number",
+          "description": "Optional latest GPS longitude."
+        },
+        "source": {
+          "type": "string",
+          "description": "Event source that last updated the customer record.",
+          "enum": ["app_open", "gps", "login", "profile", "booking"],
+          "maxLength": 20
+        },
+        "createdAtLabel": {
+          "type": "string",
+          "description": "Formatted timestamp string for quick display.",
+          "maxLength": 60
+        },
+        "lastActive": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest customer activity."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated last update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "phone",
+        "location",
+        "pickupAddress",
+        "lastActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/ratings/{ratingId}": {
+      "schema": {
+        "$ref": "#/entities/TechnicianRating"
+      },
+      "description": "Publicly readable customer ratings and reviews submitted directly without login."
+    },
+    "/admins/{adminId}": {
+      "schema": {
+        "$ref": "#/entities/AdminUser"
+      },
+      "description": "Read-only admin membership markers keyed by Auth UID."
+    },
+    "/bookings/{bookingId}": {
+      "schema": {
+        "$ref": "#/entities/LegacyBooking"
+      },
+      "description": "Backward-compatible booking mirror observed by tracking clients."
+    },
+    "/sspart_bookings/{bookingId}": {
+      "schema": {
+        "$ref": "#/entities/Booking"
+      },
+      "description": "Real-time customer courier and home service bookings synced to the Customer Care dashboard."
+    },
+    "/sspart_partners/{userId}": {
+      "schema": {
+        "$ref": "#/entities/DeliveryPartner"
+      },
+      "description": "Registered S Spot Courier delivery partner profiles keyed by rider_<10-digit-phone>, including live GPS coordinates and online status."
+    },
+    "/sspart_courier_dispatch/{dispatchId}": {
+      "schema": {
+        "$ref": "#/entities/CourierDispatch"
+      },
+      "description": "PII-isolated courier dispatch job board synced atomically with courier bookings."
+    },
+    "/customers/{customerId}": {
+      "schema": {
+        "$ref": "#/entities/Customer"
+      },
+      "description": "Live registered and active customer directory synced in real time to the Customer Care admin dashboard."
+    }
+  }
+}

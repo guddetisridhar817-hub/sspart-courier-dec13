@@ -1,0 +1,55 @@
+export const STORAGE_KEYS = {
+  lang: 'sspart_lang_v2',
+  profile: 'sspart_profile_v1',
+  addresses: 'sspart_addresses_v1',
+  bookings: 'sspart_bookings_v1',
+  orderSeq: 'sspart_order_seq_v1',
+  careAuth: 'sspart_care_admin_v1',
+  partners: 'sspart_partners_v1',
+  partnerSession: 'sspart_partner_session_v1',
+  partnerDocId: 'sspart_partner_doc_id_v1',
+  customerLogin: 'sspart_customer_login_v1',
+  customerAuth: 'sspart_customer_auth_v1',
+  authPhone: 'sspart_auth_phone_v1',
+  customerUid: 'sspart_customer_uid_v1',
+  celebrationDismissed: 'sspart_celebration_popup_dismissed_v1',
+} as const;
+
+export function loadFromStorage<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function getOrCreateClientId(): string {
+  try {
+    const existing = localStorage.getItem(STORAGE_KEYS.customerUid);
+    if (existing && /^cust_[a-zA-Z0-9_-]{6,80}$/.test(existing)) {
+      return existing;
+    }
+    const created = `cust_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(STORAGE_KEYS.customerUid, created);
+    return created;
+  } catch {
+    return `cust_fallback_${Date.now().toString(36)}`;
+  }
+}
+
+export function isCareQueryMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  return params.get('portal') === 'care' || params.get('care') === '1';
+}
+
+export function isDevQueryMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  return (
+    params.get('dev') === '1' ||
+    params.get('admin') === '1' ||
+    params.get('portal') === 'dev'
+  );
+}

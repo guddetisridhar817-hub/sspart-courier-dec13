@@ -1,0 +1,6 @@
+{
+  "name": "S Spot Courier",
+  "description": "Fast same-day hyperlocal parcel delivery and custom store pickup in Vanasthalipuram & Hyderabad.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

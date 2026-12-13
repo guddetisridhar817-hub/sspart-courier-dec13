@@ -1,0 +1,171 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return request.auth != null &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true && (
+          ('email' in request.auth.token && request.auth.token.email == 'guddetisridhar817@gmail.com') ||
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    function isPartnerOrRatingUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'status', 'acceptedByUid', 'acceptedByPartnerId', 'acceptedByName',
+        'acceptedByPhone', 'acceptedByBikeNumber',
+        'partnerUid', 'partnerId', 'partnerName', 'partnerPhone', 'partnerBikeNumber',
+        'riderUid', 'riderId', 'riderName', 'riderPhone', 'bikeNumber',
+        'acceptedAt', 'acceptedAtMs', 'pickedUpAt', 'pickedUpAtMs',
+        'deliveredAt', 'deliveredAtMs', 'completedAt', 'completedAtMs',
+        'rating', 'ratingTags', 'ratingComment', 'ratedAt',
+        'updatedAt', 'updatedAtMs'
+      ]) && (
+        (
+          (!('status' in resource.data) || resource.data.status in ['pending', 'Pending', 'searching_rider', 'new']) &&
+          request.resource.data.status == 'accepted'
+        ) || (
+          resource.data.status == 'accepted' &&
+          request.resource.data.status == 'picked_up'
+        ) || (
+          resource.data.status in ['accepted', 'picked_up'] &&
+          request.resource.data.status in ['delivered', 'completed']
+        ) || (
+          resource.data.status in ['pending', 'Pending', 'searching_rider', 'new'] &&
+          request.resource.data.status == 'cancelled'
+        ) || (
+          resource.data.status in ['delivered', 'completed'] &&
+          !('rating' in resource.data) &&
+          request.resource.data.status == resource.data.status &&
+          'rating' in request.resource.data &&
+          request.resource.data.rating is number &&
+          request.resource.data.rating >= 1 &&
+          request.resource.data.rating <= 5 &&
+          'ratedAt' in request.resource.data &&
+          request.resource.data.ratedAt == request.time
+        )
+      );
+    }
+
+    match /ratings/{ratingId} {
+      allow get: if isValidId(ratingId) && (resource.data.isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true;
+      allow create: if isValidId(ratingId) &&
+        request.resource.data.keys().hasAll(['customerName', 'technician', 'rating', 'review', 'isPublic', 'timestamp']) &&
+        request.resource.data.keys().hasOnly(['customerName', 'technician', 'rating', 'review', 'isPublic', 'timestamp']) &&
+        request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5 &&
+        request.resource.data.isPublic == true &&
+        request.resource.data.timestamp == request.time;
+      allow update, delete: if isAdmin() && isValidId(ratingId);
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId);
+      allow list: if resource.data.status in ['pending', 'searching_rider', 'accepted', 'picked_up', 'delivered', 'completed', 'cancelled'];
+      allow create: if isValidId(bookingId) &&
+        request.resource.data.status in ['pending', 'searching_rider'] &&
+        !('acceptedByUid' in request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isValidId(bookingId) && (isAdmin() || isPartnerOrRatingUpdate());
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    match /sspart_bookings/{bookingId} {
+      allow get: if isValidId(bookingId);
+      allow list: if resource.data.status in ['pending', 'searching_rider', 'accepted', 'picked_up', 'delivered', 'completed', 'cancelled'];
+      allow create: if isValidId(bookingId) &&
+        request.resource.data.ownerUid is string &&
+        request.resource.data.ownerUid.matches('^cust_[a-zA-Z0-9_\\-]+$') &&
+        request.resource.data.phone is string &&
+        request.resource.data.phone.matches('^[0-9]{10,15}$') &&
+        request.resource.data.status in ['pending', 'searching_rider'] &&
+        !('acceptedByUid' in request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isValidId(bookingId) && (isAdmin() || isPartnerOrRatingUpdate());
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    match /sspart_courier_dispatch/{dispatchId} {
+      allow get: if isValidId(dispatchId);
+      allow list: if resource.data.status in ['pending', 'searching_rider', 'accepted', 'picked_up', 'delivered', 'completed', 'cancelled'];
+      allow create: if isValidId(dispatchId) &&
+        request.resource.data.ownerUid is string &&
+        request.resource.data.ownerUid.matches('^cust_[a-zA-Z0-9_\\-]+$') &&
+        request.resource.data.status in ['pending', 'searching_rider'] &&
+        !('acceptedByUid' in request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isValidId(dispatchId) && (isAdmin() || isPartnerOrRatingUpdate());
+      allow delete: if isAdmin() && isValidId(dispatchId);
+    }
+
+    match /sspart_partners/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if resource.data.status in ['pending', 'approved', 'rejected'];
+      allow create: if isValidId(userId) &&
+        request.resource.data.partnerId is string &&
+        request.resource.data.partnerId.matches('^SSP-[0-9]{4}$') &&
+        request.resource.data.phone is string &&
+        request.resource.data.phone.matches('^[0-9]{10,15}$') &&
+        request.resource.data.passwordHash is string &&
+        request.resource.data.passwordHash.matches('^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$') &&
+        request.resource.data.status == 'pending' &&
+        (!('isOnline' in request.resource.data) || request.resource.data.isOnline == false) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.passwordHash == resource.data.passwordHash &&
+        request.resource.data.updatedAt == request.time && (
+          (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isOnline', 'updatedAt'])) ||
+          (
+            resource.data.status == 'approved' &&
+            request.resource.data.status == resource.data.status &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isOnline', 'lat', 'lng', 'lastLocationAt', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /customers/{customerId} {
+      allow get: if isValidId(customerId) && (
+        isAdmin() ||
+        (customerId.matches('^cust_[a-zA-Z0-9_\\-]+$') && (resource == null || resource.data.uid == customerId))
+      );
+      allow list: if isAdmin() && resource.data.uid is string;
+      allow create: if isValidId(customerId) &&
+        request.resource.data.uid == customerId &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.lastActive == request.time;
+      allow update: if isValidId(customerId) &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.lastActive == request.time && (
+          isAdmin() ||
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'phone', 'email', 'location', 'pickupAddress',
+            'lat', 'lng', 'source', 'createdAtLabel', 'lastActive', 'updatedAt'
+          ])
+        );
+      allow delete: if isAdmin() && isValidId(customerId);
+    }
+
+    match /admins/{adminId} {
+      allow get: if request.auth != null && request.auth.token.email_verified == true && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+  }
+}

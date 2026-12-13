@@ -1,0 +1,2078 @@
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {
+  CheckCircle2,
+  ClipboardList,
+  Headphones,
+  Home,
+  LayoutGrid,
+  Phone,
+  ShieldCheck,
+  User,
+  Wrench,
+  X,
+} from 'lucide-react';
+import {AppInfoRatesModal} from './components/AppInfoRatesModal';
+import {BookingModal, type BookingFormConfirmPayload} from './components/BookingModal';
+import {BrandLogo} from './components/BrandLogo';
+import {CareAdminView} from './components/CareAdminView';
+import {CustomerLoginModal} from './components/CustomerLoginModal';
+import {HomeView} from './components/HomeView';
+import {LiveTrackingModal} from './components/LiveTrackingModal';
+import {MenuModal} from './components/MenuModal';
+import {MyBookingsView} from './components/MyBookingsView';
+import {PartnerPortalView} from './components/PartnerPortalView';
+import {ProfileView} from './components/ProfileView';
+import {RatingModal} from './components/RatingModal';
+import {SpotCourierModal} from './components/SpotCourierModal';
+import {TechniciansPage} from './components/TechniciansPage';
+import {
+  CARE_PHONE,
+  CELEBRATION_BANNER_URL,
+  DEFAULT_ADDRESSES,
+  DEFAULT_USER_PROFILE,
+  generateOtp,
+  resolveLocalityCoord,
+  RIDEGO_LOGO_URL,
+  SERVICES,
+  type MenuDeliveryItem,
+} from './constants';
+import {
+  addDoc,
+  BOOKING_EPOCH,
+  BOOKINGS_COLLECTION,
+  buildBookingPayload,
+  buildDispatchPayload,
+  buildLegacyBookingPayload,
+  buildPartnerPayload,
+  collection,
+  CUSTOMERS_COLLECTION,
+  db,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  handleFirestoreError,
+  limit,
+  mapBookingDoc,
+  mapCustomerDoc,
+  mapDispatchDoc,
+  mapPartnerDoc,
+  onSnapshot,
+  OperationType,
+  orderBy,
+  query,
+  serverTimestamp,
+  SSPART_BOOKINGS_COLLECTION,
+  SSPART_COURIER_DISPATCH_COLLECTION,
+  SSPART_PARTNERS_COLLECTION,
+  syncCustomerDirectory,
+  updateDoc,
+  where,
+  writeBatch,
+} from './firebase';
+import {translations} from './i18n';
+import type {
+  Booking,
+  BookingStatus,
+  Coord,
+  CourierDispatch,
+  CourierMode,
+  CustomerRecord,
+  Lang,
+  PartnerProfile,
+  SavedAddress,
+  ServiceItem,
+  UserProfile,
+  ViewMode,
+} from './types';
+import {
+  playIncomingRingtone,
+  playSoundEffect,
+  requestAlertPermissions,
+  showBrowserNotification,
+  stopIncomingRingtone,
+  triggerAlertVibration,
+} from './utils/audio';
+import {hashPartnerPassword, verifyPartnerPassword} from './utils/crypto';
+import {
+  getCanonicalPathForView,
+  isDeliveryPortalPathname,
+  normalizePathname,
+  resolveViewFromLocation,
+} from './utils/routing';
+import {
+  getOrCreateClientId,
+  loadFromStorage,
+  STORAGE_KEYS,
+} from './utils/storage';
+
+interface BookingModalPrefill {
+  service: ServiceItem;
+  distanceKm?: number;
+  pickupLabel?: string;
+  dropLabel?: string;
+  pickupCoord?: Coord;
+  dropCoord?: Coord;
+  courierMode?: CourierMode;
+  notes?: string;
+}
+
+const VALID_BOOKING_STATUSES: BookingStatus[] = [
+  'pending',
+  'searching_rider',
+  'accepted',
+  'picked_up',
+  'delivered',
+  'completed',
+  'cancelled',
+];
+
+const VALID_PARTNER_STATUSES: PartnerProfile['status'][] = ['pending', 'approved', 'rejected'];
+
+export function App() {
+  const [lang, setLang] = useState<Lang>(() => loadFromStorage<Lang>(STORAGE_KEYS.lang, 'te'));
+  const t = translations[lang];
+
+  const [isDeliveryPortal, setIsDeliveryPortal] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? isDeliveryPortalPathname(window.location.pathname, window.location.search)
+      : false
+  );
+  const [view, setViewState] = useState<ViewMode>(() => resolveViewFromLocation());
+  const setView = useCallback(
+    (nextView: ViewMode) => {
+      if (isDeliveryPortal) {
+        setViewState('partner');
+        return;
+      }
+      if (nextView === 'partner') {
+        return;
+      }
+      setViewState(nextView);
+      if (typeof window !== 'undefined') {
+        const nextPath = getCanonicalPathForView(nextView, window.location.pathname);
+        if (normalizePathname(window.location.pathname) !== nextPath) {
+          window.history.pushState(null, '', nextPath);
+        }
+      }
+    },
+    [isDeliveryPortal]
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePopState = () => {
+      const deliveryRoute = isDeliveryPortalPathname(
+        window.location.pathname,
+        window.location.search
+      );
+      setIsDeliveryPortal(deliveryRoute);
+      setViewState(resolveViewFromLocation(window.location.pathname, window.location.search));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const [showSplash, setShowSplash] = useState(true);
+  const [showCelebration, setShowCelebration] = useState(false);
+
+  const [userProfile, setUserProfile] = useState<UserProfile>(() =>
+    loadFromStorage<UserProfile>(STORAGE_KEYS.profile, DEFAULT_USER_PROFILE)
+  );
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>(() =>
+    loadFromStorage<SavedAddress[]>(STORAGE_KEYS.addresses, DEFAULT_ADDRESSES)
+  );
+  const [loggedInPhone, setLoggedInPhone] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.authPhone) || null;
+    } catch {
+      return null;
+    }
+  });
+  const [clientId] = useState<string>(() => getOrCreateClientId());
+
+  const [bookings, setBookings] = useState<Booking[]>(() =>
+    loadFromStorage<Booking[]>(STORAGE_KEYS.bookings, [])
+  );
+  const [legacyBookings, setLegacyBookings] = useState<Booking[]>([]);
+  const [partners, setPartners] = useState<PartnerProfile[]>(() =>
+    loadFromStorage<PartnerProfile[]>(STORAGE_KEYS.partners, [])
+  );
+  const [dispatches, setDispatches] = useState<CourierDispatch[]>([]);
+  const [livePendingBookingsDispatches, setLivePendingBookingsDispatches] = useState<CourierDispatch[]>([]);
+  const [liveMyLegacyDispatches, setLiveMyLegacyDispatches] = useState<CourierDispatch[]>([]);
+  const [customers, setCustomers] = useState<CustomerRecord[]>([]);
+
+  const [isCareAuthenticated, setIsCareAuthenticated] = useState<boolean>(() =>
+    loadFromStorage<boolean>(STORAGE_KEYS.careAuth, false)
+  );
+  const [partnerSession, setPartnerSession] = useState<PartnerProfile | null>(() =>
+    loadFromStorage<PartnerProfile | null>(STORAGE_KEYS.partnerSession, null)
+  );
+
+  const [riderCoords, setRiderCoords] = useState<Coord | null>(null);
+  const [riderGpsStatus, setRiderGpsStatus] = useState<
+    'idle' | 'acquiring' | 'active' | 'denied' | 'unsupported'
+  >('idle');
+
+  const [showSpotCourierModal, setShowSpotCourierModal] = useState(false);
+  const [showMenuModal, setShowMenuModal] = useState(false);
+  const [showAppInfoRates, setShowAppInfoRates] = useState(false);
+  const [bookingPrefill, setBookingPrefill] = useState<BookingModalPrefill | null>(null);
+  const [pendingLoginBooking, setPendingLoginBooking] = useState<BookingModalPrefill | null>(null);
+  const [showBookingSignInPrompt, setShowBookingSignInPrompt] = useState(false);
+
+  const [lastConfirmedBooking, setLastConfirmedBooking] = useState<Booking | null>(null);
+  const [trackingBooking, setTrackingBooking] = useState<Booking | null>(null);
+  const [ratingBooking, setRatingBooking] = useState<Booking | null>(null);
+
+  const [isSubmittingBooking, setIsSubmittingBooking] = useState(false);
+  const [isSubmittingRating, setIsSubmittingRating] = useState(false);
+  const [isSubmittingPartner, setIsSubmittingPartner] = useState(false);
+  const [claimingDispatchId, setClaimingDispatchId] = useState<string | null>(null);
+  const [bookingsListenerError, setBookingsListenerError] = useState<string | null>(null);
+
+  const [toastMsg, setToastMsg] = useState('');
+  const toastTimerRef = useRef<number | null>(null);
+
+  const [alertsReady, setAlertsReady] = useState(false);
+  const [isRinging, setIsRinging] = useState(false);
+  const [activeAlertBooking, setActiveAlertBooking] = useState<Booking | null>(null);
+  const knownPendingIdsRef = useRef<Set<string>>(new Set());
+  const firstBookingsLoadRef = useRef(true);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMsg('');
+    }, 3800);
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.lang, JSON.stringify(lang));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [lang]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.profile, JSON.stringify(userProfile));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [userProfile]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.addresses, JSON.stringify(savedAddresses));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [savedAddresses]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.bookings, JSON.stringify(bookings));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [bookings]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.partners, JSON.stringify(partners));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [partners]);
+
+  useEffect(() => {
+    const splashTimer = window.setTimeout(() => {
+      setShowSplash(false);
+    }, 1400);
+    return () => window.clearTimeout(splashTimer);
+  }, []);
+
+  useEffect(() => {
+    if (showSplash || isDeliveryPortal || view === 'admin') return;
+    const dismissed = loadFromStorage<boolean>(STORAGE_KEYS.celebrationDismissed, false);
+    if (dismissed) return;
+    setShowCelebration(true);
+    const hideTimer = window.setTimeout(() => {
+      setShowCelebration(false);
+      try {
+        localStorage.setItem(STORAGE_KEYS.celebrationDismissed, JSON.stringify(true));
+      } catch {
+        // Ignore storage errors
+      }
+    }, 6000);
+    return () => window.clearTimeout(hideTimer);
+  }, [showSplash, isDeliveryPortal, view]);
+
+  useEffect(() => {
+    if (isDeliveryPortal) return;
+    void syncCustomerDirectory({
+      docId: clientId,
+      name: userProfile.name,
+      phone: loggedInPhone || userProfile.phone,
+      email: userProfile.email,
+      location: userProfile.defaultLocality || 'Hyderabad',
+      pickupAddress: savedAddresses[0]?.fullAddress || userProfile.defaultLocality || 'Hyderabad',
+      source: 'app_open',
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clientId]);
+
+  useEffect(() => {
+    const qBookings = query(
+      collection(db, SSPART_BOOKINGS_COLLECTION),
+      where('status', 'in', VALID_BOOKING_STATUSES),
+      limit(120)
+    );
+    const unsub = onSnapshot(
+      qBookings,
+      (snap) => {
+        const mapped = snap.docs
+          .map((d) => mapBookingDoc(d))
+          .filter((b) => b.bookingEpoch === undefined || b.bookingEpoch >= BOOKING_EPOCH)
+          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+        setBookings(mapped);
+
+        if (firstBookingsLoadRef.current) {
+          firstBookingsLoadRef.current = false;
+          mapped.forEach((b) => {
+            if (b.status === 'pending') {
+              knownPendingIdsRef.current.add(b.docId || String(b.id));
+            }
+          });
+          return;
+        }
+
+        const newlyPending = mapped.find((b) => {
+          const key = b.docId || String(b.id);
+          if (b.status === 'pending' && !knownPendingIdsRef.current.has(key)) {
+            knownPendingIdsRef.current.add(key);
+            return true;
+          }
+          return false;
+        });
+
+        if (newlyPending && isCareAuthenticated) {
+          setActiveAlertBooking(newlyPending);
+          setIsRinging(true);
+          playIncomingRingtone();
+          triggerAlertVibration([300, 120, 300, 120, 420]);
+          showBrowserNotification(
+            t.incomingAlertTitle,
+            `${newlyPending.customer} · #${newlyPending.orderNumber}`
+          );
+        }
+      },
+      (err) => {
+        console.error('Firestore bookings listener error (sspart_bookings):', err);
+      }
+    );
+    return () => unsub();
+  }, [isCareAuthenticated, t.incomingAlertTitle]);
+
+  useEffect(() => {
+    const qLegacyBookings = query(
+      collection(db, BOOKINGS_COLLECTION),
+      where('status', 'in', VALID_BOOKING_STATUSES),
+      limit(120)
+    );
+    const unsub = onSnapshot(
+      qLegacyBookings,
+      (snap) => {
+        const mapped = snap.docs
+          .map((d) => mapBookingDoc(d))
+          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+        setLegacyBookings(mapped);
+      },
+      (err) => {
+        console.error('Firestore bookings collection listener error (bookings):', err);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  const partnerSessionKey = partnerSession?.uid || partnerSession?.partnerId || '';
+
+  useEffect(() => {
+    if (!isDeliveryPortal && !(view === 'admin' && isCareAuthenticated)) {
+      return;
+    }
+    const qPartners = query(
+      collection(db, SSPART_PARTNERS_COLLECTION),
+      where('status', 'in', VALID_PARTNER_STATUSES),
+      limit(150)
+    );
+    const unsub = onSnapshot(
+      qPartners,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => mapPartnerDoc(d))
+          .filter((p): p is PartnerProfile => Boolean(p));
+        setPartners(list);
+        if (partnerSessionKey) {
+          const updated = list.find(
+            (p) => p.uid === partnerSessionKey || p.partnerId === partnerSessionKey
+          );
+          if (updated) {
+            setPartnerSession(updated);
+            try {
+              localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(updated));
+            } catch {
+              // Ignore storage errors
+            }
+          }
+        }
+      },
+      (err) => {
+        console.error('Firestore partners listener error (sspart_partners):', err);
+      }
+    );
+    return () => unsub();
+  }, [isDeliveryPortal, view, isCareAuthenticated, partnerSessionKey]);
+
+  useEffect(() => {
+    const qDispatches = query(
+      collection(db, SSPART_COURIER_DISPATCH_COLLECTION),
+      where('status', 'in', VALID_BOOKING_STATUSES),
+      limit(100)
+    );
+    const unsub = onSnapshot(
+      qDispatches,
+      (snap) => {
+        const mapped = snap.docs
+          .map((d) => mapDispatchDoc(d))
+          .filter((d) => d.bookingEpoch === undefined || d.bookingEpoch >= BOOKING_EPOCH)
+          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+        setDispatches(mapped);
+      },
+      (err) => {
+        console.error('Firestore dispatches listener error (sspart_courier_dispatch):', err);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') {
+      setLivePendingBookingsDispatches([]);
+      setLiveMyLegacyDispatches([]);
+      setBookingsListenerError(null);
+      return;
+    }
+    const qPendingBookings = query(
+      collection(db, BOOKINGS_COLLECTION),
+      where('status', '==', 'pending'),
+      limit(100)
+    );
+    const unsubPending = onSnapshot(
+      qPendingBookings,
+      (snap) => {
+        setBookingsListenerError(null);
+        const mapped = snap.docs
+          .map((d) => mapDispatchDoc(d))
+          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+        setLivePendingBookingsDispatches(mapped);
+      },
+      (err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error('Delivery Boy live bookings listener error (bookings pending):', err);
+        setBookingsListenerError(msg);
+      }
+    );
+
+    const qMyBookings = query(
+      collection(db, BOOKINGS_COLLECTION),
+      where('status', 'in', ['accepted', 'picked_up', 'delivered', 'completed']),
+      limit(100)
+    );
+    const unsubMine = onSnapshot(
+      qMyBookings,
+      (snap) => {
+        const mapped = snap.docs
+          .map((d) => mapDispatchDoc(d))
+          .filter(
+            (d) =>
+              d.acceptedByUid === partnerSession.uid ||
+              d.acceptedByPartnerId === partnerSession.partnerId
+          )
+          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+        setLiveMyLegacyDispatches(mapped);
+      },
+      (err) => {
+        console.error('Delivery Boy live bookings listener error (bookings mine):', err);
+      }
+    );
+
+    return () => {
+      unsubPending();
+      unsubMine();
+    };
+  }, [isDeliveryPortal, partnerSession]);
+
+  useEffect(() => {
+    if (!isCareAuthenticated) return;
+    const qCustomers = query(
+      collection(db, CUSTOMERS_COLLECTION),
+      orderBy('lastActive', 'desc'),
+      limit(200)
+    );
+    const unsub = onSnapshot(
+      qCustomers,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => mapCustomerDoc(d))
+          .filter((c): c is CustomerRecord => Boolean(c));
+        setCustomers(list);
+      },
+      (err) => {
+        console.error('Firestore customers directory listener error:', err);
+        setCustomers([]);
+      }
+    );
+    return () => unsub();
+  }, [isCareAuthenticated]);
+
+  useEffect(() => {
+    if (!isDeliveryPortal || view !== 'partner' || !partnerSession || partnerSession.status !== 'approved') return;
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setRiderGpsStatus('unsupported');
+      setRiderCoords(resolveLocalityCoord(partnerSession.area));
+      return;
+    }
+
+    setRiderGpsStatus('acquiring');
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const coord = {
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+        };
+        setRiderCoords(coord);
+        setRiderGpsStatus('active');
+        if (partnerSession.docId) {
+          void updateDoc(doc(db, SSPART_PARTNERS_COLLECTION, partnerSession.docId), {
+            lat: coord.lat,
+            lng: coord.lng,
+            isOnline: true,
+            lastLocationAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          }).catch((err) => {
+            console.error('Partner GPS update Firestore error:', err);
+          });
+        }
+      },
+      () => {
+        setRiderGpsStatus('denied');
+        setRiderCoords((prev) => prev ?? resolveLocalityCoord(partnerSession.area));
+      },
+      {enableHighAccuracy: true, timeout: 10000, maximumAge: 10000}
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [view, partnerSession]);
+
+  const statusRank: Record<BookingStatus, number> = useMemo(
+    () => ({
+      pending: 1,
+      searching_rider: 2,
+      accepted: 3,
+      picked_up: 4,
+      delivered: 5,
+      completed: 6,
+      cancelled: 7,
+    }),
+    []
+  );
+
+  const syncedBookings = useMemo(() => {
+    const dispatchByBookingId = new Map<string, CourierDispatch>();
+    const dispatchByOrderNum = new Map<number, CourierDispatch>();
+    for (const d of dispatches) {
+      if (d.bookingId) dispatchByBookingId.set(d.bookingId, d);
+      if (d.orderNumber) dispatchByOrderNum.set(d.orderNumber, d);
+    }
+
+    const legacyByBookingId = new Map<string, Booking>();
+    const legacyByOrderNum = new Map<number, Booking>();
+    for (const lb of legacyBookings) {
+      if (lb.docId) legacyByBookingId.set(lb.docId, lb);
+      if (lb.bookingId) legacyByBookingId.set(lb.bookingId, lb);
+      if (lb.orderNumber) legacyByOrderNum.set(lb.orderNumber, lb);
+    }
+
+    const seenKeys = new Set<string>();
+    const merged: Booking[] = bookings.map((b): Booking => {
+      const key = b.docId || b.bookingId || String(b.orderNumber);
+      seenKeys.add(key);
+      const matchedDispatch =
+        (b.docId ? dispatchByBookingId.get(b.docId) : undefined) ||
+        (b.bookingId ? dispatchByBookingId.get(b.bookingId) : undefined) ||
+        dispatchByOrderNum.get(b.orderNumber);
+      const matchedLegacy =
+        (b.docId ? legacyByBookingId.get(b.docId) : undefined) ||
+        (b.bookingId ? legacyByBookingId.get(b.bookingId) : undefined) ||
+        legacyByOrderNum.get(b.orderNumber);
+
+      let nextStatus = b.status;
+      if (matchedDispatch && statusRank[matchedDispatch.status] > statusRank[nextStatus]) {
+        nextStatus = matchedDispatch.status;
+      }
+      if (matchedLegacy && statusRank[matchedLegacy.status] > statusRank[nextStatus]) {
+        nextStatus = matchedLegacy.status;
+      }
+
+      return {
+        ...b,
+        status: nextStatus,
+        acceptedByUid:
+          b.acceptedByUid || matchedDispatch?.acceptedByUid || matchedLegacy?.acceptedByUid,
+        acceptedByPartnerId:
+          b.acceptedByPartnerId ||
+          matchedDispatch?.acceptedByPartnerId ||
+          matchedLegacy?.acceptedByPartnerId,
+        acceptedByName:
+          b.acceptedByName || matchedDispatch?.acceptedByName || matchedLegacy?.acceptedByName,
+        acceptedByPhone:
+          b.acceptedByPhone || matchedDispatch?.acceptedByPhone || matchedLegacy?.acceptedByPhone,
+        acceptedByBikeNumber:
+          b.acceptedByBikeNumber ||
+          matchedDispatch?.acceptedByBikeNumber ||
+          matchedLegacy?.acceptedByBikeNumber,
+      };
+    });
+
+    for (const lb of legacyBookings) {
+      const key = lb.docId || lb.bookingId || String(lb.orderNumber);
+      if (!seenKeys.has(key) && !bookings.some((b) => b.orderNumber === lb.orderNumber)) {
+        seenKeys.add(key);
+        merged.push(lb);
+      }
+    }
+
+    return merged.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+  }, [bookings, dispatches, legacyBookings, statusRank]);
+
+  const liveTrackingBooking = useMemo(() => {
+    if (!trackingBooking) return null;
+    return (
+      syncedBookings.find(
+        (b) =>
+          (trackingBooking.docId && b.docId === trackingBooking.docId) ||
+          b.id === trackingBooking.id
+      ) ?? trackingBooking
+    );
+  }, [trackingBooking, syncedBookings]);
+
+  const myBookings = useMemo(() => {
+    const cleanPhone = (loggedInPhone || userProfile.phone).replace(/\D/g, '').slice(-10);
+    return syncedBookings.filter((b) => {
+      if (b.ownerUid === clientId) return true;
+      if (cleanPhone && b.phone.replace(/\D/g, '').slice(-10) === cleanPhone) return true;
+      return false;
+    });
+  }, [syncedBookings, clientId, loggedInPhone, userProfile.phone]);
+
+  const availableDispatches = useMemo(() => {
+    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') {
+      return [];
+    }
+    const combinedByKey = new Map<string, CourierDispatch>();
+    const seenOrderNumbers = new Set<number>();
+
+    // Primary live source: all documents in Firestore "bookings" where status == "pending"
+    for (const b of livePendingBookingsDispatches) {
+      const key = b.docId || b.bookingId;
+      combinedByKey.set(key, b);
+      if (b.bookingId && b.bookingId !== key) {
+        seenOrderNumbers.add(b.orderNumber);
+      } else if (b.orderNumber) {
+        seenOrderNumbers.add(b.orderNumber);
+      }
+    }
+
+    // Secondary dispatch mirror (for orders not yet represented from bookings)
+    const bookingStatusByDocId = new Map<string, BookingStatus>();
+    for (const b of syncedBookings) {
+      if (b.docId) bookingStatusByDocId.set(b.docId, b.status);
+    }
+
+    for (const d of dispatches) {
+      const key = d.bookingId || d.docId;
+      if (combinedByKey.has(key) || (d.orderNumber && seenOrderNumbers.has(d.orderNumber))) {
+        continue;
+      }
+      const linkedStatus = bookingStatusByDocId.get(d.bookingId);
+      const effectiveStatus =
+        linkedStatus && statusRank[linkedStatus] > statusRank[d.status] ? linkedStatus : d.status;
+      if (effectiveStatus === 'pending' || effectiveStatus === 'searching_rider') {
+        combinedByKey.set(key, d);
+      }
+    }
+
+    return Array.from(combinedByKey.values()).sort(
+      (a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)
+    );
+  }, [isDeliveryPortal, partnerSession, dispatches, livePendingBookingsDispatches, syncedBookings, statusRank]);
+
+  const myPartnerDispatches = useMemo(() => {
+    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') return [];
+    const byKey = new Map<string, CourierDispatch>();
+    for (const d of dispatches) {
+      if (
+        d.acceptedByUid === partnerSession.uid ||
+        d.acceptedByPartnerId === partnerSession.partnerId
+      ) {
+        byKey.set(d.bookingId || d.docId, d);
+      }
+    }
+    for (const d of liveMyLegacyDispatches) {
+      const key = d.bookingId || d.docId;
+      const existing = byKey.get(key);
+      if (!existing || statusRank[d.status] > statusRank[existing.status]) {
+        byKey.set(key, d);
+      }
+    }
+    return Array.from(byKey.values()).sort(
+      (a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)
+    );
+  }, [isDeliveryPortal, dispatches, liveMyLegacyDispatches, partnerSession, statusRank]);
+
+  const myPartnerBookings = useMemo(() => {
+    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') return [];
+    return syncedBookings.filter(
+      (b) =>
+        b.acceptedByUid === partnerSession.uid ||
+        b.acceptedByPartnerId === partnerSession.partnerId
+    );
+  }, [isDeliveryPortal, syncedBookings, partnerSession]);
+
+  const requestOpenBooking = useCallback(
+    (prefill: BookingModalPrefill) => {
+      setShowSpotCourierModal(false);
+      setShowMenuModal(false);
+      if (!loggedInPhone) {
+        setPendingLoginBooking(prefill);
+        setShowBookingSignInPrompt(true);
+        return;
+      }
+      setBookingPrefill(prefill);
+    },
+    [loggedInPhone]
+  );
+
+  const handleSelectService = useCallback(
+    (
+      service: ServiceItem,
+      distanceKm?: number,
+      routeInfo?: {courierMode?: CourierMode; notes?: string}
+    ) => {
+      requestOpenBooking({
+        service,
+        distanceKm,
+        courierMode: routeInfo?.courierMode,
+        notes: routeInfo?.notes,
+      });
+    },
+    [requestOpenBooking]
+  );
+
+  const handleBookCourierRoute = useCallback(
+    (route: {
+      pickupLabel: string;
+      dropLabel: string;
+      pickupCoord: Coord;
+      dropCoord: Coord;
+      distanceKm: number;
+      durationMins: number | null;
+      fareInr: number;
+      courierMode: CourierMode;
+    }) => {
+      const courierService = SERVICES.find((s) => s.id === 'courier') ?? SERVICES[0];
+      requestOpenBooking({
+        service: courierService,
+        distanceKm: route.distanceKm,
+        pickupLabel: route.pickupLabel,
+        dropLabel: route.dropLabel,
+        pickupCoord: route.pickupCoord,
+        dropCoord: route.dropCoord,
+        courierMode: route.courierMode,
+      });
+    },
+    [requestOpenBooking]
+  );
+
+  const handleSelectMenuDeliveryItem = useCallback(
+    (item: MenuDeliveryItem) => {
+      const courierService = SERVICES.find((s) => s.id === 'courier') ?? SERVICES[0];
+      const itemLabel = lang === 'te' ? `${item.te} (${item.en})` : item.en;
+      requestOpenBooking({
+        service: courierService,
+        courierMode: 'SpotDelivery',
+        notes: `${lang === 'te' ? 'ఐటమ్' : 'Item'}: ${itemLabel}`,
+      });
+    },
+    [lang, requestOpenBooking]
+  );
+
+  const handleLoginSuccess = async ({
+    phone,
+    name,
+  }: {
+    phone: string;
+    name: string;
+    isDeveloperBypass: boolean;
+  }) => {
+    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+    setLoggedInPhone(cleanPhone);
+    try {
+      localStorage.setItem(STORAGE_KEYS.authPhone, cleanPhone);
+      localStorage.setItem(STORAGE_KEYS.customerLogin, JSON.stringify({phone: cleanPhone, name}));
+    } catch {
+      // Ignore storage errors
+    }
+
+    const updatedProfile: UserProfile = {
+      ...userProfile,
+      name: name.trim() || userProfile.name,
+      phone: cleanPhone,
+    };
+    setUserProfile(updatedProfile);
+
+    await syncCustomerDirectory({
+      docId: clientId,
+      name: updatedProfile.name,
+      phone: cleanPhone,
+      email: updatedProfile.email,
+      location: updatedProfile.defaultLocality || 'Hyderabad',
+      pickupAddress: savedAddresses[0]?.fullAddress || updatedProfile.defaultLocality || 'Hyderabad',
+      source: 'login',
+    });
+
+    playSoundEffect('login');
+    showToast(t.welcomeAppToast);
+
+    if (showBookingSignInPrompt && pendingLoginBooking) {
+      const nextPrefill = pendingLoginBooking;
+      setShowBookingSignInPrompt(false);
+      setPendingLoginBooking(null);
+      setBookingPrefill(nextPrefill);
+      return;
+    }
+
+    if (view === 'login') {
+      setView('customer');
+    }
+  };
+
+  const handleCustomerLogout = () => {
+    setLoggedInPhone(null);
+    try {
+      localStorage.removeItem(STORAGE_KEYS.authPhone);
+      localStorage.removeItem(STORAGE_KEYS.customerLogin);
+    } catch {
+      // Ignore storage errors
+    }
+    playSoundEffect('logout');
+    showToast(t.loggedOutToast);
+  };
+
+  const handleConfirmBooking = async (
+    payload: BookingFormConfirmPayload,
+    meta?: {email?: string}
+  ) => {
+    setIsSubmittingBooking(true);
+    try {
+      const nextOrderNumber = Math.floor(1000 + Math.random() * 9000);
+      const trackingId = `SSP-${nextOrderNumber}`;
+      const timeLabel = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+      const createdAtLabel = `Today, ${timeLabel}`;
+      const pickupOtp = payload.type === 'courier' ? generateOtp() : undefined;
+
+      const bookingRef = doc(collection(db, SSPART_BOOKINGS_COLLECTION));
+      const legacyBookingRef = doc(db, BOOKINGS_COLLECTION, bookingRef.id);
+      const bookingInput = {
+        ...payload,
+        orderNumber: nextOrderNumber,
+        bookingId: bookingRef.id,
+        trackingId,
+        pickupOtp,
+        createdAtLabel,
+      };
+      const firestorePayload = buildBookingPayload(bookingInput, clientId);
+      const legacyBookingPayload = buildLegacyBookingPayload(bookingRef.id, bookingInput, clientId);
+
+      const batch = writeBatch(db);
+      batch.set(legacyBookingRef, legacyBookingPayload);
+      batch.set(bookingRef, firestorePayload);
+
+      if (payload.type === 'courier') {
+        const dispatchRef = doc(collection(db, SSPART_COURIER_DISPATCH_COLLECTION));
+        const dispatchPayload = buildDispatchPayload(bookingRef.id, bookingInput, clientId);
+        batch.set(dispatchRef, dispatchPayload);
+      }
+
+      await batch.commit();
+
+      const nextProfile: UserProfile = {
+        ...userProfile,
+        name: payload.customer.trim() || userProfile.name,
+        phone: payload.phone.trim() || userProfile.phone,
+        email: meta?.email?.trim() || userProfile.email,
+      };
+      setUserProfile(nextProfile);
+
+      void syncCustomerDirectory({
+        docId: clientId,
+        name: nextProfile.name,
+        phone: nextProfile.phone,
+        email: nextProfile.email,
+        location: payload.pickupLocality || nextProfile.defaultLocality || 'Hyderabad',
+        pickupAddress: payload.address,
+        lat: payload.pickupLat,
+        lng: payload.pickupLng,
+        source: 'booking',
+        createdAtLabel,
+      });
+
+      const localConfirmed: Booking = {
+        id: nextOrderNumber,
+        docId: bookingRef.id,
+        bookingId: bookingRef.id,
+        trackingId,
+        orderNumber: nextOrderNumber,
+        ownerUid: clientId,
+        serviceId: payload.serviceId,
+        serviceTe: payload.serviceTe,
+        serviceEn: payload.serviceEn,
+        customer: payload.customer,
+        customerName: payload.customer,
+        phone: payload.phone,
+        customerPhone: payload.phone,
+        address: payload.address,
+        pickup: payload.pickupLocality || payload.address,
+        drop: payload.dropLocality || payload.address,
+        pickupLocality: payload.pickupLocality,
+        dropLocality: payload.dropLocality,
+        pickupLat: payload.pickupLat,
+        pickupLng: payload.pickupLng,
+        dropLat: payload.dropLat,
+        dropLng: payload.dropLng,
+        pickupOtp,
+        courierMode: payload.courierMode,
+        distanceKm: payload.distanceKm,
+        estimatedAmount: payload.estimatedAmount,
+        fare: payload.estimatedAmount,
+        timeSlot: payload.timeSlot,
+        notes: payload.notes,
+        type: payload.type,
+        status: 'pending',
+        createdAtLabel,
+        createdAtMs: Date.now(),
+        bookingEpoch: BOOKING_EPOCH,
+      };
+
+      setLastConfirmedBooking(localConfirmed);
+      setBookingPrefill(null);
+      setView('my-bookings');
+      playSoundEffect('success');
+      showToast(t.bookingSuccessToast);
+    } catch (err) {
+      console.error('Customer booking submit Firestore error:', err);
+      handleFirestoreError(err, OperationType.CREATE, BOOKINGS_COLLECTION);
+    } finally {
+      setIsSubmittingBooking(false);
+    }
+  };
+
+  const commitLifecycleUpdate = async (
+    targetBookingId: string,
+    targetDispatchDocId: string | undefined,
+    orderNumber: number | undefined,
+    fields: Record<string, unknown>
+  ) => {
+    const isValidDocId = (val: string) => /^[a-zA-Z0-9_\-]{1,128}$/.test(val);
+
+    const matchedDispatch =
+      dispatches.find(
+        (d) =>
+          (targetDispatchDocId && d.docId === targetDispatchDocId) ||
+          (targetBookingId && d.bookingId === targetBookingId)
+      ) ??
+      dispatches.find((d) => typeof orderNumber === 'number' && d.orderNumber === orderNumber);
+
+    const matchedBookingDoc =
+      bookings.find(
+        (b) =>
+          targetBookingId && (b.docId === targetBookingId || b.bookingId === targetBookingId)
+      ) ??
+      bookings.find((b) => typeof orderNumber === 'number' && b.orderNumber === orderNumber);
+
+    const matchedLegacyDoc =
+      legacyBookings.find(
+        (b) =>
+          (targetDispatchDocId && b.docId === targetDispatchDocId) ||
+          (targetBookingId && (b.docId === targetBookingId || b.bookingId === targetBookingId))
+      ) ??
+      legacyBookings.find((b) => typeof orderNumber === 'number' && b.orderNumber === orderNumber);
+
+    const bookingDocIds = new Set<string>();
+    const addBookingId = (id?: string) => {
+      const clean = id?.trim();
+      if (clean && isValidDocId(clean)) bookingDocIds.add(clean);
+    };
+    addBookingId(targetBookingId);
+    addBookingId(targetDispatchDocId);
+    addBookingId(matchedDispatch?.bookingId);
+    addBookingId(matchedBookingDoc?.docId);
+    addBookingId(matchedBookingDoc?.bookingId);
+    addBookingId(matchedLegacyDoc?.docId);
+    addBookingId(matchedLegacyDoc?.bookingId);
+
+    const dispatchDocIds = new Set<string>();
+    const addDispatchId = (id?: string) => {
+      const clean = id?.trim();
+      if (clean && isValidDocId(clean)) dispatchDocIds.add(clean);
+    };
+    addDispatchId(targetDispatchDocId);
+    addDispatchId(matchedDispatch?.docId);
+
+    const refsToCheck: ReturnType<typeof doc>[] = [];
+    const queuedPaths = new Set<string>();
+    const queueRef = (col: string, id: string) => {
+      const ref = doc(db, col, id);
+      if (!queuedPaths.has(ref.path)) {
+        queuedPaths.add(ref.path);
+        refsToCheck.push(ref);
+      }
+    };
+
+    for (const id of bookingDocIds) {
+      queueRef(BOOKINGS_COLLECTION, id);
+      queueRef(SSPART_BOOKINGS_COLLECTION, id);
+    }
+    for (const dId of dispatchDocIds) {
+      queueRef(SSPART_COURIER_DISPATCH_COLLECTION, dId);
+    }
+
+    const targetStatus = typeof fields.status === 'string' ? fields.status : '';
+    let foundClaimedOrTerminal = false;
+    const eligibleRefs: ReturnType<typeof doc>[] = [];
+
+    await Promise.all(
+      refsToCheck.map(async (ref) => {
+        try {
+          let snap;
+          try {
+            snap = await getDocFromServer(ref);
+          } catch (serverErr) {
+            const msg = serverErr instanceof Error ? serverErr.message.toLowerCase() : '';
+            if (msg.includes('offline') || msg.includes('unavailable')) {
+              snap = await getDoc(ref);
+            } else {
+              throw serverErr;
+            }
+          }
+          if (!snap.exists()) return;
+          const rawStatus = snap.data()?.status;
+          const curStatus =
+            typeof rawStatus === 'string' && rawStatus.trim()
+              ? rawStatus.trim().toLowerCase()
+              : 'pending';
+          if (curStatus === 'delivered' || curStatus === 'completed' || curStatus === 'cancelled') {
+            foundClaimedOrTerminal = true;
+            return;
+          }
+          if (
+            targetStatus === 'accepted' &&
+            curStatus !== 'pending' &&
+            curStatus !== 'searching_rider' &&
+            curStatus !== 'new'
+          ) {
+            foundClaimedOrTerminal = true;
+            return;
+          }
+          if (targetStatus === 'picked_up' && curStatus !== 'accepted') {
+            return;
+          }
+          if (
+            (targetStatus === 'delivered' || targetStatus === 'completed') &&
+            curStatus !== 'accepted' &&
+            curStatus !== 'picked_up'
+          ) {
+            return;
+          }
+          if (
+            targetStatus === 'cancelled' &&
+            curStatus !== 'pending' &&
+            curStatus !== 'searching_rider' &&
+            curStatus !== 'new'
+          ) {
+            return;
+          }
+          eligibleRefs.push(ref);
+        } catch (err) {
+          console.error('Firestore lifecycle lookup error:', ref.path, err);
+        }
+      })
+    );
+
+    if (eligibleRefs.length === 0) {
+      if (targetStatus === 'accepted' && foundClaimedOrTerminal) {
+        throw new Error('ORDER_ALREADY_CLAIMED');
+      }
+      return;
+    }
+
+    const results = await Promise.allSettled(eligibleRefs.map((ref) => updateDoc(ref, fields)));
+    const succeeded = results.filter((r) => r.status === 'fulfilled').length;
+    if (succeeded > 0) {
+      results.forEach((r, idx) => {
+        if (r.status === 'rejected') {
+          console.warn('Secondary mirror update failed:', eligibleRefs[idx]?.path, r.reason);
+        }
+      });
+      return;
+    }
+
+    const firstRejected = results.find(
+      (r): r is PromiseRejectedResult => r.status === 'rejected'
+    );
+    const firstIdx = results.findIndex((r) => r.status === 'rejected');
+    const failedPath = firstIdx >= 0 ? eligibleRefs[firstIdx]?.path : BOOKINGS_COLLECTION;
+    console.error(
+      'Firestore lifecycle update rejected:',
+      JSON.stringify({
+        operationType: OperationType.UPDATE,
+        path: failedPath,
+        error:
+          firstRejected?.reason instanceof Error
+            ? firstRejected.reason.message
+            : String(firstRejected?.reason ?? 'Unknown error'),
+      })
+    );
+    throw firstRejected?.reason ?? new Error('Permission issue updating booking status');
+  };
+
+  const handleUpdateStatus = async (bookingId: number, status: BookingStatus, docId?: string) => {
+    const targetDocId = docId || bookings.find((b) => b.id === bookingId)?.docId;
+    setBookings((prev) =>
+      prev.map((b) => (b.id === bookingId || (targetDocId && b.docId === targetDocId) ? {...b, status} : b))
+    );
+    if (targetDocId) {
+      try {
+        await commitLifecycleUpdate(targetDocId, undefined, bookingId, {
+          status,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        console.error('Firestore booking status update error:', err);
+      }
+    }
+    showToast(t.statusUpdatedToast);
+  };
+
+  const handleSubmitRating = async (
+    booking: Booking,
+    payload: {rating: number; ratingTags: string[]; ratingComment: string}
+  ) => {
+    setIsSubmittingRating(true);
+    try {
+      if (booking.docId) {
+        await updateDoc(doc(db, SSPART_BOOKINGS_COLLECTION, booking.docId), {
+          rating: payload.rating,
+          ratingTags: payload.ratingTags,
+          ratingComment: payload.ratingComment,
+          ratedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      setBookings((prev) =>
+        prev.map((b) =>
+          b.id === booking.id || (booking.docId && b.docId === booking.docId)
+            ? {
+                ...b,
+                rating: payload.rating,
+                ratingTags: payload.ratingTags,
+                ratingComment: payload.ratingComment,
+                ratedAtMs: Date.now(),
+              }
+            : b
+        )
+      );
+      setRatingBooking(null);
+      playSoundEffect('success');
+      showToast(t.ratingSuccessToast);
+    } catch (err) {
+      console.error('Firestore rating update error:', err);
+      setRatingBooking(null);
+      showToast(t.ratingSuccessToast);
+    } finally {
+      setIsSubmittingRating(false);
+    }
+  };
+
+  const handleSaveProfile = (nextProfile: UserProfile) => {
+    setUserProfile(nextProfile);
+    void syncCustomerDirectory({
+      docId: clientId,
+      name: nextProfile.name,
+      phone: loggedInPhone || nextProfile.phone,
+      email: nextProfile.email,
+      location: nextProfile.defaultLocality || 'Hyderabad',
+      pickupAddress: savedAddresses[0]?.fullAddress || nextProfile.defaultLocality || 'Hyderabad',
+      source: 'profile',
+    });
+    showToast(t.profileSavedToast);
+  };
+
+  const handleAddAddress = (addr: {label: string; locality: string; fullAddress: string}) => {
+    const newItem: SavedAddress = {
+      id: `addr_${Date.now()}`,
+      label: addr.label,
+      locality: addr.locality,
+      fullAddress: addr.fullAddress,
+    };
+    setSavedAddresses((prev) => [newItem, ...prev]);
+    showToast(t.addressSavedToast);
+  };
+
+  const handleRemoveAddress = (id: string) => {
+    setSavedAddresses((prev) => prev.filter((a) => a.id !== id));
+  };
+
+  const handleRegisterPartner = async (payload: {
+    name: string;
+    phone: string;
+    area: string;
+    bikeNumber: string;
+    password: string;
+  }): Promise<{ok: boolean; partner?: PartnerProfile; error?: string}> => {
+    setIsSubmittingPartner(true);
+    try {
+      const cleanPhone = payload.phone.replace(/\D/g, '').slice(-10);
+      if (partners.some((p) => p.phone === cleanPhone)) {
+        return {ok: false, error: t.partnerDuplicatePhoneError};
+      }
+      const qExisting = query(
+        collection(db, SSPART_PARTNERS_COLLECTION),
+        where('status', 'in', VALID_PARTNER_STATUSES),
+        limit(200)
+      );
+      const snapExisting = await getDocs(qExisting);
+      if (snapExisting.docs.some((d) => d.data().phone === cleanPhone)) {
+        return {ok: false, error: t.partnerDuplicatePhoneError};
+      }
+
+      const partnerId = `SSP-${Math.floor(1000 + Math.random() * 9000)}`;
+      const passwordHash = await hashPartnerPassword(payload.password);
+      const firestoreData = buildPartnerPayload({
+        partnerId,
+        name: payload.name,
+        phone: cleanPhone,
+        area: payload.area,
+        bikeNumber: payload.bikeNumber,
+        passwordHash,
+      });
+
+      const ref = await addDoc(collection(db, SSPART_PARTNERS_COLLECTION), firestoreData);
+      const created: PartnerProfile = {
+        docId: ref.id,
+        uid: firestoreData.uid,
+        partnerId: firestoreData.partnerId,
+        name: firestoreData.name,
+        phone: firestoreData.phone,
+        area: firestoreData.area,
+        bikeNumber: firestoreData.bikeNumber,
+        passwordHash,
+        status: 'pending',
+        createdAtMs: Date.now(),
+        updatedAtMs: Date.now(),
+      };
+
+      setPartnerSession(created);
+      try {
+        localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(created));
+        localStorage.setItem(STORAGE_KEYS.partnerDocId, ref.id);
+      } catch {
+        // Ignore storage errors
+      }
+      showToast(t.partnerRegistrationPendingToast);
+      return {ok: true, partner: created};
+    } catch (err) {
+      console.error('Partner registration Firestore error:', err);
+      const msg = err instanceof Error ? err.message : t.partnerAcceptGenericErrorToast;
+      return {ok: false, error: msg};
+    } finally {
+      setIsSubmittingPartner(false);
+    }
+  };
+
+  const handleLoginPartner = async (
+    identifier: string,
+    password: string
+  ): Promise<{ok: boolean; partner?: PartnerProfile; error?: string}> => {
+    setIsSubmittingPartner(true);
+    try {
+      const raw = identifier.trim();
+      const digits = raw.replace(/\D/g, '').slice(-10);
+      const upperId = raw.toUpperCase();
+
+      let matched = partners.find(
+        (p) => (digits.length === 10 && p.phone === digits) || p.partnerId.toUpperCase() === upperId
+      );
+
+      if (!matched) {
+        const qByStatus = query(
+          collection(db, SSPART_PARTNERS_COLLECTION),
+          where('status', 'in', VALID_PARTNER_STATUSES),
+          limit(200)
+        );
+        const snap = await getDocs(qByStatus);
+        const fetched = snap.docs
+          .map((d) => mapPartnerDoc(d))
+          .filter((p): p is PartnerProfile => Boolean(p));
+        matched = fetched.find(
+          (p) => (digits.length === 10 && p.phone === digits) || p.partnerId.toUpperCase() === upperId
+        );
+      }
+
+      if (!matched) {
+        return {ok: false, error: t.partnerNotFoundError};
+      }
+
+      const okPwd = await verifyPartnerPassword(password, matched.passwordHash);
+      if (!okPwd) {
+        return {ok: false, error: t.partnerInvalidCredentialsError};
+      }
+
+      setPartnerSession(matched);
+      try {
+        localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(matched));
+        if (matched.docId) localStorage.setItem(STORAGE_KEYS.partnerDocId, matched.docId);
+      } catch {
+        // Ignore storage errors
+      }
+      playSoundEffect('login');
+      return {ok: true, partner: matched};
+    } catch (err) {
+      console.error('Partner login Firestore error:', err);
+      const msg = err instanceof Error ? err.message : t.partnerAcceptGenericErrorToast;
+      return {ok: false, error: msg};
+    } finally {
+      setIsSubmittingPartner(false);
+    }
+  };
+
+  const handlePartnerLogout = () => {
+    setPartnerSession(null);
+    try {
+      localStorage.removeItem(STORAGE_KEYS.partnerSession);
+      localStorage.removeItem(STORAGE_KEYS.partnerDocId);
+    } catch {
+      // Ignore storage errors
+    }
+    playSoundEffect('logout');
+  };
+
+  const handleAcceptDispatch = async (dispatch: CourierDispatch): Promise<boolean> => {
+    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') return false;
+    setClaimingDispatchId(dispatch.docId || dispatch.bookingId);
+    try {
+      const riderFields = {
+        status: 'accepted',
+        acceptedByUid: partnerSession.uid,
+        acceptedByPartnerId: partnerSession.partnerId,
+        acceptedByName: partnerSession.name,
+        acceptedByPhone: partnerSession.phone,
+        acceptedByBikeNumber: partnerSession.bikeNumber,
+        acceptedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      await commitLifecycleUpdate(
+        dispatch.bookingId || dispatch.docId,
+        dispatch.docId,
+        dispatch.orderNumber,
+        riderFields
+      );
+      playSoundEffect('success');
+      showToast(t.partnerAcceptedToast);
+      return true;
+    } catch (err) {
+      console.error('Partner accept order Firestore error:', err);
+      const rawMsg = err instanceof Error ? err.message : '';
+      const msg = rawMsg.toLowerCase();
+      if (rawMsg === 'ORDER_ALREADY_CLAIMED') {
+        showToast(t.partnerOrderAlreadyClaimedToast);
+      } else if (msg.includes('permission')) {
+        showToast(t.partnerAcceptPermissionErrorToast);
+      } else if (msg.includes('network') || msg.includes('offline')) {
+        showToast(t.partnerAcceptNetworkErrorToast);
+      } else {
+        showToast(t.partnerAcceptGenericErrorToast);
+      }
+      return false;
+    } finally {
+      setClaimingDispatchId(null);
+    }
+  };
+
+  const handlePickupDispatch = async (dispatch: CourierDispatch) => {
+    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') return;
+    setClaimingDispatchId(dispatch.bookingId);
+    try {
+      const pickupFields = {
+        status: 'picked_up',
+        pickedUpAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      await commitLifecycleUpdate(
+        dispatch.bookingId || dispatch.docId,
+        dispatch.docId,
+        dispatch.orderNumber,
+        pickupFields
+      );
+      playSoundEffect('notify');
+      showToast(t.statusUpdatedToast);
+    } catch (err) {
+      console.error('Partner pickup dispatch Firestore error:', err);
+      showToast(t.partnerAcceptGenericErrorToast);
+    } finally {
+      setClaimingDispatchId(null);
+    }
+  };
+
+  const handleCompleteDispatch = async (dispatch: CourierDispatch) => {
+    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') return;
+    setClaimingDispatchId(dispatch.bookingId);
+    try {
+      const doneFields = {
+        status: 'completed',
+        deliveredAt: serverTimestamp(),
+        completedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      await commitLifecycleUpdate(
+        dispatch.bookingId || dispatch.docId,
+        dispatch.docId,
+        dispatch.orderNumber,
+        doneFields
+      );
+      playSoundEffect('success');
+      showToast(t.partnerCompletedToast);
+    } catch (err) {
+      console.error('Partner complete dispatch Firestore error:', err);
+      showToast(t.partnerAcceptGenericErrorToast);
+    } finally {
+      setClaimingDispatchId(null);
+    }
+  };
+
+  const handleCareLogin = (phone: string): boolean => {
+    const clean = phone.replace(/\D/g, '').slice(-10);
+    if (clean !== CARE_PHONE) return false;
+    setIsCareAuthenticated(true);
+    try {
+      localStorage.setItem(STORAGE_KEYS.careAuth, JSON.stringify(true));
+    } catch {
+      // Ignore storage errors
+    }
+    playSoundEffect('login');
+    showToast(t.careLoginSuccessToast);
+    return true;
+  };
+
+  const handleCareLogout = () => {
+    setIsCareAuthenticated(false);
+    stopIncomingRingtone();
+    setIsRinging(false);
+    try {
+      localStorage.removeItem(STORAGE_KEYS.careAuth);
+    } catch {
+      // Ignore storage errors
+    }
+    playSoundEffect('logout');
+  };
+
+  const handleUpdatePartnerStatus = async (uid: string, status: 'approved' | 'rejected') => {
+    const target = partners.find((p) => p.uid === uid || p.docId === uid);
+    setPartners((prev) =>
+      prev.map((p) => (p.uid === uid || p.docId === uid ? {...p, status} : p))
+    );
+    if (target?.docId) {
+      try {
+        await updateDoc(doc(db, SSPART_PARTNERS_COLLECTION, target.docId), {
+          status,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        console.error('Partner approval status Firestore error:', err);
+      }
+    }
+    showToast(t.partnerStatusUpdatedToast);
+  };
+
+  const handleEnableAlerts = async () => {
+    await requestAlertPermissions();
+    setAlertsReady(true);
+    playSoundEffect('notify');
+  };
+
+  const handleTestAlert = () => {
+    const sampleBooking =
+      bookings.find((b) => b.status === 'pending') ?? bookings[0] ?? null;
+    setActiveAlertBooking(sampleBooking);
+    setIsRinging(true);
+    playIncomingRingtone();
+    triggerAlertVibration([250, 100, 250]);
+  };
+
+  const handleStopRingtone = () => {
+    stopIncomingRingtone();
+    setIsRinging(false);
+  };
+
+  const handleCopyPhone = (phone: string) => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(phone);
+    }
+    showToast(t.phoneCopiedToast);
+  };
+
+  const anyModalOpen = Boolean(
+    showSpotCourierModal ||
+      showMenuModal ||
+      showAppInfoRates ||
+      bookingPrefill ||
+      trackingBooking ||
+      ratingBooking ||
+      showBookingSignInPrompt
+  );
+
+  return (
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex flex-col">
+      {showSplash && (
+        <div
+          onClick={() => setShowSplash(false)}
+          className="fixed inset-0 z-[10000] bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] flex flex-col items-center justify-center p-6 text-white cursor-pointer"
+        >
+          <BrandLogo className="w-24 h-24 sm:w-28 sm:h-28 ring-4 ring-white/80 shadow-[0_24px_60px_-10px_rgba(37,99,235,0.65)] animate-pulse" />
+          <h1 className="mt-5 text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            S Spot Courier
+          </h1>
+          <p className="mt-1.5 text-xs sm:text-sm font-semibold text-sky-300">
+            sspartcourier.online · Hyderabad
+          </p>
+        </div>
+      )}
+
+      {showCelebration && !showSplash && (
+        <div
+          onClick={() => {
+            setShowCelebration(false);
+            try {
+              localStorage.setItem(STORAGE_KEYS.celebrationDismissed, JSON.stringify(true));
+            } catch {
+              // Ignore storage errors
+            }
+          }}
+          className="fixed inset-0 z-[9999] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 cursor-pointer"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-md w-full bg-white rounded-3xl overflow-hidden shadow-2xl border border-slate-200"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setShowCelebration(false);
+                try {
+                  localStorage.setItem(STORAGE_KEYS.celebrationDismissed, JSON.stringify(true));
+                } catch {
+                  // Ignore storage errors
+                }
+              }}
+              aria-label="Close welcome banner"
+              className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-slate-950/70 text-white flex items-center justify-center hover:bg-slate-950 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <img
+              src={CELEBRATION_BANNER_URL}
+              alt="S Spot Courier Celebration Offer"
+              referrerPolicy="no-referrer"
+              className="w-full h-auto object-cover"
+            />
+          </div>
+        </div>
+      )}
+
+      {toastMsg && (
+        <div
+          role="status"
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-[9000] max-w-md w-[92%] sm:w-auto px-4 py-3 rounded-2xl bg-slate-900 text-white text-xs sm:text-sm font-semibold shadow-2xl border border-white/15 flex items-center gap-2.5"
+        >
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span className="flex-1">{toastMsg}</span>
+          <button
+            type="button"
+            onClick={() => setToastMsg('')}
+            aria-label="Dismiss notification"
+            className="text-slate-400 hover:text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      <header className="sticky top-0 z-40 glass-header">
+        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 h-16 flex items-center justify-between gap-2.5">
+          {isDeliveryPortal ? (
+            <div className="flex items-center gap-2.5 min-w-0 text-left">
+              <BrandLogo className="w-10 h-10 ring-1 ring-slate-200 shadow-xs" />
+              <div className="min-w-0">
+                <p className="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 truncate">
+                  {t.brand}
+                </p>
+                <p className="text-[11px] font-bold text-[#1D6FB8] truncate">
+                  {t.partnerPortalTitle}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setView('customer')}
+              className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
+            >
+              <BrandLogo className="w-10 h-10 ring-1 ring-slate-200 shadow-xs" />
+              <div className="min-w-0">
+                <p className="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 truncate">
+                  {t.brand}
+                </p>
+                <p className="text-[11px] font-medium text-slate-500 truncate">{t.subtitle}</p>
+              </div>
+            </button>
+          )}
+
+          {!isDeliveryPortal && (
+            <nav className="hidden lg:flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setView('customer')}
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                  view === 'customer'
+                    ? 'bg-blue-50 text-[#2563EB]'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {t.navHome}
+              </button>
+              <button
+                type="button"
+                onClick={() => setView('my-bookings')}
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                  view === 'my-bookings'
+                    ? 'bg-blue-50 text-[#2563EB]'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {t.navBookings}
+              </button>
+              <button
+                type="button"
+                onClick={() => setView('technicians')}
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                  view === 'technicians'
+                    ? 'bg-blue-50 text-[#2563EB]'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {lang === 'te' ? 'టెక్నీషియన్లు' : 'Technicians'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setView('admin')}
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                  view === 'admin'
+                    ? 'bg-blue-50 text-[#2563EB]'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {t.navAdmin}
+              </button>
+              <a
+                href="https://play.google.com/store/apps/details?id=com.ridego.passenger"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-slate-900 text-xs font-extrabold inline-flex items-center gap-1.5"
+              >
+                <img
+                  src={RIDEGO_LOGO_URL}
+                  alt="RideGo Mobility"
+                  referrerPolicy="no-referrer"
+                  className="w-5 h-5 rounded-full object-cover"
+                />
+                <span>RideGo</span>
+              </a>
+            </nav>
+          )}
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setLang((prev) => (prev === 'te' ? 'en' : 'te'))}
+              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer tap-spring"
+            >
+              {t.langToggle}
+            </button>
+
+            {!isDeliveryPortal && (
+              <button
+                type="button"
+                onClick={() => setView(loggedInPhone ? 'profile' : 'login')}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#2563EB] to-[#EA580C] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer tap-spring"
+              >
+                <User className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{loggedInPhone ? t.navProfile : t.navLogin}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main
+        className={`flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-8 ${
+          isDeliveryPortal ? 'pb-12' : 'pb-28 lg:pb-12'
+        }`}
+      >
+        {isDeliveryPortal ? (
+          <PartnerPortalView
+            lang={lang}
+            partnerProfile={partnerSession}
+            isPartnerLoggedIn={Boolean(partnerSession)}
+            riderCoords={riderCoords}
+            riderGpsStatus={riderGpsStatus}
+            availableDispatches={availableDispatches}
+            myDispatches={myPartnerDispatches}
+            acceptedBookings={myPartnerBookings}
+            bookingsListenerError={bookingsListenerError}
+            isSubmittingPartner={isSubmittingPartner}
+            claimingDispatchId={claimingDispatchId}
+            onSelectManualAreaCoords={(area) => {
+              setRiderCoords(resolveLocalityCoord(area));
+              setRiderGpsStatus('active');
+            }}
+            onRegisterPartner={handleRegisterPartner}
+            onLoginPartner={handleLoginPartner}
+            onPartnerLogout={handlePartnerLogout}
+            onAcceptDispatch={handleAcceptDispatch}
+            onPickupDispatch={handlePickupDispatch}
+            onCompleteDispatch={handleCompleteDispatch}
+          />
+        ) : (
+          <>
+            {view === 'customer' && (
+              <HomeView
+                lang={lang}
+                onSelectService={handleSelectService}
+                onOpenCourierFlow={() => setShowSpotCourierModal(true)}
+                onOpenTechnicians={() => setView('technicians')}
+                onOpenAppInfoRates={() => setShowAppInfoRates(true)}
+                onNotify={showToast}
+                onOpenMyBookings={() => setView('my-bookings')}
+              />
+            )}
+
+            {view === 'technicians' && (
+              <TechniciansPage
+                lang={lang}
+                onSelectService={(svc) => handleSelectService(svc)}
+                onBackToHome={() => setView('customer')}
+              />
+            )}
+
+            {view === 'my-bookings' && (
+              <MyBookingsView
+                lang={lang}
+                bookings={myBookings}
+                lastConfirmedBooking={lastConfirmedBooking}
+                onDismissConfirmedBanner={() => setLastConfirmedBooking(null)}
+                onCancelBooking={(id, docId) => void handleUpdateStatus(id, 'cancelled', docId)}
+                onRateBooking={(b) => setRatingBooking(b)}
+                onTrackBooking={(b) => setTrackingBooking(b)}
+                onRebook={(svc) => handleSelectService(svc)}
+                onExploreServices={() => setView('customer')}
+              />
+            )}
+
+            {view === 'profile' && (
+              <ProfileView
+                lang={lang}
+                profile={userProfile}
+                savedAddresses={savedAddresses}
+                loggedInPhone={loggedInPhone}
+                onSaveProfile={handleSaveProfile}
+                onAddAddress={handleAddAddress}
+                onRemoveAddress={handleRemoveAddress}
+                onSwitchToAdmin={() => setView('admin')}
+                onOpenLogin={() => setView('login')}
+                onLogout={handleCustomerLogout}
+              />
+            )}
+
+            {view === 'login' && (
+              <CustomerLoginModal
+                lang={lang}
+                profile={userProfile}
+                loggedInPhone={loggedInPhone}
+                onLoginSuccess={handleLoginSuccess}
+                onLogout={handleCustomerLogout}
+                onBackToHome={() => setView('customer')}
+              />
+            )}
+
+            {view === 'admin' && (
+              <CareAdminView
+                lang={lang}
+                bookings={syncedBookings}
+                partners={partners}
+                customers={customers}
+                isCareAuthenticated={isCareAuthenticated}
+                isRinging={isRinging}
+                activeAlertBooking={activeAlertBooking}
+                alertsReady={alertsReady}
+                onCareLogin={handleCareLogin}
+                onCareLogout={handleCareLogout}
+                onEnableAlerts={handleEnableAlerts}
+                onTestAlert={handleTestAlert}
+                onStopRingtone={handleStopRingtone}
+                onUpdateStatus={(id, status, docId) => void handleUpdateStatus(id, status, docId)}
+                onUpdatePartnerStatus={(uid, status) => void handleUpdatePartnerStatus(uid, status)}
+                onCopyPhone={handleCopyPhone}
+                onBackToCustomer={() => setView('customer')}
+              />
+            )}
+          </>
+        )}
+      </main>
+
+      <footer className="hidden lg:block border-t border-slate-200 bg-white py-6 px-6">
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4 text-xs text-slate-600">
+          <div className="flex items-center gap-3">
+            <BrandLogo className="w-8 h-8 ring-1 ring-slate-200" />
+            <div>
+              <p className="font-bold text-slate-900">S Spot Courier · sspartcourier.online</p>
+              <p>{t.cityTag}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-4">
+            <a
+              href={`tel:${CARE_PHONE}`}
+              className="inline-flex items-center gap-1.5 font-bold text-emerald-700 hover:underline"
+            >
+              <Phone className="w-3.5 h-3.5" />
+              <span>{CARE_PHONE}</span>
+            </a>
+            {!isDeliveryPortal && (
+              <button
+                type="button"
+                onClick={() => setShowAppInfoRates(true)}
+                className="font-semibold text-[#2563EB] hover:underline cursor-pointer"
+              >
+                App Info &amp; Rates
+              </button>
+            )}
+          </div>
+        </div>
+      </footer>
+
+      {!isDeliveryPortal && view !== 'admin' && view !== 'partner' && !anyModalOpen && (
+        <button
+          type="button"
+          onClick={() => setShowMenuModal(true)}
+          aria-label={lang === 'te' ? 'మెనూ & అన్ని సేవలు' : 'Menu & All Services'}
+          className="menu-fab-pulse fixed right-4 bottom-24 lg:bottom-7 z-40 min-h-[48px] px-4 py-2.5 rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white text-xs font-extrabold shadow-[0_12px_30px_-6px_rgba(37,99,235,0.65)] inline-flex items-center gap-2 cursor-pointer tap-spring"
+        >
+          <LayoutGrid className="w-4 h-4" />
+          <span>{lang === 'te' ? 'అన్ని సేవలు' : 'All Services'}</span>
+        </button>
+      )}
+
+      {!isDeliveryPortal && (
+        <nav
+          aria-label="Mobile bottom navigation"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1.5 grid grid-cols-5 items-end gap-1 shadow-[0_-8px_28px_-12px_rgba(15,23,42,0.18)]"
+        >
+          <button
+            type="button"
+            onClick={() => setView('customer')}
+            className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
+              view === 'customer' ? 'text-[#2563EB]' : 'text-slate-500'
+            }`}
+          >
+            <Home className="w-4 h-4 mb-0.5" />
+            <span className="truncate max-w-full">{t.navHome}</span>
+          </button>
+
+          <a
+            href="https://play.google.com/store/apps/details?id=com.ridego.passenger"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex flex-col items-center justify-center -mt-4 text-[10px] font-extrabold text-amber-800"
+          >
+            <div className="w-11 h-11 rounded-full bg-white border-2 border-[#facc15] shadow-md overflow-hidden flex items-center justify-center mb-0.5">
+              <img
+                src={RIDEGO_LOGO_URL}
+                alt="RideGo"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            </div>
+            <span>RideGo</span>
+          </a>
+
+          <button
+            type="button"
+            onClick={() => setView('technicians')}
+            className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
+              view === 'technicians' ? 'text-[#2563EB]' : 'text-slate-500'
+            }`}
+          >
+            <Wrench className="w-4 h-4 mb-0.5" />
+            <span className="truncate max-w-full">{lang === 'te' ? 'టెక్నీషియన్' : 'Tech'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setView('admin')}
+            className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
+              view === 'admin' ? 'text-[#2563EB]' : 'text-slate-500'
+            }`}
+          >
+            <Headphones className="w-4 h-4 mb-0.5" />
+            <span className="truncate max-w-full">{lang === 'te' ? 'కేర్' : 'Care'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setView(loggedInPhone ? 'my-bookings' : 'login')}
+            className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
+              view === 'login' || view === 'my-bookings' || view === 'profile'
+                ? 'text-[#2563EB]'
+                : 'text-slate-500'
+            }`}
+          >
+            {loggedInPhone ? (
+              <ClipboardList className="w-4 h-4 mb-0.5" />
+            ) : (
+              <ShieldCheck className="w-4 h-4 mb-0.5" />
+            )}
+            <span className="truncate max-w-full">
+              {loggedInPhone ? (lang === 'te' ? 'ఆర్డర్లు' : 'Orders') : t.navLogin}
+            </span>
+          </button>
+        </nav>
+      )}
+
+      {!isDeliveryPortal && (
+        <>
+          <SpotCourierModal
+            isOpen={showSpotCourierModal}
+            lang={lang}
+            onClose={() => setShowSpotCourierModal(false)}
+            onNotify={showToast}
+            onBookCourierRoute={handleBookCourierRoute}
+          />
+
+          <MenuModal
+            isOpen={showMenuModal}
+            lang={lang}
+            onClose={() => setShowMenuModal(false)}
+            onSelectDeliveryItem={handleSelectMenuDeliveryItem}
+            onSelectTechnicianService={(svc) => handleSelectService(svc)}
+            onOpenAppInfoRates={() => {
+              setShowMenuModal(false);
+              setShowAppInfoRates(true);
+            }}
+          />
+
+          <AppInfoRatesModal
+            isOpen={showAppInfoRates}
+            lang={lang}
+            onClose={() => setShowAppInfoRates(false)}
+          />
+
+          <BookingModal
+            service={bookingPrefill?.service ?? null}
+            initialDistanceKm={bookingPrefill?.distanceKm}
+            initialPickupLabel={bookingPrefill?.pickupLabel}
+            initialDropLabel={bookingPrefill?.dropLabel}
+            initialPickupCoord={bookingPrefill?.pickupCoord}
+            initialDropCoord={bookingPrefill?.dropCoord}
+            initialCourierMode={bookingPrefill?.courierMode}
+            initialNotes={bookingPrefill?.notes}
+            lang={lang}
+            userProfile={userProfile}
+            savedAddresses={savedAddresses}
+            isSubmitting={isSubmittingBooking}
+            onClose={() => setBookingPrefill(null)}
+            onConfirm={handleConfirmBooking}
+          />
+
+          <LiveTrackingModal
+            booking={liveTrackingBooking}
+            lang={lang}
+            onClose={() => setTrackingBooking(null)}
+          />
+
+          <RatingModal
+            booking={ratingBooking}
+            lang={lang}
+            isSubmitting={isSubmittingRating}
+            onClose={() => setRatingBooking(null)}
+            onSubmitRating={handleSubmitRating}
+          />
+
+          {showBookingSignInPrompt && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={() => {
+                setShowBookingSignInPrompt(false);
+                setPendingLoginBooking(null);
+              }}
+              className="fixed inset-0 z-[80] bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4"
+            >
+              <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">
+                <CustomerLoginModal
+                  lang={lang}
+                  profile={userProfile}
+                  loggedInPhone={loggedInPhone}
+                  isBookingPrompt
+                  onLoginSuccess={handleLoginSuccess}
+                  onLogout={handleCustomerLogout}
+                  onClose={() => {
+                    setShowBookingSignInPrompt(false);
+                    setPendingLoginBooking(null);
+                  }}
+                />
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export default App;

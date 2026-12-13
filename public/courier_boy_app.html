@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="te">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>S Spot Courier - మెయిన్ &amp; కొరియర్ బాయ్ యాప్ (రింగ్టోన్ అలర్ట్తో)</title>
+  <link rel="icon" type="image/png" href="/assets/aistudio/pwa-maskable-512x512_225e0621.png" />
+  <style>
+    :root {
+      --primary: #1a73e8;
+      --secondary: #ff6b00;
+      --dark: #202124;
+      --light: #f8f9fa;
+      --success: #25d366;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { background-color: var(--light); color: var(--dark); line-height: 1.6; }
+
+    /* టాప్ నావిగేషన్ ట్యాబ్స్ */
+    .app-tabs {
+      display: flex;
+      background: var(--dark);
+      padding: 10px 14px;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.16);
+    }
+    .tab-btn {
+      background: #3c4043;
+      color: #ffffff;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 14px;
+      transition: background 0.15s;
+    }
+    .tab-btn.active { background: var(--primary); }
+    .download-pill {
+      background: var(--secondary);
+      color: #ffffff;
+      text-decoration: none;
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .download-pill:hover { background: #e85d00; }
+
+    .container {
+      max-width: 720px;
+      margin: 20px auto 40px;
+      padding: 20px;
+      background: #ffffff;
+      border-radius: 14px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+    }
+    .section { display: none; }
+    .section.active { display: block; }
+
+    h2 { color: var(--primary); margin-bottom: 12px; font-size: 22px; }
+    h3 { font-size: 16px; margin-bottom: 8px; }
+    .muted { color: #5f6368; font-size: 13px; margin-bottom: 14px; }
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-weight: 700; font-size: 13px; margin-bottom: 5px; color: #334155; }
+    .form-group input, .form-group select {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    .form-group input:focus { outline: 2px solid var(--primary); border-color: var(--primary); }
+
+    .btn {
+      background: var(--success);
+      color: #ffffff;
+      border: none;
+      padding: 13px 16px;
+      width: 100%;
+      font-size: 15px;
+      font-weight: 800;
+      border-radius: 10px;
+      cursor: pointer;
+      box-shadow: 0 4px 10px rgba(37, 211, 102, 0.3);
+    }
+    .btn:hover { background: #1ebe5d; }
+
+    .link-box {
+      background: #e8f0fe;
+      padding: 14px;
+      border-radius: 10px;
+      margin-bottom: 18px;
+      text-align: center;
+      border: 1px dashed var(--primary);
+    }
+    .link-box button, .link-box a {
+      color: var(--primary);
+      font-weight: 800;
+      text-decoration: underline;
+      font-size: 15px;
+      background: none;
+      border: none;
+      cursor: pointer;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding: 12px;
+      background: #f1f5f9;
+      border-radius: 10px;
+    }
+    .toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn-sm {
+      border: none;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn-ring-on { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .btn-ring-off { background: #e2e8f0; color: #334155; }
+    .btn-test { background: var(--secondary); color: #ffffff; }
+
+    .order-card {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      padding: 15px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+    }
+    .order-card.accepted {
+      background: #ecfdf5;
+      border-color: #a7f3d0;
+    }
+    .order-card h4 { color: #856404; margin-bottom: 6px; font-size: 15px; }
+    .order-card.accepted h4 { color: #065f46; }
+    .order-line { font-size: 13px; color: #1e293b; margin-top: 3px; word-break: break-word; }
+    .order-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .btn-accept {
+      background: var(--primary);
+      color: #ffffff;
+      border: none;
+      padding: 9px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .btn-complete {
+      background: #16a34a;
+      color: #ffffff;
+      border: none;
+      padding: 9px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .status-banner {
+      display: none;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 14px;
+    }
+    .status-banner.success { display: block; background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .status-banner.error { display: block; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+
+    .admin-panel {
+      background: #1e293b;
+      color: #ffffff;
+      padding: 16px;
+      border-radius: 10px;
+      margin-top: 20px;
+    }
+    .admin-panel h3 { color: #ffc107; margin-bottom: 8px; }
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 7px 0;
+      border-bottom: 1px solid #334155;
+      font-size: 14px;
+    }
+    .stat-row:last-child { border-bottom: none; }
+
+    .fleet-card {
+      margin-top: 18px;
+      padding: 16px;
+      border-radius: 10px;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+    }
+    .hidden { display: none; }
+    footer {
+      text-align: center;
+      font-size: 12px;
+      color: #64748b;
+      padding: 0 16px 28px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ట్యాబ్స్ (మెయిన్ వెబ్‌సైట్ బుకింగ్ & కొరియర్ బాయ్ యాప్ మధ్య మారడానికి) -->
+  <nav class="app-tabs" aria-label="Courier App Navigation">
+    <button type="button" class="tab-btn" id="tabBtnCustomer">📦 S Spot (కస్టమర్ సైట్)</button>
+    <button type="button" class="tab-btn active" id="tabBtnBoy">🛵 కొరియర్ బాయ్ యాప్</button>
+    <a href="/courier_boy_app.html" download="courier_boy_app.html" class="download-pill">⬇ డౌన్‌లోడ్ యాప్</a>
+    <a href="/" class="download-pill" style="background:#334155;">🏠 మెయిన్ సైట్</a>
+  </nav>
+
+  <main class="container">
+    <!-- 1. కస్టమర్ బుకింగ్ సెక్షన్ -->
+    <section id="customer-section" class="section">
+      <h2>S Spot Courier - పార్సెల్ బుకింగ్</h2>
+
+      <div class="link-box">
+        <p style="font-size:13px; color:#334155; margin-bottom:4px;">డెలివరీ పార్టనర్ల కోసం:</p>
+        <button type="button" id="openBoyTabLink">👉 కొరియర్ బాయ్ యాప్ ఇక్కడ ఓపెన్ చేయండి</button>
+      </div>
+
+      <div id="customerBanner" class="status-banner"></div>
+
+      <form id="parcelForm">
+        <div class="form-group">
+          <label for="cName">మీ పేరు (Customer Name) *</label>
+          <input type="text" id="cName" placeholder="మీ పేరు రాయండి" required />
+        </div>
+        <div class="form-group">
+          <label for="cPhone">ఫోన్ నెంబర్ *</label>
+          <input type="tel" id="cPhone" placeholder="10 అంకెల మొబైల్ నెంబర్" required />
+        </div>
+        <div class="form-group">
+          <label for="cPickup">పికప్ అడ్రస్ (Pickup Location) *</label>
+          <input type="text" id="cPickup" placeholder="ఎక్కడ నుండి తీసుకోవాలి?" required />
+        </div>
+        <div class="form-group">
+          <label for="cDrop">డ్రాప్ అడ్రస్ (Drop Location) *</label>
+          <input type="text" id="cDrop" placeholder="ఎక్కడికి చేర్చాలి?" required />
+        </div>
+        <button type="submit" class="btn">🚀 పార్సెల్ ఆర్డర్ ఇవ్వండి</button>
+      </form>
+    </section>
+
+    <!-- 2. కొరియర్ బాయ్ యాప్ సెక్షన్ (రింగ్టోన్ అలర్ట్తో) -->
+    <section id="boy-section" class="section active">
+      <h2>🛵 కొరియర్ బాయ్ లైవ్ జాబ్స్</h2>
+      <p class="muted">కొత్త ఆర్డర్ రాగానే ఆటోమేటిక్గా రింగ్టోన్ మోగుతుంది! (మెయిన్ వెబ్సైట్లో ఆర్డర్ చేసినా వెంటనే ఇక్కడ వినిపిస్తుంది.)</p>
+
+      <div class="toolbar">
+        <span style="font-size:13px; font-weight:700; color:#0f172a;">🔔 సౌండ్ అలర్ట్ సెట్టింగ్స్</span>
+        <div class="toolbar-actions">
+          <button type="button" id="toggleRingBtn" class="btn-sm btn-ring-on">🔔 రింగ్టోన్ ఆన్</button>
+          <button type="button" id="testRingBtn" class="btn-sm btn-test">🎵 రింగ్ టెస్ట్</button>
+          <a href="/rider" class="btn-sm" style="background:#1a73e8; color:#fff;">📱 ఆఫీస్ రైడర్ బోర్డు</a>
+        </div>
+      </div>
+
+      <div id="boyBanner" class="status-banner"></div>
+
+      <div id="ordersList">
+        <p style="color:#64748b; text-align:center; padding:16px 0;">ప్రస్తుతం కొత్త ఆర్డర్లు ఏవీ లేవు.</p>
+      </div>
+
+      <!-- ఓనర్ / అడ్మిన్ అనలిటిక్స్ -->
+      <div class="admin-panel">
+        <h3>📊 అడ్మిన్ లైవ్ స్టేటస్</h3>
+        <div class="stat-row"><span>మొత్తం ఆర్డర్లు (Total Orders):</span> <strong id="totalOrders">0</strong></div>
+        <div class="stat-row"><span>యాక్సెప్ట్ చేసినవి (Accepted):</span> <strong id="acceptedOrders">0</strong></div>
+        <div class="stat-row"><span>పూర్తయిన డెలివరీలు (Completed):</span> <strong id="completedOrders">0</strong></div>
+      </div>
+
+      <!-- ఫ్లీట్ రైడర్ ఐడీ లాగిన్ (సర్వర్ లైవ్ ఆర్డర్ల కోసం) -->
+      <div class="fleet-card">
+        <h3>🪪 రిజిస్టర్డ్ రైడర్ లాగిన్ (Optional Fleet Sync)</h3>
+        <p class="muted" style="margin-bottom:10px;">
+          మీకు Sspart Rider ID (ఉదా: RID-2048) ఉంటే, ఇక్కడ లాగిన్ చేసి సర్వర్ ఆర్డర్లు కూడా పొందవచ్చు.
+        </p>
+        <div id="fleetLoginBox">
+          <form id="fleetLoginForm">
+            <div class="form-group">
+              <label for="riderPhone">నమోదైన ఫోన్ నంబర్ *</label>
+              <input id="riderPhone" type="tel" required placeholder="10 అంకెల మొబైల్ నంబర్" />
+            </div>
+            <div class="form-group">
+              <label for="riderId">రైడర్ ID *</label>
+              <input id="riderId" type="text" required placeholder="ఉదా: RID-2048" style="text-transform:uppercase;" />
+            </div>
+            <div id="fleetAlert" class="status-banner"></div>
+            <button type="submit" class="btn-accept" style="width:100%; padding:11px;">రైడర్ లాగిన్ (Sync Server Orders)</button>
+          </form>
+        </div>
+        <div id="fleetActiveBox" class="hidden">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+            <strong id="fleetRiderLabel" style="font-size:14px; color:#0f172a;"></strong>
+            <button type="button" id="fleetLogoutBtn" class="btn-sm" style="background:#334155; color:#fff;">లాగ్ అవుట్</button>
+          </div>
+          <div id="serverOrdersList"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    © 2026 Sspart Courier &amp; Express Delivery · Helpline: <a href="tel:+919491954341" style="color:#ff6b00; font-weight:700;">94919 54341</a>
+  </footer>
+
+  <script>
+    (function () {
+      var ORDERS_KEY = 'sspot_orders';
+      var TOKEN_KEY = 'sspart_rider_token';
+      var PROFILE_KEY = 'sspart_rider_profile';
+      var ringEnabled = true;
+      var lastPendingCount = null;
+      var lastServerCount = null;
+
+      var customerSection = document.getElementById('customer-section');
+      var boySection = document.getElementById('boy-section');
+      var tabBtnCustomer = document.getElementById('tabBtnCustomer');
+      var tabBtnBoy = document.getElementById('tabBtnBoy');
+      var customerBanner = document.getElementById('customerBanner');
+      var boyBanner = document.getElementById('boyBanner');
+      var ordersList = document.getElementById('ordersList');
+      var toggleRingBtn = document.getElementById('toggleRingBtn');
+      var fleetLoginBox = document.getElementById('fleetLoginBox');
+      var fleetActiveBox = document.getElementById('fleetActiveBox');
+      var fleetAlert = document.getElementById('fleetAlert');
+      var fleetRiderLabel = document.getElementById('fleetRiderLabel');
+      var serverOrdersList = document.getElementById('serverOrdersList');
+
+      function showBanner(el, type, msg) {
+        el.className = 'status-banner ' + type;
+        el.textContent = msg;
+      }
+
+      function switchTab(tab) {
+        if (tab === 'customer') {
+          customerSection.classList.add('active');
+          boySection.classList.remove('active');
+          tabBtnCustomer.classList.add('active');
+          tabBtnBoy.classList.remove('active');
+        } else {
+          boySection.classList.add('active');
+          customerSection.classList.remove('active');
+          tabBtnBoy.classList.add('active');
+          tabBtnCustomer.classList.remove('active');
+          loadOrdersToBoyApp();
+        }
+      }
+
+      // Web Audio API రింగ్టోన్ జనరేటర్ (0.6 సెకన్ల మెలోడిక్ రింగ్)
+      function playRingTone() {
+        if (!ringEnabled) return;
+        try {
+          var AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          var audioCtx = new AudioCtx();
+          var notes = [800, 1046, 800];
+          notes.forEach(function (freq, idx) {
+            var osc = audioCtx.createOscillator();
+            var gain = audioCtx.createGain();
+            var start = audioCtx.currentTime + idx * 0.2;
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, start);
+            gain.gain.setValueAtTime(0.14, start);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(start);
+            osc.stop(start + 0.19);
+          });
+        } catch (e) {
+          // Audio blocked until user gesture
+        }
+      }
+
+      function readLocalOrders() {
+        try {
+          var parsed = JSON.parse(localStorage.getItem(ORDERS_KEY) || '[]');
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function writeLocalOrders(orders) {
+        localStorage.setItem(ORDERS_KEY, JSON.stringify(orders.slice(0, 60)));
+      }
+
+      function updateStats(orders) {
+        var total = orders.length;
+        var accepted = orders.filter(function (o) { return o.status === 'Accepted'; }).length;
+        var completed = orders.filter(function (o) { return o.status === 'Completed'; }).length;
+        document.getElementById('totalOrders').textContent = String(total);
+        document.getElementById('acceptedOrders').textContent = String(accepted);
+        document.getElementById('completedOrders').textContent = String(completed);
+      }
+
+      function updateOrderStatus(id, nextStatus) {
+        var orders = readLocalOrders().map(function (o) {
+          if (o.id === id) {
+            o.status = nextStatus;
+          }
+          return o;
+        });
+        writeLocalOrders(orders);
+        showBanner(
+          boyBanner,
+          'success',
+          nextStatus === 'Accepted'
+            ? 'ఆర్డర్ విజయవంతంగా డెలివరీకి అంగీకరించబడింది!'
+            : 'డెలివరీ పూర్తయినట్లు అప్డేట్ చేయబడింది!'
+        );
+        loadOrdersToBoyApp();
+      }
+
+      function buildOrderCard(ord, index) {
+        var card = document.createElement('div');
+        card.className = 'order-card' + (ord.status === 'Accepted' ? ' accepted' : '');
+
+        var title = document.createElement('h4');
+        title.textContent = '📦 ఆర్డర్ #' + (index + 1) + ' - ' + (ord.name || 'Customer') +
+          (ord.orderId ? ' (' + ord.orderId + ')' : '');
+        card.appendChild(title);
+
+        var lines = [
+          'ఫోన్: ' + (ord.phone || ''),
+          'పికప్: ' + (ord.pickup || ''),
+          'డ్రాప్: ' + (ord.drop || ''),
+          ord.items ? 'వివరాలు: ' + ord.items : '',
+          'స్టేటస్: ' + (ord.status === 'Pending' ? 'కొత్త ఆర్డర్ (Pending)' : 'యాక్సెప్టెడ్ (In Progress)')
+        ].filter(Boolean);
+
+        lines.forEach(function (txt) {
+          var p = document.createElement('p');
+          p.className = 'order-line';
+          p.textContent = txt;
+          card.appendChild(p);
+        });
+
+        var actions = document.createElement('div');
+        actions.className = 'order-actions';
+
+        if (ord.phone) {
+          var clean = String(ord.phone).replace(/\D/g, '').slice(-10);
+          var callBtn = document.createElement('a');
+          callBtn.href = 'tel:+91' + clean;
+          callBtn.className = 'btn-sm';
+          callBtn.style.background = '#0f172a';
+          callBtn.style.color = '#ffffff';
+          callBtn.textContent = '📞 కాల్';
+          actions.appendChild(callBtn);
+        }
+
+        if (ord.status === 'Pending') {
+          var acceptBtn = document.createElement('button');
+          acceptBtn.type = 'button';
+          acceptBtn.className = 'btn-accept';
+          acceptBtn.textContent = '✅ ఆర్డర్ యాక్సప్ట్ చేయండి';
+          acceptBtn.addEventListener('click', function () { updateOrderStatus(ord.id, 'Accepted'); });
+          actions.appendChild(acceptBtn);
+        } else if (ord.status === 'Accepted') {
+          var doneBtn = document.createElement('button');
+          doneBtn.type = 'button';
+          doneBtn.className = 'btn-complete';
+          doneBtn.textContent = '✔ డెలివరీ పూర్తయింది';
+          doneBtn.addEventListener('click', function () { updateOrderStatus(ord.id, 'Completed'); });
+          actions.appendChild(doneBtn);
+        }
+
+        card.appendChild(actions);
+        return card;
+      }
+
+      function loadOrdersToBoyApp() {
+        var orders = readLocalOrders();
+        updateStats(orders);
+
+        var activeOrders = orders.filter(function (o) {
+          return o.status === 'Pending' || o.status === 'Accepted';
+        });
+        var pendingCount = orders.filter(function (o) { return o.status === 'Pending'; }).length;
+
+        if (lastPendingCount !== null && pendingCount > lastPendingCount) {
+          playRingTone();
+        }
+        lastPendingCount = pendingCount;
+
+        ordersList.innerHTML = '';
+        if (orders.length === 0) {
+          var empty = document.createElement('p');
+          empty.style.color = '#64748b';
+          empty.style.textAlign = 'center';
+          empty.style.padding = '16px 0';
+          empty.textContent = 'ప్రస్తుతం కొత్త ఆర్డర్లు ఏవీ లేవు.';
+          ordersList.appendChild(empty);
+          return;
+        }
+
+        if (activeOrders.length === 0) {
+          var allDone = document.createElement('p');
+          allDone.style.color = '#16a34a';
+          allDone.style.fontWeight = '700';
+          allDone.style.textAlign = 'center';
+          allDone.style.padding = '16px 0';
+          allDone.textContent = 'అన్ని ఆర్డర్లు పూర్తి అయ్యాయి!';
+          ordersList.appendChild(allDone);
+          return;
+        }
+
+        activeOrders.forEach(function (ord, idx) {
+          ordersList.appendChild(buildOrderCard(ord, idx));
+        });
+      }
+
+      document.getElementById('parcelForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var name = document.getElementById('cName').value.trim();
+        var phone = document.getElementById('cPhone').value.trim();
+        var pickup = document.getElementById('cPickup').value.trim();
+        var drop = document.getElementById('cDrop').value.trim();
+
+        var trackingId = null;
+        try {
+          var res = await fetch('/api/pickup-requests', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              sender_name: name,
+              phone: phone,
+              pickup_location: pickup,
+              drop_location: drop,
+              receiver_name: name,
+              receiver_phone: phone,
+              item_category: 'Courier Boy App Order',
+              parcel_weight: 'Up to 10 kg',
+              delivery_option: 'express',
+              parcel_details: pickup + ' → ' + drop,
+              terms_accepted: true
+            })
+          });
+          if (res.ok) {
+            var data = await res.json();
+            trackingId = data.tracking_id || null;
+          }
+        } catch (err) {
+          // Local fallback still triggers boy app notification
+        }
+
+        var orders = readLocalOrders();
+        orders.unshift({
+          id: Date.now(),
+          orderId: trackingId || ('SSPOT-' + Math.floor(1000 + Math.random() * 9000)),
+          name: name,
+          phone: phone,
+          pickup: pickup,
+          drop: drop,
+          status: 'Pending'
+        });
+        writeLocalOrders(orders);
+
+        document.getElementById('parcelForm').reset();
+        showBanner(customerBanner, 'success', 'సక్సెస్‌ఫుల్‌గా ఆర్డర్ బుక్ అయింది! కొరియర్ బాయ్ యాప్‌కు రింగ్‌టోన్ అలర్ట్ పంపబడింది.');
+        playRingTone();
+        loadOrdersToBoyApp();
+      });
+
+      // ఫ్లీట్ రైడర్ సర్వర్ సింక్
+      function getFleetSession() {
+        var token = localStorage.getItem(TOKEN_KEY);
+        var raw = localStorage.getItem(PROFILE_KEY);
+        if (!token || !raw) return null;
+        try { return { token: token, profile: JSON.parse(raw) }; } catch (e) { return null; }
+      }
+
+      async function syncFleetOrders() {
+        var session = getFleetSession();
+        if (!session) {
+          fleetLoginBox.classList.remove('hidden');
+          fleetActiveBox.classList.add('hidden');
+          return;
+        }
+        fleetLoginBox.classList.add('hidden');
+        fleetActiveBox.classList.remove('hidden');
+        fleetRiderLabel.textContent = (session.profile.full_name || 'Rider') + ' (' + (session.profile.application_id || '') + ')';
+
+        try {
+          var res = await fetch('/api/rider/orders', {
+            headers: { Authorization: 'Bearer ' + session.token }
+          });
+          if (res.status === 401 || res.status === 403) {
+            localStorage.removeItem(TOKEN_KEY);
+            localStorage.removeItem(PROFILE_KEY);
+            syncFleetOrders();
+            return;
+          }
+          if (!res.ok) return;
+          var data = await res.json();
+          var avail = Array.isArray(data.available) ? data.available : [];
+          if (lastServerCount !== null && avail.length > lastServerCount) {
+            playRingTone();
+          }
+          lastServerCount = avail.length;
+
+          serverOrdersList.innerHTML = '';
+          if (avail.length === 0) {
+            var p = document.createElement('p');
+            p.className = 'muted';
+            p.textContent = 'సర్వర్‌లో ప్రస్తుతం పెండింగ్ ఆర్డర్లు లేవు.';
+            serverOrdersList.appendChild(p);
+            return;
+          }
+          avail.forEach(function (ord) {
+            var div = document.createElement('div');
+            div.className = 'order-card';
+            var h4 = document.createElement('h4');
+            h4.textContent = (ord.tracking_id || 'ORDER') + ' · ' + (ord.sender_name || '');
+            div.appendChild(h4);
+
+            var p1 = document.createElement('p');
+            p1.className = 'order-line';
+            p1.textContent = 'పికప్: ' + (ord.pickup_location || '') + ' → డ్రాప్: ' + (ord.drop_location || '');
+            div.appendChild(p1);
+
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn-accept';
+            btn.textContent = '✅ సర్వర్ ఆర్డర్ యాక్సెప్ట్ చేయండి';
+            btn.addEventListener('click', async function () {
+              await fetch('/api/rider/orders/' + encodeURIComponent(ord.id) + '/accept', {
+                method: 'POST',
+                headers: { Authorization: 'Bearer ' + session.token }
+              });
+              syncFleetOrders();
+            });
+            div.appendChild(btn);
+            serverOrdersList.appendChild(div);
+          });
+        } catch (err) {
+          // Ignore transient polling failure
+        }
+      }
+
+      document.getElementById('fleetLoginForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var phone = document.getElementById('riderPhone').value.trim();
+        var id = document.getElementById('riderId').value.trim().toUpperCase();
+        try {
+          var res = await fetch('/api/rider/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone: phone, application_id: id })
+          });
+          var data = await res.json();
+          if (!res.ok) {
+            showBanner(fleetAlert, 'error', data.detail || 'లాగిన్ విఫలమైంది.');
+            return;
+          }
+          localStorage.setItem(TOKEN_KEY, data.token);
+          localStorage.setItem(PROFILE_KEY, JSON.stringify(data.rider));
+          syncFleetOrders();
+        } catch (err) {
+          showBanner(fleetAlert, 'error', 'నెట్‌వర్క్ లోపం.');
+        }
+      });
+
+      document.getElementById('fleetLogoutBtn').addEventListener('click', function () {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(PROFILE_KEY);
+        syncFleetOrders();
+      });
+
+      tabBtnCustomer.addEventListener('click', function () { switchTab('customer'); });
+      tabBtnBoy.addEventListener('click', function () { switchTab('boy'); });
+      document.getElementById('openBoyTabLink').addEventListener('click', function () { switchTab('boy'); });
+
+      toggleRingBtn.addEventListener('click', function () {
+        ringEnabled = !ringEnabled;
+        toggleRingBtn.className = 'btn-sm ' + (ringEnabled ? 'btn-ring-on' : 'btn-ring-off');
+        toggleRingBtn.textContent = ringEnabled ? '🔔 రింగ్టోన్ ఆన్' : '🔕 రింగ్టోన్ ఆఫ్';
+        if (ringEnabled) playRingTone();
+      });
+
+      document.getElementById('testRingBtn').addEventListener('click', function () {
+        ringEnabled = true;
+        toggleRingBtn.className = 'btn-sm btn-ring-on';
+        toggleRingBtn.textContent = '🔔 రింగ్టోన్ ఆన్';
+        playRingTone();
+      });
+
+      // మెయిన్ వెబ్సైట్ ట్యాబ్ నుండి కొత్త ఆర్డర్ రాగానే ఆటోమేటిక్ సింక్ & రింగ్టోన్
+      window.addEventListener('storage', function (ev) {
+        if (ev.key === ORDERS_KEY) {
+          loadOrdersToBoyApp();
+        }
+      });
+
+      loadOrdersToBoyApp();
+      syncFleetOrders();
+      setInterval(syncFleetOrders, 5000);
+    })();
+  </script>
+</body>
+</html>
