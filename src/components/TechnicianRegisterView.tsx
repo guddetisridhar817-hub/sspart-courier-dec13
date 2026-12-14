@@ -47,6 +47,8 @@ interface TechnicianRegisterViewProps {
   onOpenPartnerPortal: (techId?: string) => void;
   onBackToHome: () => void;
   onNotify: (msg: string) => void;
+  embedded?: boolean;
+  onSwitchToTechLogin?: (techIdOrPhone?: string) => void;
 }
 
 export function TechnicianRegisterView({
@@ -56,6 +58,8 @@ export function TechnicianRegisterView({
   onOpenPartnerPortal,
   onBackToHome,
   onNotify,
+  embedded = false,
+  onSwitchToTechLogin,
 }: TechnicianRegisterViewProps) {
   const t = translations[lang];
   const defaultTrade = MENU_TECH_SERVICES[0];
@@ -214,30 +218,35 @@ export function TechnicianRegisterView({
     : '#';
 
   return (
-    <div id="technician-register-page" className="max-w-3xl mx-auto space-y-6">
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#172554] to-[#EA580C] text-white p-5 sm:p-7 shadow-[0_20px_48px_-18px_rgba(15,23,42,0.55)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex items-center gap-3.5 min-w-0">
-          <BrandLogo className="w-12 h-12 sm:w-14 sm:h-14 ring-2 ring-white/90 shadow-lg" />
-          <div className="min-w-0">
-            <p className="text-xs font-bold text-amber-300 truncate">
-              S Spot Courier · sspartcourier.online
-            </p>
-            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
-              {t.techRegisterPageTitle}
-            </h1>
-            <p className="text-xs sm:text-sm text-blue-100/90 mt-0.5">{t.techRegisterPageSub}</p>
+    <div
+      id={embedded ? 'partner-technician-register-panel' : 'technician-register-page'}
+      className={embedded ? 'space-y-4' : 'max-w-3xl mx-auto space-y-6'}
+    >
+      {!embedded && (
+        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#172554] to-[#EA580C] text-white p-5 sm:p-7 shadow-[0_20px_48px_-18px_rgba(15,23,42,0.55)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <BrandLogo className="w-12 h-12 sm:w-14 sm:h-14 ring-2 ring-white/90 shadow-lg" />
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-amber-300 truncate">
+                S Spot Courier · sspartcourier.online
+              </p>
+              <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+                {t.techRegisterPageTitle}
+              </h1>
+              <p className="text-xs sm:text-sm text-blue-100/90 mt-0.5">{t.techRegisterPageSub}</p>
+            </div>
           </div>
-        </div>
 
-        <button
-          type="button"
-          onClick={onBackToHome}
-          className="min-h-[42px] px-4 py-2 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5 self-start sm:self-auto transition-colors whitespace-nowrap shrink-0 cursor-pointer tap-spring"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>{t.navHome}</span>
-        </button>
-      </section>
+          <button
+            type="button"
+            onClick={onBackToHome}
+            className="min-h-[42px] px-4 py-2 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5 self-start sm:self-auto transition-colors whitespace-nowrap shrink-0 cursor-pointer tap-spring"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>{t.navHome}</span>
+          </button>
+        </section>
+      )}
 
       <div className="bento-card p-4 sm:p-5 bg-blue-50/70 border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0 space-y-1">
@@ -333,7 +342,11 @@ export function TechnicianRegisterView({
               </button>
               <button
                 type="button"
-                onClick={() => onOpenPartnerPortal(createdTech.partnerId)}
+                onClick={() =>
+                  onSwitchToTechLogin
+                    ? onSwitchToTechLogin(createdTech.partnerId || createdTech.phone)
+                    : onOpenPartnerPortal(createdTech.partnerId)
+                }
                 className="min-h-[42px] px-4 py-2 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <span>{t.techOpenBookingsPortalBtn}</span>

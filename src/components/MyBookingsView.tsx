@@ -497,8 +497,12 @@ export function MyBookingsView({
                         <button
                           type="button"
                           onClick={() => onTrackBooking(booking)}
-                          className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer tap-spring"
+                          className="min-h-[42px] px-3.5 py-1.5 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_8px_18px_-6px_rgba(37,99,235,0.45)] transition-colors whitespace-nowrap cursor-pointer tap-spring"
                         >
+                          <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                            <span className="live-pulse-ring absolute inline-flex h-full w-full rounded-full bg-lime-300" />
+                            <span className="relative inline-flex rounded-full h-2 w-2 bg-lime-300" />
+                          </span>
                           <Navigation className="w-3.5 h-3.5" />
                           <span>{t.trackingLiveTrackBtn}</span>
                         </button>

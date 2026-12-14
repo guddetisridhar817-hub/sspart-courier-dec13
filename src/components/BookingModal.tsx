@@ -150,6 +150,22 @@ export function BookingModal({
   const extraKm = effectiveDistKm > 3 ? Math.ceil(effectiveDistKm - 3) : 0;
   const estimatedAmount = isCourier ? calculateCourierFare(effectiveDistKm, courierMode) : 199;
 
+  const phoneDigitsCount = phone.replace(/\D/g, '').length;
+  const step1Done = isCourier ? effectiveDistKm >= 1 : true;
+  const step2Done =
+    customerName.trim().length > 0 &&
+    phoneDigitsCount >= 10 &&
+    dropLocality.trim().length > 0 &&
+    (!isCourier || pickupLocality.trim().length > 0);
+  const step3Ready = step1Done && step2Done && Boolean(timeSlot);
+  const progressPercent = step3Ready
+    ? 100
+    : step2Done
+      ? 72
+      : customerName.trim().length > 0 || phoneDigitsCount >= 10 || dropLocality.trim().length > 0
+        ? 52
+        : 34;
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const digits = phone.replace(/\D/g, '');
@@ -278,10 +294,56 @@ export function BookingModal({
             type="button"
             onClick={onClose}
             aria-label={t.cancelBtn}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors tap-spring cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
+        </div>
+
+        <div className="px-5 py-3 bg-white border-b border-slate-100 space-y-2 shrink-0">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+            <span className="text-slate-600">
+              {lang === 'te' ? 'బుకింగ్ ప్రోగ్రెస్' : 'Booking Progress'}
+            </span>
+            <span className="font-mono tabular-nums text-[#2563EB]">{progressPercent}%</span>
+          </div>
+          <div
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progressPercent}
+            aria-label={lang === 'te' ? 'బుకింగ్ ప్రోగ్రెస్' : 'Booking Progress'}
+            className="h-2 w-full rounded-full bg-slate-100 overflow-hidden"
+          >
+            <div
+              className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[#2563EB] via-indigo-500 to-emerald-500 transition-transform duration-200 ease-out"
+              style={{transform: `scaleX(${progressPercent / 100})`}}
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 text-[10px] sm:text-[11px] font-semibold">
+            <div className="flex items-center gap-1 text-emerald-700 truncate">
+              <Check className="w-3 h-3 shrink-0" />
+              <span className="truncate">
+                {lang === 'te' ? (isCourier ? '1. రూట్' : '1. సర్వీస్') : isCourier ? '1. Route' : '1. Service'}
+              </span>
+            </div>
+            <div
+              className={`flex items-center justify-center gap-1 truncate ${
+                step2Done ? 'text-emerald-700' : 'text-[#2563EB]'
+              }`}
+            >
+              {step2Done && <Check className="w-3 h-3 shrink-0" />}
+              <span className="truncate">{lang === 'te' ? '2. అడ్రస్' : '2. Details'}</span>
+            </div>
+            <div
+              className={`flex items-center justify-end gap-1 truncate ${
+                step3Ready ? 'text-emerald-700' : 'text-slate-400'
+              }`}
+            >
+              {step3Ready && <Check className="w-3 h-3 shrink-0" />}
+              <span className="truncate">{lang === 'te' ? '3. కన్ఫర్మ్' : '3. Confirm'}</span>
+            </div>
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="overflow-y-auto px-5 py-4 space-y-4">

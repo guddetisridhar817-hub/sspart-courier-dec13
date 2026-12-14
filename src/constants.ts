@@ -38,6 +38,9 @@ import type {Coord, SavedAddress, ServiceItem, UserProfile} from './types';
 
 export const CARE_PHONE = '9491954341';
 export const CARE_DEV_PHONE = '9491954341';
+export const DEV_BYPASS_PHONE = '9491954341';
+export const DEV_DELIVERY_UID = 'dev_delivery_9491954341';
+export const DEV_TECH_UID = 'dev_tech_9491954341';
 export const PARTNER_TEST_PHONE = '9059415231';
 export const PARTNER_TEST_PASSWORD = '123456';
 export const PARTNER_TEST_UID = 'partner_test_9059415231';

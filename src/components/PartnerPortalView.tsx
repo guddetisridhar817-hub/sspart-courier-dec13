@@ -35,6 +35,7 @@ import {
 import {
   buildDirectionsUrl,
   CARE_PHONE,
+  DEV_BYPASS_PHONE,
   haversineKm,
   HYDERABAD_LOCALITIES,
   PARTNER_TEST_ID,
@@ -63,6 +64,9 @@ import {prepareKycDocument, type PreparedKycDocument} from '../utils/imageCompre
 import {BrandLogo} from './BrandLogo';
 import {PartnerRouteMap} from './PartnerRouteMap';
 import {ServiceIcon} from './ServiceIcon';
+import {TechnicianRegisterView} from './TechnicianRegisterView';
+
+export type PartnerAuthPortalTab = 'login' | 'register' | 'tech_register' | 'tech_login';
 
 interface PartnerPortalViewProps {
   lang: Lang;
@@ -87,9 +91,23 @@ interface PartnerPortalViewProps {
     licenseFile: PreparedKycDocument;
     password: string;
   }) => Promise<{ok: boolean; partner?: PartnerProfile; error?: string}>;
+  onRegisterTechnician?: (payload: {
+    name: string;
+    phone: string;
+    specialty: string;
+    specialtyTe: string;
+    serviceId: string;
+    area: string;
+    houseAddress: string;
+    bikeNumber?: string;
+    aadhaarFile: PreparedKycDocument;
+    licenseFile: PreparedKycDocument;
+    password: string;
+  }) => Promise<{ok: boolean; technician?: PartnerProfile; error?: string}>;
   onLoginPartner: (
     identifier: string,
-    password: string
+    password: string,
+    loginRole?: 'delivery' | 'technician'
   ) => Promise<{ok: boolean; partner?: PartnerProfile; error?: string}>;
   onResetPartnerPassword: (payload: {
     phone: string;
@@ -104,7 +122,8 @@ interface PartnerPortalViewProps {
   onCompleteDispatch: (dispatch: CourierDispatch) => Promise<void>;
   onOpenTechRegister?: () => void;
   onBackToCustomer?: () => void;
-  authTabRequest?: {tab: 'login' | 'register'; nonce: number} | null;
+  onNotify?: (msg: string) => void;
+  authTabRequest?: {tab: PartnerAuthPortalTab; nonce: number} | null;
   testPortalRole?: DualTestRoleFilter;
   onChangeTestPortalRole?: (role: DualTestRoleFilter) => void;
 }
@@ -123,6 +142,7 @@ export function PartnerPortalView({
   claimingDispatchId,
   onSelectManualAreaCoords,
   onRegisterPartner,
+  onRegisterTechnician,
   onLoginPartner,
   onResetPartnerPassword,
   onToggleDutyStatus,
@@ -131,17 +151,38 @@ export function PartnerPortalView({
   onPickupDispatch,
   onOutForDeliveryDispatch,
   onCompleteDispatch,
-  onOpenTechRegister,
   onBackToCustomer,
+  onNotify,
   authTabRequest,
   testPortalRole = 'all',
   onChangeTestPortalRole,
 }: PartnerPortalViewProps) {
   const t = translations[lang];
-  const [authTab, setAuthTab] = useState<'login' | 'register'>(() => {
+  const [authTab, setAuthTab] = useState<PartnerAuthPortalTab>(() => {
     if (authTabRequest) return authTabRequest.tab;
     if (typeof window !== 'undefined') {
-      const tabParam = new URLSearchParams(window.location.search).get('tab')?.trim().toLowerCase();
+      const path = window.location.pathname.toLowerCase();
+      const params = new URLSearchParams(window.location.search);
+      const tabParam = params.get('tab')?.trim().toLowerCase();
+      const roleParam = params.get('role')?.trim().toLowerCase();
+      const portalParam = params.get('portal')?.trim().toLowerCase();
+      const regParam = params.get('register')?.trim().toLowerCase();
+      if (
+        path.includes('tech-register') ||
+        path.includes('technician-register') ||
+        path.includes('technician/register') ||
+        path.includes('technicians/register') ||
+        tabParam === 'tech-register' ||
+        tabParam === 'technician_register' ||
+        portalParam === 'tech-register' ||
+        portalParam === 'technician-register' ||
+        regParam === 'technician'
+      ) {
+        return 'tech_register';
+      }
+      if (tabParam === 'tech-login' || tabParam === 'technician_login' || roleParam === 'technician') {
+        return 'tech_login';
+      }
       if (tabParam === 'register') return 'register';
     }
     return 'login';
@@ -152,10 +193,22 @@ export function PartnerPortalView({
 
   const [loginIdOrPhone, setLoginIdOrPhone] = useState(() => {
     if (typeof window === 'undefined') return '';
-    return new URLSearchParams(window.location.search).get('id')?.trim() || '';
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('role')?.trim().toLowerCase() === 'technician') return '';
+    return params.get('id')?.trim() || '';
   });
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPwd, setShowLoginPwd] = useState(false);
+
+  const [techLoginIdOrPhone, setTechLoginIdOrPhone] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('role')?.trim().toLowerCase() !== 'technician') return '';
+    return params.get('id')?.trim() || '';
+  });
+  const [techLoginPassword, setTechLoginPassword] = useState('');
+  const [showTechLoginPwd, setShowTechLoginPwd] = useState(false);
+  const [techAuthError, setTechAuthError] = useState('');
 
   const [forgotMode, setForgotMode] = useState(false);
   const [resetPhone, setResetPhone] = useState('');
@@ -189,6 +242,7 @@ export function PartnerPortalView({
     setAuthTab(authTabRequest.tab);
     setForgotMode(false);
     setAuthError('');
+    setTechAuthError('');
   }, [authTabRequest]);
 
   const isAssignedActive = (status: CourierDispatch['status']) =>
@@ -407,21 +461,42 @@ export function PartnerPortalView({
     }
   };
 
+  const isDeliveryDevBypass = loginIdOrPhone.replace(/\D/g, '').slice(-10) === DEV_BYPASS_PHONE;
+  const isTechDevBypass = techLoginIdOrPhone.replace(/\D/g, '').slice(-10) === DEV_BYPASS_PHONE;
+
   const handleLoginSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setAuthError('');
     setResetSuccessNotice('');
-    if (!loginIdOrPhone.trim() || !loginPassword) {
+    if (!loginIdOrPhone.trim() || (!isDeliveryDevBypass && !loginPassword)) {
       setAuthError(t.partnerInvalidCredentialsError);
       return;
     }
-    const res = await onLoginPartner(loginIdOrPhone, loginPassword);
+    const res = await onLoginPartner(loginIdOrPhone, loginPassword, 'delivery');
     if (res.ok) {
       playSoundEffect('login');
       setLoginIdOrPhone('');
       setLoginPassword('');
     } else {
       setAuthError(res.error || t.partnerInvalidCredentialsError);
+    }
+  };
+
+  const handleTechLoginSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setTechAuthError('');
+    setResetSuccessNotice('');
+    if (!techLoginIdOrPhone.trim() || (!isTechDevBypass && !techLoginPassword)) {
+      setTechAuthError(t.partnerInvalidCredentialsError);
+      return;
+    }
+    const res = await onLoginPartner(techLoginIdOrPhone, techLoginPassword, 'technician');
+    if (res.ok) {
+      playSoundEffect('login');
+      setTechLoginIdOrPhone('');
+      setTechLoginPassword('');
+    } else {
+      setTechAuthError(res.error || t.partnerInvalidCredentialsError);
     }
   };
 
@@ -1565,525 +1640,811 @@ export function PartnerPortalView({
           )}
         </div>
       ) : (
-        <div className="max-w-lg mx-auto bento-card p-6 sm:p-8 space-y-5">
-          <div className="flex items-center justify-center gap-3.5 pb-1">
-            <BrandLogo className="w-14 h-14 ring-1 ring-slate-200 shadow-xs" />
-            <div className="text-left">
-              <p className="text-base font-extrabold text-slate-900 leading-tight">
-                <span className="text-[#1D6FB8]">S Spot</span>{' '}
-                <span className="text-[#EA580C]">Courier</span>
-              </p>
-              <p className="text-xs font-bold text-[#1D6FB8]">sspartcourier.online</p>
+        <div className="space-y-5">
+          <div className="max-w-3xl mx-auto bento-card p-3 sm:p-4 space-y-3">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthTab('login');
+                  setForgotMode(false);
+                  setAuthError('');
+                }}
+                className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer tap-spring ${
+                  authTab === 'login'
+                    ? 'bg-[#1D6FB8] text-white shadow-sm'
+                    : 'bg-slate-100 text-slate-700 hover:bg-blue-50 hover:text-[#1D6FB8]'
+                }`}
+              >
+                <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                <span>{lang === 'te' ? 'డెలివరీ లాగిన్' : 'Delivery Login'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthTab('register');
+                  setForgotMode(false);
+                  setAuthError('');
+                }}
+                className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer tap-spring ${
+                  authTab === 'register'
+                    ? 'bg-[#1D6FB8] text-white shadow-sm'
+                    : 'bg-slate-100 text-slate-700 hover:bg-blue-50 hover:text-[#1D6FB8]'
+                }`}
+              >
+                <Bike className="w-3.5 h-3.5 shrink-0" />
+                <span>{lang === 'te' ? 'డెలివరీ రిజిస్ట్రేషన్' : 'Delivery Register'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthTab('tech_register');
+                  setForgotMode(false);
+                  setTechAuthError('');
+                }}
+                className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer tap-spring ${
+                  authTab === 'tech_register'
+                    ? 'bg-[#EA580C] text-white shadow-sm'
+                    : 'bg-slate-100 text-slate-700 hover:bg-orange-50 hover:text-[#EA580C]'
+                }`}
+              >
+                <Wrench className="w-3.5 h-3.5 shrink-0" />
+                <span>{lang === 'te' ? 'టెక్నీషియన్ రిజిస్ట్రేషన్' : 'Tech Register'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthTab('tech_login');
+                  setForgotMode(false);
+                  setTechAuthError('');
+                }}
+                className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer tap-spring ${
+                  authTab === 'tech_login'
+                    ? 'bg-[#EA580C] text-white shadow-sm'
+                    : 'bg-slate-100 text-slate-700 hover:bg-orange-50 hover:text-[#EA580C]'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>{lang === 'te' ? 'టెక్నీషియన్ లాగిన్' : 'Tech Login'}</span>
+              </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 p-1 bg-slate-100 border border-slate-200/80 rounded-2xl">
-            <button
-              type="button"
-              onClick={() => {
-                setAuthTab('login');
-                setAuthError('');
-              }}
-              className={`min-h-[40px] py-2 text-xs sm:text-sm font-bold rounded-xl transition-all cursor-pointer tap-spring ${
-                authTab === 'login'
-                  ? 'bg-white text-[#1D6FB8] shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {t.partnerLoginTab}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAuthTab('register');
-                setAuthError('');
-              }}
-              className={`min-h-[40px] py-2 text-xs sm:text-sm font-bold rounded-xl transition-all cursor-pointer tap-spring ${
-                authTab === 'register'
-                  ? 'bg-white text-[#1D6FB8] shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {t.partnerRegisterTab}
-            </button>
-          </div>
-
-          {authError && (
-            <div
-              role="alert"
-              className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-start gap-2"
-            >
-              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-              <span>{authError}</span>
-            </div>
-          )}
-
-          {resetSuccessNotice && (
-            <div
-              role="status"
-              className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900 flex items-start gap-2"
-            >
-              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-              <span>{resetSuccessNotice}</span>
-            </div>
-          )}
-
-          {authTab === 'login' ? (
-            forgotMode ? (
-              <form onSubmit={(e) => void handleResetPasswordSubmit(e)} className="space-y-4">
-                <div>
-                  <h2 className="text-base font-extrabold text-slate-900">{t.partnerResetTitle}</h2>
-                  <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{t.partnerResetSub}</p>
+          {authTab === 'tech_register' || authTab === 'tech_login' ? (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+              <section
+                aria-label={lang === 'te' ? 'టెక్నీషియన్ రిజిస్ట్రేషన్' : 'Technician Registration'}
+                className={`lg:col-span-7 space-y-3 ${
+                  authTab === 'tech_login' ? 'order-2 lg:order-1' : 'order-1'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                    <span className="w-8 h-8 rounded-xl bg-orange-100 text-[#EA580C] inline-flex items-center justify-center shrink-0">
+                      <Wrench className="w-4 h-4" />
+                    </span>
+                    <span>
+                      {lang === 'te'
+                        ? 'టెక్నీషియన్ రిజిస్ట్రేషన్ (కొత్తవారు)'
+                        : 'Technician Registration'}
+                    </span>
+                  </h2>
                 </div>
-
-                <div>
-                  <label
-                    htmlFor="partner-reset-phone"
-                    className="block text-xs font-bold text-slate-700 mb-1.5"
-                  >
-                    {t.partnerPhoneLabel}
-                  </label>
-                  <input
-                    id="partner-reset-phone"
-                    type="tel"
-                    inputMode="numeric"
-                    maxLength={10}
-                    required
-                    value={resetPhone}
-                    onChange={(e) => {
-                      setResetPhone(e.target.value.replace(/\D/g, '').slice(0, 10));
-                      if (authError) setAuthError('');
+                {onRegisterTechnician && (
+                  <TechnicianRegisterView
+                    lang={lang}
+                    embedded
+                    isSubmitting={isSubmittingPartner}
+                    onRegisterTechnician={onRegisterTechnician}
+                    onOpenPartnerPortal={(techId) => {
+                      if (techId) setTechLoginIdOrPhone(techId);
+                      setAuthTab('tech_login');
                     }}
-                    placeholder={t.partnerPhonePlaceholder}
-                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="partner-reset-verify"
-                    className="block text-xs font-bold text-slate-700 mb-1.5"
-                  >
-                    {t.partnerResetVerifyLabel}
-                  </label>
-                  <input
-                    id="partner-reset-verify"
-                    type="text"
-                    required
-                    value={resetVerify}
-                    onChange={(e) => {
-                      setResetVerify(e.target.value);
-                      if (authError) setAuthError('');
+                    onSwitchToTechLogin={(idOrPhone) => {
+                      if (idOrPhone) setTechLoginIdOrPhone(idOrPhone);
+                      setAuthTab('tech_login');
+                      setTechAuthError('');
                     }}
-                    placeholder={t.partnerResetVerifyPlaceholder}
-                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                    onBackToHome={() => onBackToCustomer?.()}
+                    onNotify={(msg) => onNotify?.(msg)}
                   />
+                )}
+              </section>
+
+              <section
+                aria-label={lang === 'te' ? 'టెక్నీషియన్ లాగిన్' : 'Technician Login'}
+                className={`lg:col-span-5 bento-card p-5 sm:p-7 space-y-4 ${
+                  authTab === 'tech_login'
+                    ? 'order-1 lg:order-2 ring-2 ring-[#EA580C]/35 border-orange-300'
+                    : 'order-2'
+                }`}
+              >
+                <div className="flex items-center gap-3 pb-1">
+                  <div className="w-11 h-11 rounded-2xl bg-orange-50 border border-orange-200 text-[#EA580C] flex items-center justify-center shrink-0">
+                    <Wrench className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">
+                      {lang === 'te' ? 'టెక్నీషియన్ లాగిన్' : 'Technician Login'}
+                    </h2>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      {lang === 'te'
+                        ? 'రిజిస్టర్ అయిన టెక్నీషియన్లు & డెవలపర్ డైరెక్ట్ యాక్సెస్'
+                        : 'Sign in with registered Technician ID / Phone'}
+                    </p>
+                  </div>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="partner-reset-new-password"
-                    className="block text-xs font-bold text-slate-700 mb-1.5"
+                {techAuthError && (
+                  <div
+                    role="alert"
+                    className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-start gap-2"
                   >
-                    {t.partnerNewPasswordLabel}
-                  </label>
-                  <div className="relative">
+                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <span>{techAuthError}</span>
+                  </div>
+                )}
+
+                {resetSuccessNotice && (
+                  <div
+                    role="status"
+                    className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900 flex items-start gap-2"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                    <span>{resetSuccessNotice}</span>
+                  </div>
+                )}
+
+                {forgotMode ? (
+                  <form onSubmit={(e) => void handleResetPasswordSubmit(e)} className="space-y-3.5">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-slate-900">{t.partnerResetTitle}</h3>
+                      <p className="text-xs text-slate-600 mt-0.5">{t.partnerResetSub}</p>
+                    </div>
                     <input
-                      id="partner-reset-new-password"
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      required
+                      value={resetPhone}
+                      onChange={(e) => setResetPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                      placeholder={t.partnerPhonePlaceholder}
+                      className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={resetVerify}
+                      onChange={(e) => setResetVerify(e.target.value)}
+                      placeholder={t.partnerResetVerifyPlaceholder}
+                      className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
+                    />
+                    <input
                       type={showResetPwd ? 'text' : 'password'}
                       required
                       minLength={6}
                       value={resetNewPwd}
-                      onChange={(e) => {
-                        setResetNewPwd(e.target.value);
-                        if (authError) setAuthError('');
-                      }}
-                      placeholder={t.partnerPasswordPlaceholder}
-                      className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                      onChange={(e) => setResetNewPwd(e.target.value)}
+                      placeholder={t.partnerNewPasswordLabel}
+                      className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
+                    />
+                    <input
+                      type={showResetPwd ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      value={resetConfirmPwd}
+                      onChange={(e) => setResetConfirmPwd(e.target.value)}
+                      placeholder={t.partnerConfirmPasswordLabel}
+                      className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
                     />
                     <button
-                      type="button"
-                      aria-label={showResetPwd ? 'Hide password' : 'Show password'}
-                      onClick={() => setShowResetPwd((v) => !v)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                      type="submit"
+                      disabled={isSubmittingPartner}
+                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-sm font-bold cursor-pointer"
                     >
-                      {showResetPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      {t.partnerResetSubmitBtn}
                     </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="partner-reset-confirm-password"
-                    className="block text-xs font-bold text-slate-700 mb-1.5"
-                  >
-                    {t.partnerConfirmPasswordLabel}
-                  </label>
-                  <input
-                    id="partner-reset-confirm-password"
-                    type={showResetPwd ? 'text' : 'password'}
-                    required
-                    minLength={6}
-                    value={resetConfirmPwd}
-                    onChange={(e) => {
-                      setResetConfirmPwd(e.target.value);
-                      if (authError) setAuthError('');
-                    }}
-                    placeholder={t.partnerPasswordPlaceholder}
-                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isSubmittingPartner}
-                  className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer"
-                >
-                  {t.partnerResetSubmitBtn}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setForgotMode(false);
-                    setAuthError('');
-                  }}
-                  className="w-full min-h-[40px] text-xs font-bold text-[#1D6FB8] hover:underline text-center cursor-pointer"
-                >
-                  {t.partnerBackToLoginBtn}
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={(e) => void handleLoginSubmit(e)} className="space-y-4">
-                <p className="text-xs text-slate-600 leading-relaxed flex items-center gap-2">
-                  <KeyRound className="w-4 h-4 text-[#1D6FB8] shrink-0" />
-                  <span>{t.partnerLoginSubNote}</span>
-                </p>
-
-                <div>
-                  <label
-                    htmlFor="partner-login-id"
-                    className="block text-xs font-bold text-slate-700 mb-1.5"
-                  >
-                    {t.partnerIdOrPhoneLabel}
-                  </label>
-                  <input
-                    id="partner-login-id"
-                    type="text"
-                    required
-                    value={loginIdOrPhone}
-                    onChange={(e) => {
-                      setLoginIdOrPhone(e.target.value);
-                      if (authError) setAuthError('');
-                    }}
-                    placeholder={t.partnerIdOrPhonePlaceholder}
-                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <label
-                      htmlFor="partner-login-password"
-                      className="block text-xs font-bold text-slate-700"
+                    <button
+                      type="button"
+                      onClick={() => setForgotMode(false)}
+                      className="w-full min-h-[38px] text-xs font-bold text-[#EA580C] hover:underline cursor-pointer"
                     >
-                      {t.partnerPasswordLabel}
-                    </label>
+                      {t.partnerBackToLoginBtn}
+                    </button>
+                  </form>
+                ) : (
+                  <form onSubmit={(e) => void handleTechLoginSubmit(e)} className="space-y-4">
+                    <div>
+                      <label
+                        htmlFor="tech-login-id"
+                        className="block text-xs font-bold text-slate-700 mb-1.5"
+                      >
+                        {lang === 'te'
+                          ? 'ఫోన్ నంబర్ లేదా TECH ID'
+                          : 'Phone Number or TECH ID'}
+                      </label>
+                      <input
+                        id="tech-login-id"
+                        type="text"
+                        required
+                        value={techLoginIdOrPhone}
+                        onChange={(e) => {
+                          setTechLoginIdOrPhone(e.target.value);
+                          if (techAuthError) setTechAuthError('');
+                        }}
+                        placeholder={
+                          lang === 'te'
+                            ? 'ఉదా: 9491954341 లేదా TECH-1234'
+                            : 'e.g. 9491954341 or TECH-1234'
+                        }
+                        className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
+                      />
+                    </div>
+
+                    {isTechDevBypass && (
+                      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900 flex items-center gap-2">
+                        <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>
+                          {lang === 'te'
+                            ? 'డెవలపర్ బైపాస్ (9491954341) — పాస్‌వర్డ్ లేకుండానే డైరెక్ట్ లాగిన్ అవుతుంది'
+                            : 'Developer Bypass (9491954341) active — instant direct login'}
+                        </span>
+                      </div>
+                    )}
+
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <label
+                          htmlFor="tech-login-password"
+                          className="block text-xs font-bold text-slate-700"
+                        >
+                          {t.partnerPasswordLabel}
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForgotMode(true);
+                            setTechAuthError('');
+                            setResetSuccessNotice('');
+                          }}
+                          className="text-xs font-bold text-[#EA580C] hover:underline cursor-pointer"
+                        >
+                          {t.partnerForgotPasswordLink}
+                        </button>
+                      </div>
+                      <div className="relative">
+                        <input
+                          id="tech-login-password"
+                          type={showTechLoginPwd ? 'text' : 'password'}
+                          required={!isTechDevBypass}
+                          value={techLoginPassword}
+                          onChange={(e) => {
+                            setTechLoginPassword(e.target.value);
+                            if (techAuthError) setTechAuthError('');
+                          }}
+                          placeholder={
+                            isTechDevBypass
+                              ? lang === 'te'
+                                ? 'డెవలపర్ బైపాస్‌కు అవసరం లేదు'
+                                : 'Optional for Developer Bypass'
+                              : t.partnerPasswordPlaceholder
+                          }
+                          className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
+                        />
+                        <button
+                          type="button"
+                          aria-label={showTechLoginPwd ? 'Hide password' : 'Show password'}
+                          onClick={() => setShowTechLoginPwd((v) => !v)}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                        >
+                          {showTechLoginPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={isSubmittingPartner}
+                      className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-[#EA580C] hover:bg-[#c2410c] disabled:bg-slate-400 text-white text-sm font-extrabold transition-colors cursor-pointer tap-spring"
+                    >
+                      {lang === 'te'
+                        ? 'టెక్నీషియన్ డ్యాష్‌బోర్డ్ ఓపెన్ చేయండి'
+                        : 'Sign In to Technician Dashboard'}
+                    </button>
+                  </form>
+                )}
+              </section>
+            </div>
+          ) : (
+            <div className="max-w-lg mx-auto bento-card p-6 sm:p-8 space-y-5">
+              <div className="flex items-center justify-center gap-3.5 pb-1">
+                <BrandLogo className="w-14 h-14 ring-1 ring-slate-200 shadow-xs" />
+                <div className="text-left">
+                  <p className="text-base font-extrabold text-slate-900 leading-tight">
+                    <span className="text-[#1D6FB8]">S Spot</span>{' '}
+                    <span className="text-[#EA580C]">Courier</span>
+                  </p>
+                  <p className="text-xs font-bold text-[#1D6FB8]">
+                    {lang === 'te' ? 'డెలివరీ పార్టనర్ పోర్టల్' : 'Delivery Partner Portal'}
+                  </p>
+                </div>
+              </div>
+
+              {authError && (
+                <div
+                  role="alert"
+                  className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-start gap-2"
+                >
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{authError}</span>
+                </div>
+              )}
+
+              {resetSuccessNotice && (
+                <div
+                  role="status"
+                  className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900 flex items-start gap-2"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                  <span>{resetSuccessNotice}</span>
+                </div>
+              )}
+
+              {authTab === 'login' ? (
+                forgotMode ? (
+                  <form onSubmit={(e) => void handleResetPasswordSubmit(e)} className="space-y-4">
+                    <div>
+                      <h2 className="text-base font-extrabold text-slate-900">{t.partnerResetTitle}</h2>
+                      <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{t.partnerResetSub}</p>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="partner-reset-phone"
+                        className="block text-xs font-bold text-slate-700 mb-1.5"
+                      >
+                        {t.partnerPhoneLabel}
+                      </label>
+                      <input
+                        id="partner-reset-phone"
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
+                        required
+                        value={resetPhone}
+                        onChange={(e) => {
+                          setResetPhone(e.target.value.replace(/\D/g, '').slice(0, 10));
+                          if (authError) setAuthError('');
+                        }}
+                        placeholder={t.partnerPhonePlaceholder}
+                        className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="partner-reset-verify"
+                        className="block text-xs font-bold text-slate-700 mb-1.5"
+                      >
+                        {t.partnerResetVerifyLabel}
+                      </label>
+                      <input
+                        id="partner-reset-verify"
+                        type="text"
+                        required
+                        value={resetVerify}
+                        onChange={(e) => {
+                          setResetVerify(e.target.value);
+                          if (authError) setAuthError('');
+                        }}
+                        placeholder={t.partnerResetVerifyPlaceholder}
+                        className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="partner-reset-new-password"
+                        className="block text-xs font-bold text-slate-700 mb-1.5"
+                      >
+                        {t.partnerNewPasswordLabel}
+                      </label>
+                      <div className="relative">
+                        <input
+                          id="partner-reset-new-password"
+                          type={showResetPwd ? 'text' : 'password'}
+                          required
+                          minLength={6}
+                          value={resetNewPwd}
+                          onChange={(e) => {
+                            setResetNewPwd(e.target.value);
+                            if (authError) setAuthError('');
+                          }}
+                          placeholder={t.partnerPasswordPlaceholder}
+                          className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                        />
+                        <button
+                          type="button"
+                          aria-label={showResetPwd ? 'Hide password' : 'Show password'}
+                          onClick={() => setShowResetPwd((v) => !v)}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                        >
+                          {showResetPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="partner-reset-confirm-password"
+                        className="block text-xs font-bold text-slate-700 mb-1.5"
+                      >
+                        {t.partnerConfirmPasswordLabel}
+                      </label>
+                      <input
+                        id="partner-reset-confirm-password"
+                        type={showResetPwd ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={resetConfirmPwd}
+                        onChange={(e) => {
+                          setResetConfirmPwd(e.target.value);
+                          if (authError) setAuthError('');
+                        }}
+                        placeholder={t.partnerPasswordPlaceholder}
+                        className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={isSubmittingPartner}
+                      className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer"
+                    >
+                      {t.partnerResetSubmitBtn}
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => {
-                        setForgotMode(true);
+                        setForgotMode(false);
                         setAuthError('');
-                        setResetSuccessNotice('');
                       }}
-                      className="text-xs font-bold text-[#1D6FB8] hover:underline cursor-pointer"
+                      className="w-full min-h-[40px] text-xs font-bold text-[#1D6FB8] hover:underline text-center cursor-pointer"
                     >
-                      {t.partnerForgotPasswordLink}
+                      {t.partnerBackToLoginBtn}
                     </button>
-                  </div>
-                  <div className="relative">
-                    <input
-                      id="partner-login-password"
-                      type={showLoginPwd ? 'text' : 'password'}
-                      required
-                      value={loginPassword}
-                      onChange={(e) => {
-                        setLoginPassword(e.target.value);
-                        if (authError) setAuthError('');
-                      }}
-                      placeholder={t.partnerPasswordPlaceholder}
-                      className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
-                    />
+                  </form>
+                ) : (
+                  <form onSubmit={(e) => void handleLoginSubmit(e)} className="space-y-4">
+                    <p className="text-xs text-slate-600 leading-relaxed flex items-center gap-2">
+                      <KeyRound className="w-4 h-4 text-[#1D6FB8] shrink-0" />
+                      <span>{t.partnerLoginSubNote}</span>
+                    </p>
+
+                    <div>
+                      <label
+                        htmlFor="partner-login-id"
+                        className="block text-xs font-bold text-slate-700 mb-1.5"
+                      >
+                        {t.partnerIdOrPhoneLabel}
+                      </label>
+                      <input
+                        id="partner-login-id"
+                        type="text"
+                        required
+                        value={loginIdOrPhone}
+                        onChange={(e) => {
+                          setLoginIdOrPhone(e.target.value);
+                          if (authError) setAuthError('');
+                        }}
+                        placeholder={t.partnerIdOrPhonePlaceholder}
+                        className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                      />
+                    </div>
+
+                    {isDeliveryDevBypass && (
+                      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900 flex items-center gap-2">
+                        <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>
+                          {lang === 'te'
+                            ? 'డెవలపర్ బైపాస్ (9491954341) — పాస్‌వర్డ్ లేకుండానే డైరెక్ట్ లాగిన్ అవుతుంది'
+                            : 'Developer Bypass (9491954341) active — instant direct login'}
+                        </span>
+                      </div>
+                    )}
+
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <label
+                          htmlFor="partner-login-password"
+                          className="block text-xs font-bold text-slate-700"
+                        >
+                          {t.partnerPasswordLabel}
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForgotMode(true);
+                            setAuthError('');
+                            setResetSuccessNotice('');
+                          }}
+                          className="text-xs font-bold text-[#1D6FB8] hover:underline cursor-pointer"
+                        >
+                          {t.partnerForgotPasswordLink}
+                        </button>
+                      </div>
+                      <div className="relative">
+                        <input
+                          id="partner-login-password"
+                          type={showLoginPwd ? 'text' : 'password'}
+                          required={!isDeliveryDevBypass}
+                          value={loginPassword}
+                          onChange={(e) => {
+                            setLoginPassword(e.target.value);
+                            if (authError) setAuthError('');
+                          }}
+                          placeholder={
+                            isDeliveryDevBypass
+                              ? lang === 'te'
+                                ? 'డెవలపర్ బైపాస్‌కు అవసరం లేదు'
+                                : 'Optional for Developer Bypass'
+                              : t.partnerPasswordPlaceholder
+                          }
+                          className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                        />
+                        <button
+                          type="button"
+                          aria-label={showLoginPwd ? 'Hide password' : 'Show password'}
+                          onClick={() => setShowLoginPwd((v) => !v)}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                        >
+                          {showLoginPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
                     <button
-                      type="button"
-                      aria-label={showLoginPwd ? 'Hide password' : 'Show password'}
-                      onClick={() => setShowLoginPwd((v) => !v)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                      type="submit"
+                      disabled={isSubmittingPartner}
+                      className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer"
                     >
-                      {showLoginPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      {t.partnerLoginBtn}
                     </button>
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isSubmittingPartner}
-                  className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer"
-                >
-                  {t.partnerLoginBtn}
-                </button>
-              </form>
-            )
-          ) : (
-            <form onSubmit={(e) => void handleRegisterSubmit(e)} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="partner-reg-name"
-                  className="block text-xs font-bold text-slate-700 mb-1.5"
-                >
-                  {t.partnerNameLabel}
-                </label>
-                <input
-                  id="partner-reg-name"
-                  type="text"
-                  required
-                  value={regName}
-                  onChange={(e) => setRegName(e.target.value)}
-                  placeholder={t.partnerNamePlaceholder}
-                  className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="partner-reg-phone"
-                  className="block text-xs font-bold text-slate-700 mb-1.5"
-                >
-                  {t.partnerPhoneLabel}
-                </label>
-                <input
-                  id="partner-reg-phone"
-                  type="tel"
-                  inputMode="numeric"
-                  maxLength={10}
-                  required
-                  value={regPhone}
-                  onChange={(e) => setRegPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                  placeholder={t.partnerPhonePlaceholder}
-                  className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="partner-reg-area"
-                  className="block text-xs font-bold text-slate-700 mb-1.5"
-                >
-                  {t.partnerAreaLabel}
-                </label>
-                <input
-                  id="partner-reg-area"
-                  type="text"
-                  required
-                  value={regArea}
-                  onChange={(e) => setRegArea(e.target.value)}
-                  placeholder={t.partnerAreaPlaceholder}
-                  className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="partner-reg-bike"
-                  className="block text-xs font-bold text-slate-700 mb-1.5"
-                >
-                  {t.partnerBikeLabel}
-                </label>
-                <input
-                  id="partner-reg-bike"
-                  type="text"
-                  required
-                  value={regBike}
-                  onChange={(e) => setRegBike(e.target.value.toUpperCase())}
-                  placeholder={t.partnerBikePlaceholder}
-                  className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm font-mono uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="partner-reg-house-address"
-                  className="block text-xs font-bold text-slate-700 mb-1.5"
-                >
-                  {t.techHouseAddressLabel} *
-                </label>
-                <div className="relative">
-                  <Home className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
-                  <textarea
-                    id="partner-reg-house-address"
-                    rows={2}
-                    required
-                    value={regHouseAddress}
-                    onChange={(e) => setRegHouseAddress(e.target.value)}
-                    placeholder={t.techHouseAddressPlaceholder}
-                    className="w-full pl-10 pr-3.5 py-2 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                      <IdCard className="w-4 h-4 text-[#1D6FB8] shrink-0" />
-                      <span className="truncate">{t.careAadhaarLabel} *</span>
-                    </span>
-                    {regAadhaarFile && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
-                  </div>
-
-                  {regAadhaarFile && (
-                    <div className="rounded-xl overflow-hidden border border-slate-200 bg-white">
-                      {regAadhaarFile.isPdf ? (
-                        <div className="p-3 flex items-center gap-2 bg-blue-50/60">
-                          <FileText className="w-6 h-6 text-[#1D6FB8] shrink-0" />
-                          <span className="text-[11px] font-mono text-slate-700 truncate">
-                            {regAadhaarFile.fileName}
-                          </span>
-                        </div>
-                      ) : (
-                        <img
-                          src={regAadhaarPreview}
-                          alt={t.careAadhaarLabel}
-                          className="w-full h-24 object-cover"
-                        />
-                      )}
-                    </div>
-                  )}
-
-                  <label className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 text-[#1D6FB8] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
-                    {compressingDoc === 'aadhaar' ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Upload className="w-4 h-4" />
-                    )}
-                    <span>{regAadhaarFile ? t.techChangePhotoBtn : t.techUploadPhotoBtn}</span>
+                  </form>
+                )
+              ) : (
+                <form onSubmit={(e) => void handleRegisterSubmit(e)} className="space-y-4">
+                  <div>
+                    <label
+                      htmlFor="partner-reg-name"
+                      className="block text-xs font-bold text-slate-700 mb-1.5"
+                    >
+                      {t.partnerNameLabel}
+                    </label>
                     <input
-                      type="file"
-                      accept="image/*,application/pdf,.pdf"
-                      onChange={(e) => void handleRegDocumentChange(e, 'aadhaar')}
-                      className="sr-only"
+                      id="partner-reg-name"
+                      type="text"
+                      required
+                      value={regName}
+                      onChange={(e) => setRegName(e.target.value)}
+                      placeholder={t.partnerNamePlaceholder}
+                      className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                     />
-                  </label>
-                </div>
-
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                      <FileBadge className="w-4 h-4 text-[#EA580C] shrink-0" />
-                      <span className="truncate">{t.careLicenseLabel} *</span>
-                    </span>
-                    {regLicenseFile && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
                   </div>
 
-                  {regLicenseFile && (
-                    <div className="rounded-xl overflow-hidden border border-slate-200 bg-white">
-                      {regLicenseFile.isPdf ? (
-                        <div className="p-3 flex items-center gap-2 bg-orange-50/60">
-                          <FileText className="w-6 h-6 text-[#EA580C] shrink-0" />
-                          <span className="text-[11px] font-mono text-slate-700 truncate">
-                            {regLicenseFile.fileName}
-                          </span>
-                        </div>
-                      ) : (
-                        <img
-                          src={regLicensePreview}
-                          alt={t.careLicenseLabel}
-                          className="w-full h-24 object-cover"
-                        />
-                      )}
-                    </div>
-                  )}
-
-                  <label className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white hover:bg-orange-50 border border-orange-200 text-[#EA580C] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
-                    {compressingDoc === 'license' ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Upload className="w-4 h-4" />
-                    )}
-                    <span>{regLicenseFile ? t.techChangePhotoBtn : t.techUploadPhotoBtn}</span>
+                  <div>
+                    <label
+                      htmlFor="partner-reg-phone"
+                      className="block text-xs font-bold text-slate-700 mb-1.5"
+                    >
+                      {t.partnerPhoneLabel}
+                    </label>
                     <input
-                      type="file"
-                      accept="image/*,application/pdf,.pdf"
-                      onChange={(e) => void handleRegDocumentChange(e, 'license')}
-                      className="sr-only"
+                      id="partner-reg-phone"
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      required
+                      value={regPhone}
+                      onChange={(e) => setRegPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                      placeholder={t.partnerPhonePlaceholder}
+                      className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                     />
-                  </label>
-                </div>
-              </div>
+                  </div>
 
-              <div>
-                <label
-                  htmlFor="partner-reg-password"
-                  className="block text-xs font-bold text-slate-700 mb-1.5"
-                >
-                  {t.partnerPasswordLabel}
-                </label>
-                <div className="relative">
-                  <input
-                    id="partner-reg-password"
-                    type={showRegPwd ? 'text' : 'password'}
-                    required
-                    minLength={6}
-                    value={regPassword}
-                    onChange={(e) => setRegPassword(e.target.value)}
-                    placeholder={t.partnerPasswordPlaceholder}
-                    className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
-                  />
+                  <div>
+                    <label
+                      htmlFor="partner-reg-area"
+                      className="block text-xs font-bold text-slate-700 mb-1.5"
+                    >
+                      {t.partnerAreaLabel}
+                    </label>
+                    <input
+                      id="partner-reg-area"
+                      type="text"
+                      required
+                      value={regArea}
+                      onChange={(e) => setRegArea(e.target.value)}
+                      placeholder={t.partnerAreaPlaceholder}
+                      className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="partner-reg-bike"
+                      className="block text-xs font-bold text-slate-700 mb-1.5"
+                    >
+                      {t.partnerBikeLabel}
+                    </label>
+                    <input
+                      id="partner-reg-bike"
+                      type="text"
+                      required
+                      value={regBike}
+                      onChange={(e) => setRegBike(e.target.value.toUpperCase())}
+                      placeholder={t.partnerBikePlaceholder}
+                      className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm font-mono uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="partner-reg-house-address"
+                      className="block text-xs font-bold text-slate-700 mb-1.5"
+                    >
+                      {t.techHouseAddressLabel} *
+                    </label>
+                    <div className="relative">
+                      <Home className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
+                      <textarea
+                        id="partner-reg-house-address"
+                        rows={2}
+                        required
+                        value={regHouseAddress}
+                        onChange={(e) => setRegHouseAddress(e.target.value)}
+                        placeholder={t.techHouseAddressPlaceholder}
+                        className="w-full pl-10 pr-3.5 py-2 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-3.5 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                          <IdCard className="w-4 h-4 text-[#1D6FB8] shrink-0" />
+                          <span className="truncate">{t.careAadhaarLabel} *</span>
+                        </span>
+                        {regAadhaarFile && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
+                      </div>
+
+                      {regAadhaarFile && (
+                        <div className="rounded-xl overflow-hidden border border-slate-200 bg-white">
+                          {regAadhaarFile.isPdf ? (
+                            <div className="p-3 flex items-center gap-2 bg-blue-50/60">
+                              <FileText className="w-6 h-6 text-[#1D6FB8] shrink-0" />
+                              <span className="text-[11px] font-mono text-slate-700 truncate">
+                                {regAadhaarFile.fileName}
+                              </span>
+                            </div>
+                          ) : (
+                            <img
+                              src={regAadhaarPreview}
+                              alt={t.careAadhaarLabel}
+                              className="w-full h-24 object-cover"
+                            />
+                          )}
+                        </div>
+                      )}
+
+                      <label className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 text-[#1D6FB8] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                        {compressingDoc === 'aadhaar' ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Upload className="w-4 h-4" />
+                        )}
+                        <span>{regAadhaarFile ? t.techChangePhotoBtn : t.techUploadPhotoBtn}</span>
+                        <input
+                          type="file"
+                          accept="image/*,application/pdf,.pdf"
+                          onChange={(e) => void handleRegDocumentChange(e, 'aadhaar')}
+                          className="sr-only"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-3.5 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                          <FileBadge className="w-4 h-4 text-[#EA580C] shrink-0" />
+                          <span className="truncate">{t.careLicenseLabel} *</span>
+                        </span>
+                        {regLicenseFile && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
+                      </div>
+
+                      {regLicenseFile && (
+                        <div className="rounded-xl overflow-hidden border border-slate-200 bg-white">
+                          {regLicenseFile.isPdf ? (
+                            <div className="p-3 flex items-center gap-2 bg-orange-50/60">
+                              <FileText className="w-6 h-6 text-[#EA580C] shrink-0" />
+                              <span className="text-[11px] font-mono text-slate-700 truncate">
+                                {regLicenseFile.fileName}
+                              </span>
+                            </div>
+                          ) : (
+                            <img
+                              src={regLicensePreview}
+                              alt={t.careLicenseLabel}
+                              className="w-full h-24 object-cover"
+                            />
+                          )}
+                        </div>
+                      )}
+
+                      <label className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white hover:bg-orange-50 border border-orange-200 text-[#EA580C] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                        {compressingDoc === 'license' ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Upload className="w-4 h-4" />
+                        )}
+                        <span>{regLicenseFile ? t.techChangePhotoBtn : t.techUploadPhotoBtn}</span>
+                        <input
+                          type="file"
+                          accept="image/*,application/pdf,.pdf"
+                          onChange={(e) => void handleRegDocumentChange(e, 'license')}
+                          className="sr-only"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="partner-reg-password"
+                      className="block text-xs font-bold text-slate-700 mb-1.5"
+                    >
+                      {t.partnerPasswordLabel}
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="partner-reg-password"
+                        type={showRegPwd ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={regPassword}
+                        onChange={(e) => setRegPassword(e.target.value)}
+                        placeholder={t.partnerPasswordPlaceholder}
+                        className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                      />
+                      <button
+                        type="button"
+                        aria-label={showRegPwd ? 'Hide password' : 'Show password'}
+                        onClick={() => setShowRegPwd((v) => !v)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800"
+                      >
+                        {showRegPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
                   <button
-                    type="button"
-                    aria-label={showRegPwd ? 'Hide password' : 'Show password'}
-                    onClick={() => setShowRegPwd((v) => !v)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800"
+                    type="submit"
+                    disabled={isSubmittingPartner || compressingDoc !== null}
+                    className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer"
                   >
-                    {showRegPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    {isSubmittingPartner
+                      ? lang === 'te'
+                        ? 'డాక్యుమెంట్లు సేవ్ అవుతున్నాయి...'
+                        : 'Uploading & Registering...'
+                      : t.partnerRegisterBtn}
                   </button>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isSubmittingPartner || compressingDoc !== null}
-                className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer"
-              >
-                {isSubmittingPartner
-                  ? lang === 'te'
-                    ? 'డాక్యుమెంట్లు సేవ్ అవుతున్నాయి...'
-                    : 'Uploading & Registering...'
-                  : t.partnerRegisterBtn}
-              </button>
-            </form>
-          )}
-
-          {onOpenTechRegister && (
-            <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="text-xs text-slate-600">
-                <p className="font-bold text-slate-900">
-                  {lang === 'te' ? 'హోమ్ టెక్నీషియన్ భాగస్వామ్యం' : 'Are you a Home Service Technician?'}
-                </p>
-                <p className="mt-0.5">
-                  {lang === 'te'
-                    ? 'ఆధార్ & లైసెన్స్‌తో రిజిస్టర్ అయి ఇక్కడే బుకింగ్స్ పొందండి'
-                    : 'Register with Aadhaar & Driving License to get bookings here'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenTechRegister}
-                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-orange-50 hover:bg-orange-100 border border-orange-200 text-[#EA580C] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Wrench className="w-3.5 h-3.5" />
-                <span>{t.techRegisterLinkCta}</span>
-              </button>
+                </form>
+              )}
             </div>
           )}
         </div>

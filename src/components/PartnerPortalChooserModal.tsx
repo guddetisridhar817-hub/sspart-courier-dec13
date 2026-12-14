@@ -10,6 +10,7 @@ interface PartnerPortalChooserModalProps {
   onSelectDeliveryRegistration: () => void;
   onSelectTechnicianRegistration: () => void;
   onSelectPartnerLogin: () => void;
+  onSelectTechnicianLogin?: () => void;
 }
 
 export function PartnerPortalChooserModal({
@@ -19,6 +20,7 @@ export function PartnerPortalChooserModal({
   onSelectDeliveryRegistration,
   onSelectTechnicianRegistration,
   onSelectPartnerLogin,
+  onSelectTechnicianLogin,
 }: PartnerPortalChooserModalProps) {
   useEffect(() => {
     if (!isOpen) return;
@@ -62,8 +64,8 @@ export function PartnerPortalChooserModal({
                 </h2>
                 <p className="text-xs text-sky-200 mt-0.5">
                   {lang === 'te'
-                    ? 'మీ రిజిస్ట్రేషన్ రకాన్ని ఎంచుకోండి'
-                    : 'Choose your registration portal'}
+                    ? 'డెలివరీ పార్టనర్ లేదా టెక్నీషియన్ పోర్టల్ ఎంచుకోండి'
+                    : 'Choose Delivery Partner or Technician Portal'}
                 </p>
               </div>
             </div>
@@ -125,21 +127,31 @@ export function PartnerPortalChooserModal({
             <ArrowRight className="w-5 h-5 text-[#EA580C] shrink-0 group-hover:translate-x-0.5 transition-transform" />
           </button>
 
-          <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between gap-2">
+          <div className="pt-2.5 border-t border-slate-200/80 space-y-2">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
               <span>
-                {lang === 'te' ? 'ఇప్పటికే Partner ID ఉందా?' : 'Already registered?'}
+                {lang === 'te' ? 'ఇప్పటికే అకౌంట్ ఉందా? డైరెక్ట్ లాగిన్:' : 'Already registered? Quick Sign In:'}
               </span>
             </span>
-            <button
-              type="button"
-              onClick={onSelectPartnerLogin}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-[#1D6FB8] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer tap-spring"
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              <span>{lang === 'te' ? 'లాగిన్ (Duty ON)' : 'Partner Login'}</span>
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={onSelectPartnerLogin}
+                className="min-h-[42px] px-3 py-2 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 text-[#1D6FB8] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer tap-spring"
+              >
+                <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                <span>{lang === 'te' ? 'డెలివరీ లాగిన్' : 'Delivery Login'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onSelectTechnicianLogin ?? onSelectTechnicianRegistration}
+                className="min-h-[42px] px-3 py-2 rounded-xl bg-white hover:bg-orange-50 border border-orange-200 text-[#EA580C] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer tap-spring"
+              >
+                <Wrench className="w-3.5 h-3.5 shrink-0" />
+                <span>{lang === 'te' ? 'టెక్నీషియన్ లాగిన్' : 'Technician Login'}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

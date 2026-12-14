@@ -24,17 +24,19 @@ import {LiveTrackingModal} from './components/LiveTrackingModal';
 import {MenuModal} from './components/MenuModal';
 import {MyBookingsView} from './components/MyBookingsView';
 import {PartnerPortalChooserModal} from './components/PartnerPortalChooserModal';
-import {PartnerPortalView} from './components/PartnerPortalView';
+import {PartnerPortalView, type PartnerAuthPortalTab} from './components/PartnerPortalView';
 import {ProfileView} from './components/ProfileView';
 import {RatingModal} from './components/RatingModal';
 import {SpotCourierModal} from './components/SpotCourierModal';
-import {TechnicianRegisterView} from './components/TechnicianRegisterView';
 import {TechniciansPage} from './components/TechniciansPage';
 import {
   CARE_PHONE,
   CELEBRATION_BANNER_URL,
   DEFAULT_ADDRESSES,
   DEFAULT_USER_PROFILE,
+  DEV_BYPASS_PHONE,
+  DEV_DELIVERY_UID,
+  DEV_TECH_UID,
   generateOtp,
   PARTNER_TEST_ID,
   PARTNER_TEST_PASSWORD,
@@ -150,7 +152,7 @@ export function App() {
   const t = translations[lang];
 
   const [view, setViewState] = useState<ViewMode>(() => resolveViewFromLocation());
-  const isDeliveryPortal = view === 'partner';
+  const isDeliveryPortal = view === 'partner' || view === 'tech-register';
   const setView = useCallback((nextView: ViewMode) => {
     setViewState(nextView);
     if (typeof window !== 'undefined') {
@@ -219,7 +221,7 @@ export function App() {
   const [showAppInfoRates, setShowAppInfoRates] = useState(false);
   const [showPartnerPortalChooser, setShowPartnerPortalChooser] = useState(false);
   const [partnerAuthTabRequest, setPartnerAuthTabRequest] = useState<{
-    tab: 'login' | 'register';
+    tab: PartnerAuthPortalTab;
     nonce: number;
   } | null>(null);
   const [bookingPrefill, setBookingPrefill] = useState<BookingModalPrefill | null>(null);
@@ -423,9 +425,13 @@ export function App() {
   }, []);
 
   const partnerSessionKey = partnerSession?.uid || partnerSession?.partnerId || '';
+  const isLocalSyntheticPartnerSession =
+    partnerSessionKey === PARTNER_TEST_UID ||
+    partnerSessionKey === DEV_DELIVERY_UID ||
+    partnerSessionKey === DEV_TECH_UID;
 
   useEffect(() => {
-    if (view !== 'partner' && !(view === 'admin' && isCareAuthenticated)) {
+    if (!isDeliveryPortal && !(view === 'admin' && isCareAuthenticated)) {
       return;
     }
     const qPartners = query(
@@ -440,7 +446,7 @@ export function App() {
           .map((d) => mapPartnerDoc(d, 'partner'))
           .filter((p): p is PartnerProfile => Boolean(p));
         setPartners(list);
-        if (partnerSessionKey && partnerSessionKey !== PARTNER_TEST_UID) {
+        if (partnerSessionKey && !isLocalSyntheticPartnerSession) {
           const updated = list.find(
             (p) => p.uid === partnerSessionKey || p.partnerId === partnerSessionKey
           );
@@ -464,14 +470,10 @@ export function App() {
       }
     );
     return () => unsub();
-  }, [view, isCareAuthenticated, partnerSessionKey]);
+  }, [isDeliveryPortal, view, isCareAuthenticated, partnerSessionKey, isLocalSyntheticPartnerSession]);
 
   useEffect(() => {
-    if (
-      view !== 'partner' &&
-      view !== 'tech-register' &&
-      !(view === 'admin' && isCareAuthenticated)
-    ) {
+    if (!isDeliveryPortal && !(view === 'admin' && isCareAuthenticated)) {
       return;
     }
     const qTechs = query(
@@ -486,7 +488,7 @@ export function App() {
           .map((d) => mapPartnerDoc(d, 'technician'))
           .filter((p): p is PartnerProfile => Boolean(p));
         setTechnicians(list);
-        if (partnerSessionKey && partnerSessionKey !== PARTNER_TEST_UID) {
+        if (partnerSessionKey && !isLocalSyntheticPartnerSession) {
           const updated = list.find(
             (p) => p.uid === partnerSessionKey || p.partnerId === partnerSessionKey
           );
@@ -510,7 +512,7 @@ export function App() {
       }
     );
     return () => unsub();
-  }, [view, isCareAuthenticated, partnerSessionKey]);
+  }, [isDeliveryPortal, view, isCareAuthenticated, partnerSessionKey, isLocalSyntheticPartnerSession]);
 
   useEffect(() => {
     const qDispatches = query(
@@ -543,7 +545,7 @@ export function App() {
   const partnerSessionArea = partnerSession?.area;
 
   useEffect(() => {
-    if (view !== 'partner' || !partnerSessionUid || partnerSessionStatus !== 'approved') {
+    if (!isDeliveryPortal || !partnerSessionUid || partnerSessionStatus !== 'approved') {
       setLivePendingBookingsDispatches([]);
       setLiveMyLegacyDispatches([]);
       setBookingsListenerError(null);
@@ -596,7 +598,13 @@ export function App() {
       unsubPending();
       unsubMine();
     };
-  }, [view, partnerSessionUid, partnerSessionIdCode, partnerSessionStatus, t.partnerSyncWarningToast]);
+  }, [
+    isDeliveryPortal,
+    partnerSessionUid,
+    partnerSessionIdCode,
+    partnerSessionStatus,
+    t.partnerSyncWarningToast,
+  ]);
 
   useEffect(() => {
     if (!isCareAuthenticated) return;
@@ -622,12 +630,7 @@ export function App() {
   }, [isCareAuthenticated]);
 
   useEffect(() => {
-    if (
-      view !== 'partner' ||
-      !partnerSessionDocId ||
-      partnerSessionStatus !== 'approved' ||
-      partnerSessionIsOnline === false
-    ) {
+    if (!isDeliveryPortal || !partnerSessionDocId || partnerSessionStatus !== 'approved' || partnerSessionIsOnline === false) {
       return;
     }
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -674,7 +677,7 @@ export function App() {
 
     return () => navigator.geolocation.clearWatch(watchId);
   }, [
-    view,
+    isDeliveryPortal,
     partnerSessionDocId,
     partnerSessionStatus,
     partnerSessionIsOnline,
@@ -791,7 +794,7 @@ export function App() {
   );
 
   const availableDispatches = useMemo(() => {
-    if (view !== 'partner' || !partnerSession || partnerSession.status !== 'approved') {
+    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') {
       return [];
     }
     const isTechSession =
@@ -886,7 +889,7 @@ export function App() {
       })
       .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
   }, [
-    view,
+    isDeliveryPortal,
     partnerSession,
     isDualRoleTestSession,
     testPortalRole,
@@ -897,7 +900,7 @@ export function App() {
   ]);
 
   const myPartnerDispatches = useMemo(() => {
-    if (view !== 'partner' || !partnerSession || partnerSession.status !== 'approved') return [];
+    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') return [];
     const matchesOwner = (uid?: string, pId?: string) =>
       uid === partnerSession.uid ||
       pId === partnerSession.partnerId ||
@@ -971,7 +974,7 @@ export function App() {
       })
       .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
   }, [
-    view,
+    isDeliveryPortal,
     dispatches,
     liveMyLegacyDispatches,
     syncedBookings,
@@ -982,7 +985,7 @@ export function App() {
   ]);
 
   const myPartnerBookings = useMemo(() => {
-    if (view !== 'partner' || !partnerSession || partnerSession.status !== 'approved') return [];
+    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') return [];
     return syncedBookings.filter(
       (b) =>
         b.acceptedByUid === partnerSession.uid ||
@@ -991,7 +994,7 @@ export function App() {
           (b.acceptedByPartnerId === PARTNER_TEST_ID ||
             b.acceptedByPartnerId === PARTNER_TEST_TECH_ID))
     );
-  }, [view, syncedBookings, partnerSession, isDualRoleTestSession]);
+  }, [isDeliveryPortal, syncedBookings, partnerSession, isDualRoleTestSession]);
 
   const requestOpenBooking = useCallback(
     (prefill: BookingModalPrefill) => {
@@ -1687,13 +1690,71 @@ export function App() {
 
   const handleLoginPartner = async (
     identifier: string,
-    password: string
+    password: string,
+    loginRole?: 'delivery' | 'technician'
   ): Promise<{ok: boolean; partner?: PartnerProfile; error?: string}> => {
     setIsSubmittingPartner(true);
     try {
       const raw = identifier.trim();
       const digits = raw.replace(/\D/g, '').slice(-10);
       const upperId = raw.toUpperCase();
+
+      if (digits === DEV_BYPASS_PHONE) {
+        const isTechLogin = loginRole === 'technician';
+        const devSession: PartnerProfile = isTechLogin
+          ? {
+              uid: DEV_TECH_UID,
+              partnerId: 'TECH-DEV',
+              role: 'technician',
+              name: 'Developer Technician Admin',
+              phone: DEV_BYPASS_PHONE,
+              area: 'Hyderabad',
+              bikeNumber: 'N/A',
+              specialty: 'All Home Services (Developer)',
+              specialtyTe: 'అన్ని హోమ్ సర్వీసులు (డెవలపర్)',
+              houseAddress: 'Hyderabad Admin Hub',
+              passwordHash: '',
+              status: 'approved',
+              isOnline: true,
+              createdAtMs: Date.now(),
+              updatedAtMs: Date.now(),
+            }
+          : {
+              uid: DEV_DELIVERY_UID,
+              partnerId: 'SSP-DEV',
+              role: 'partner',
+              name: 'Developer Delivery Admin',
+              phone: DEV_BYPASS_PHONE,
+              area: 'Hyderabad',
+              bikeNumber: 'DEV-0001',
+              houseAddress: 'Hyderabad Admin Hub',
+              passwordHash: '',
+              status: 'approved',
+              isOnline: true,
+              createdAtMs: Date.now(),
+              updatedAtMs: Date.now(),
+            };
+        setPartnerSession(devSession);
+        if (view === 'tech-register') setView('partner');
+        try {
+          localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(devSession));
+          localStorage.removeItem(STORAGE_KEYS.partnerDocId);
+        } catch {
+          // Ignore storage errors
+        }
+        void requestAlertPermissions();
+        playSoundEffect('login');
+        showToast(
+          isTechLogin
+            ? lang === 'te'
+              ? 'డెవలపర్ టెక్నీషియన్ పోర్టల్ యాక్సెస్ ఓపెన్ అయింది!'
+              : 'Developer Technician Portal access enabled!'
+            : lang === 'te'
+              ? 'డెవలపర్ డెలివరీ పోర్టల్ యాక్సెస్ ఓపెన్ అయింది!'
+              : 'Developer Delivery Portal access enabled!'
+        );
+        return {ok: true, partner: devSession};
+      }
 
       if (
         digits === PARTNER_TEST_PHONE ||
@@ -1721,8 +1782,9 @@ export function App() {
           createdAtMs: Date.now(),
           updatedAtMs: Date.now(),
         };
-        setTestPortalRole('all');
+        setTestPortalRole(loginRole === 'technician' ? 'technician' : 'all');
         setPartnerSession(testSession);
+        if (view === 'tech-register') setView('partner');
         try {
           localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(testSession));
           localStorage.removeItem(STORAGE_KEYS.partnerDocId);
@@ -1738,7 +1800,9 @@ export function App() {
         (digits.length === 10 && p.phone === digits) || p.partnerId.toUpperCase() === upperId;
 
       let matched: PartnerProfile | undefined =
-        partners.find(matchEntry) ?? technicians.find(matchEntry);
+        loginRole === 'technician'
+          ? technicians.find(matchEntry) ?? partners.find(matchEntry)
+          : partners.find(matchEntry) ?? technicians.find(matchEntry);
 
       if (!matched) {
         const [snapPartners, snapTechs] = await Promise.all([
@@ -1757,14 +1821,16 @@ export function App() {
             )
           ),
         ]);
-        const allAccounts = [
-          ...snapPartners.docs
-            .map((d) => mapPartnerDoc(d, 'partner'))
-            .filter((p): p is PartnerProfile => Boolean(p)),
-          ...snapTechs.docs
-            .map((d) => mapPartnerDoc(d, 'technician'))
-            .filter((p): p is PartnerProfile => Boolean(p)),
-        ];
+        const partnerAccounts = snapPartners.docs
+          .map((d) => mapPartnerDoc(d, 'partner'))
+          .filter((p): p is PartnerProfile => Boolean(p));
+        const techAccounts = snapTechs.docs
+          .map((d) => mapPartnerDoc(d, 'technician'))
+          .filter((p): p is PartnerProfile => Boolean(p));
+        const allAccounts =
+          loginRole === 'technician'
+            ? [...techAccounts, ...partnerAccounts]
+            : [...partnerAccounts, ...techAccounts];
         matched = allAccounts.find(matchEntry);
       }
 
@@ -1793,6 +1859,7 @@ export function App() {
       }
 
       setPartnerSession(sessionObj);
+      if (view === 'tech-register') setView('partner');
       try {
         localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(sessionObj));
         if (sessionObj.docId) localStorage.setItem(STORAGE_KEYS.partnerDocId, sessionObj.docId);
@@ -1953,7 +2020,7 @@ export function App() {
   };
 
   const handleAcceptDispatch = async (dispatch: CourierDispatch): Promise<boolean> => {
-    if (view !== 'partner' || !partnerSession || partnerSession.status !== 'approved') return false;
+    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') return false;
     setClaimingDispatchId(dispatch.docId || dispatch.bookingId);
     try {
       const isDualTest = Boolean(
@@ -2010,7 +2077,7 @@ export function App() {
   };
 
   const handlePickupDispatch = async (dispatch: CourierDispatch) => {
-    if (view !== 'partner' || !partnerSession || partnerSession.status !== 'approved') return;
+    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') return;
     setClaimingDispatchId(dispatch.bookingId);
     try {
       const pickupFields = {
@@ -2035,7 +2102,7 @@ export function App() {
   };
 
   const handleOutForDeliveryDispatch = async (dispatch: CourierDispatch) => {
-    if (view !== 'partner' || !partnerSession || partnerSession.status !== 'approved') return;
+    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') return;
     setClaimingDispatchId(dispatch.bookingId);
     try {
       const outFields = {
@@ -2060,7 +2127,7 @@ export function App() {
   };
 
   const handleCompleteDispatch = async (dispatch: CourierDispatch) => {
-    if (view !== 'partner' || !partnerSession || partnerSession.status !== 'approved') return;
+    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') return;
     setClaimingDispatchId(dispatch.bookingId);
     try {
       const doneFields = {
@@ -2268,10 +2335,10 @@ export function App() {
       )}
 
       <header className="sticky top-0 z-40 glass-header">
-        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 h-16 flex items-center justify-between gap-2.5">
+        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2.5">
           {isDeliveryPortal ? (
             <div className="flex items-center gap-2.5 min-w-0 text-left">
-              <BrandLogo className="w-10 h-10 ring-1 ring-slate-200 shadow-xs" />
+              <BrandLogo className="w-9 h-9 sm:w-10 sm:h-10 ring-1 ring-slate-200 shadow-xs" />
               <div className="min-w-0">
                 <p className="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 truncate">
                   {t.brand}
@@ -2285,9 +2352,9 @@ export function App() {
             <button
               type="button"
               onClick={() => setView('customer')}
-              className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
+              className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer tap-spring"
             >
-              <BrandLogo className="w-10 h-10 ring-1 ring-slate-200 shadow-xs" />
+              <BrandLogo className="w-9 h-9 sm:w-10 sm:h-10 ring-1 ring-slate-200 shadow-xs" />
               <div className="min-w-0">
                 <p className="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 truncate">
                   {t.brand}
@@ -2302,10 +2369,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setView('customer')}
-                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer tap-spring whitespace-nowrap ${
                   view === 'customer'
                     ? 'bg-blue-50 text-[#2563EB]'
-                    : 'text-slate-600 hover:bg-slate-100'
+                    : 'text-slate-600 hover:bg-slate-100/80'
                 }`}
               >
                 {t.navHome}
@@ -2313,10 +2380,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setView('my-bookings')}
-                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer tap-spring whitespace-nowrap ${
                   view === 'my-bookings'
                     ? 'bg-blue-50 text-[#2563EB]'
-                    : 'text-slate-600 hover:bg-slate-100'
+                    : 'text-slate-600 hover:bg-slate-100/80'
                 }`}
               >
                 {t.navBookings}
@@ -2324,10 +2391,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setView('technicians')}
-                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer tap-spring whitespace-nowrap ${
                   view === 'technicians'
                     ? 'bg-blue-50 text-[#2563EB]'
-                    : 'text-slate-600 hover:bg-slate-100'
+                    : 'text-slate-600 hover:bg-slate-100/80'
                 }`}
               >
                 {lang === 'te' ? 'టెక్నీషియన్లు' : 'Technicians'}
@@ -2335,10 +2402,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setView('admin')}
-                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer tap-spring whitespace-nowrap ${
                   view === 'admin'
                     ? 'bg-blue-50 text-[#2563EB]'
-                    : 'text-slate-600 hover:bg-slate-100'
+                    : 'text-slate-600 hover:bg-slate-100/80'
                 }`}
               >
                 {t.navAdmin}
@@ -2347,7 +2414,7 @@ export function App() {
                 href="https://play.google.com/store/apps/details?id=com.ridego.passenger"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-slate-900 text-xs font-extrabold inline-flex items-center gap-1.5"
+                className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-slate-900 text-xs font-extrabold inline-flex items-center gap-1.5 tap-spring whitespace-nowrap"
               >
                 <img
                   src={RIDEGO_LOGO_URL}
@@ -2410,10 +2477,11 @@ export function App() {
       </header>
 
       <main
-        className={`flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-8 ${
-          isDeliveryPortal ? 'pb-12' : 'pb-28 lg:pb-12'
+        className={`flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-4 sm:py-7 ${
+          isDeliveryPortal ? 'pb-12' : 'pb-24 lg:pb-12'
         }`}
       >
+        <div key={isDeliveryPortal ? 'partner' : view} className="view-stage-enter">
         {isDeliveryPortal ? (
           <PartnerPortalView
             lang={lang}
@@ -2432,6 +2500,7 @@ export function App() {
               setRiderGpsStatus('active');
             }}
             onRegisterPartner={handleRegisterPartner}
+            onRegisterTechnician={handleRegisterTechnician}
             onLoginPartner={handleLoginPartner}
             onResetPartnerPassword={handleResetPartnerPassword}
             onToggleDutyStatus={handleToggleDutyStatus}
@@ -2440,8 +2509,8 @@ export function App() {
             onPickupDispatch={handlePickupDispatch}
             onOutForDeliveryDispatch={handleOutForDeliveryDispatch}
             onCompleteDispatch={handleCompleteDispatch}
-            onOpenTechRegister={() => setView('tech-register')}
             onBackToCustomer={() => setView('customer')}
+            onNotify={showToast}
             authTabRequest={partnerAuthTabRequest}
             testPortalRole={testPortalRole}
             onChangeTestPortalRole={setTestPortalRole}
@@ -2464,28 +2533,7 @@ export function App() {
               <TechniciansPage
                 lang={lang}
                 onSelectService={(svc) => handleSelectService(svc)}
-                onOpenTechRegister={() => setView('tech-register')}
-                onNotify={showToast}
                 onBackToHome={() => setView('customer')}
-              />
-            )}
-
-            {view === 'tech-register' && (
-              <TechnicianRegisterView
-                lang={lang}
-                isSubmitting={isSubmittingPartner}
-                onRegisterTechnician={handleRegisterTechnician}
-                onOpenPartnerPortal={(techId) => {
-                  setViewState('partner');
-                  if (typeof window !== 'undefined') {
-                    const target = techId
-                      ? `/delivery?role=technician&id=${encodeURIComponent(techId)}`
-                      : '/delivery';
-                    window.history.pushState(null, '', target);
-                  }
-                }}
-                onBackToHome={() => setView('customer')}
-                onNotify={showToast}
               />
             )}
 
@@ -2549,13 +2597,17 @@ export function App() {
                 onUpdateStatus={(id, status, docId) => void handleUpdateStatus(id, status, docId)}
                 onUpdatePartnerStatus={(uid, status) => void handleUpdatePartnerStatus(uid, status)}
                 onUpdateTechnicianStatus={(uid, status) => void handleUpdateTechnicianStatus(uid, status)}
-                onOpenTechRegister={() => setView('tech-register')}
+                onOpenTechRegister={() => {
+                  setPartnerAuthTabRequest({tab: 'tech_register', nonce: Date.now()});
+                  setView('partner');
+                }}
                 onCopyPhone={handleCopyPhone}
                 onBackToCustomer={() => setView('customer')}
               />
             )}
           </>
         )}
+        </div>
       </main>
 
       <footer className="hidden lg:block border-t border-slate-200 bg-white py-6 px-6">
@@ -2613,16 +2665,16 @@ export function App() {
       {!isDeliveryPortal && (
         <nav
           aria-label="Mobile bottom navigation"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1.5 flex items-end justify-around gap-0.5 shadow-[0_-8px_28px_-12px_rgba(15,23,42,0.18)]"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 glass-bottom-nav px-1.5 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 flex items-end justify-around gap-0.5"
         >
           <button
             type="button"
             onClick={() => setView('customer')}
-            className={`min-h-[44px] px-1.5 flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
-              view === 'customer' ? 'text-[#2563EB]' : 'text-slate-500'
+            className={`min-h-[44px] px-2 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
+              view === 'customer' ? 'text-[#2563EB] bg-blue-50/75' : 'text-slate-500'
             }`}
           >
-            <Home className="w-4 h-4 mb-0.5" />
+            <Home className="w-4 h-4 mb-0.5" strokeWidth={view === 'customer' ? 2.4 : 2} />
             <span className="whitespace-nowrap">{t.navHome}</span>
           </button>
 
@@ -2630,7 +2682,7 @@ export function App() {
             href="https://play.google.com/store/apps/details?id=com.ridego.passenger"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex flex-col items-center justify-center -mt-4 px-1 text-[10px] font-extrabold text-amber-800 shrink-0"
+            className="flex flex-col items-center justify-center -mt-3.5 px-1 text-[10px] font-extrabold text-amber-800 shrink-0 tap-spring"
           >
             <div className="w-10 h-10 rounded-full bg-white border-2 border-[#facc15] shadow-md overflow-hidden flex items-center justify-center mb-0.5">
               <img
@@ -2646,51 +2698,57 @@ export function App() {
           <button
             type="button"
             onClick={() => setView('technicians')}
-            className={`min-h-[44px] px-1.5 flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
-              view === 'technicians' ? 'text-[#2563EB]' : 'text-slate-500'
+            className={`min-h-[44px] px-2 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
+              view === 'technicians' ? 'text-[#2563EB] bg-blue-50/75' : 'text-slate-500'
             }`}
           >
-            <Wrench className="w-4 h-4 mb-0.5" />
+            <Wrench className="w-4 h-4 mb-0.5" strokeWidth={view === 'technicians' ? 2.4 : 2} />
             <span className="whitespace-nowrap">{lang === 'te' ? 'టెక్' : 'Tech'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowPartnerPortalChooser(true)}
-            className={`min-h-[44px] px-2 flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-extrabold cursor-pointer ${
-              showPartnerPortalChooser || view === 'tech-register'
-                ? 'text-emerald-700 bg-emerald-50'
-                : 'text-emerald-700 hover:bg-emerald-50/70'
+            className={`min-h-[44px] px-2 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-extrabold cursor-pointer tap-spring ${
+              showPartnerPortalChooser
+                ? 'text-emerald-700 bg-emerald-50/90'
+                : 'text-emerald-700 hover:bg-emerald-50/60'
             }`}
           >
-            <Bike className="w-4 h-4 mb-0.5" />
+            <Bike className="w-4 h-4 mb-0.5" strokeWidth={2.3} />
             <span className="whitespace-nowrap">Partner Portal</span>
           </button>
 
           <button
             type="button"
             onClick={() => setView('admin')}
-            className={`min-h-[44px] px-1.5 flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
-              view === 'admin' ? 'text-[#2563EB]' : 'text-slate-500'
+            className={`min-h-[44px] px-2 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
+              view === 'admin' ? 'text-[#2563EB] bg-blue-50/75' : 'text-slate-500'
             }`}
           >
-            <Headphones className="w-4 h-4 mb-0.5" />
+            <Headphones className="w-4 h-4 mb-0.5" strokeWidth={view === 'admin' ? 2.4 : 2} />
             <span className="whitespace-nowrap">{lang === 'te' ? 'కేర్' : 'Care'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setView(loggedInPhone ? 'my-bookings' : 'login')}
-            className={`min-h-[44px] px-1.5 flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
+            className={`min-h-[44px] px-2 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
               view === 'login' || view === 'my-bookings' || view === 'profile'
-                ? 'text-[#2563EB]'
+                ? 'text-[#2563EB] bg-blue-50/75'
                 : 'text-slate-500'
             }`}
           >
             {loggedInPhone ? (
-              <ClipboardList className="w-4 h-4 mb-0.5" />
+              <ClipboardList
+                className="w-4 h-4 mb-0.5"
+                strokeWidth={view === 'my-bookings' ? 2.4 : 2}
+              />
             ) : (
-              <ShieldCheck className="w-4 h-4 mb-0.5" />
+              <ShieldCheck
+                className="w-4 h-4 mb-0.5"
+                strokeWidth={view === 'login' ? 2.4 : 2}
+              />
             )}
             <span className="whitespace-nowrap">
               {loggedInPhone ? (lang === 'te' ? 'ఆర్డర్లు' : 'Orders') : t.navLogin}
@@ -2712,11 +2770,17 @@ export function App() {
             }}
             onSelectTechnicianRegistration={() => {
               setShowPartnerPortalChooser(false);
-              setView('tech-register');
+              setPartnerAuthTabRequest({tab: 'tech_register', nonce: Date.now()});
+              setView('partner');
             }}
             onSelectPartnerLogin={() => {
               setShowPartnerPortalChooser(false);
               setPartnerAuthTabRequest({tab: 'login', nonce: Date.now()});
+              setView('partner');
+            }}
+            onSelectTechnicianLogin={() => {
+              setShowPartnerPortalChooser(false);
+              setPartnerAuthTabRequest({tab: 'tech_login', nonce: Date.now()});
               setView('partner');
             }}
           />

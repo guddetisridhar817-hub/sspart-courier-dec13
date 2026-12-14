@@ -1,9 +1,7 @@
-import {useState} from 'react';
-import {ArrowLeft, ArrowRight, Check, Copy, UserPlus, Wrench} from 'lucide-react';
+import {ArrowLeft, ArrowRight, ShieldCheck, Wrench, Zap} from 'lucide-react';
 import {SERVICES, TECH_SERVICE_ORDER} from '../constants';
 import {translations} from '../i18n';
 import type {Lang, ServiceItem} from '../types';
-import {getTechnicianRegistrationShareUrl} from '../utils/routing';
 import {BrandLogo} from './BrandLogo';
 import {ServiceIcon} from './ServiceIcon';
 import {TechTermsBox} from './TechTermsBox';
@@ -11,36 +9,21 @@ import {TechTermsBox} from './TechTermsBox';
 interface TechniciansPageProps {
   lang: Lang;
   onSelectService: (service: ServiceItem) => void;
-  onOpenTechRegister?: () => void;
-  onNotify?: (msg: string) => void;
   onBackToHome: () => void;
 }
 
 export function TechniciansPage({
   lang,
   onSelectService,
-  onOpenTechRegister,
-  onNotify,
   onBackToHome,
 }: TechniciansPageProps) {
   const t = translations[lang];
-  const [copied, setCopied] = useState(false);
-  const shareUrl = getTechnicianRegistrationShareUrl();
 
   const orderedServices = SERVICES.filter((s) => s.type === 'service').sort((a, b) => {
     const ia = TECH_SERVICE_ORDER.indexOf(a.id);
     const ib = TECH_SERVICE_ORDER.indexOf(b.id);
     return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
   });
-
-  const handleCopyShareUrl = () => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(shareUrl);
-    }
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
-    onNotify?.(t.techLinkCopiedToast);
-  };
 
   return (
     <div id="technicians-page" className="space-y-6 sm:space-y-7">
@@ -62,6 +45,19 @@ export function TechniciansPage({
                 ? 'హైదరాబాద్ అంతటా వెరిఫైడ్ టెక్నీషియన్లు · విజిటింగ్ ఛార్జ్: ₹199'
                 : 'Verified doorstep technicians across Hyderabad · Visiting Charge: ₹199'}
             </p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] sm:text-xs font-bold">
+              <span className="inline-flex items-center gap-1 text-emerald-700">
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>{lang === 'te' ? 'వెరిఫైడ్ పార్టనర్' : 'Verified Partner'}</span>
+              </span>
+              <span className="text-slate-300" aria-hidden="true">
+                ·
+              </span>
+              <span className="inline-flex items-center gap-1 text-[#2563EB]">
+                <Zap className="w-3.5 h-3.5 shrink-0" />
+                <span>{lang === 'te' ? 'ఇన్‌స్టంట్ బుకింగ్' : 'Instant Booking'}</span>
+              </span>
+            </div>
           </div>
         </div>
         <button
@@ -74,42 +70,13 @@ export function TechniciansPage({
         </button>
       </div>
 
-      {onOpenTechRegister && (
-        <div className="bento-card p-4 sm:p-5 bg-gradient-to-r from-orange-50/80 via-white to-blue-50/80 border-orange-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-          <div className="min-w-0 space-y-1">
-            <p className="text-sm font-extrabold text-slate-900">
-              {t.techRegisterPageTitle}
-            </p>
-            <p className="text-xs text-slate-600">{t.techRegisterPageSub}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleCopyShareUrl}
-              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? t.upiCopiedToast : t.techCopyLinkBtn}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenTechRegister}
-              className="min-h-[40px] px-4 py-2 rounded-xl bg-[#EA580C] hover:bg-[#c2410c] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs cursor-pointer tap-spring"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>{t.techRegisterLinkCta}</span>
-            </button>
-          </div>
-        </div>
-      )}
-
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
         {orderedServices.map((svc) => (
           <button
             key={svc.id}
             type="button"
             onClick={() => onSelectService(svc)}
-            className="group text-left bento-card bento-card-interactive p-5 sm:p-6 hover:border-orange-300/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] flex flex-col justify-between cursor-pointer tap-spring"
+            className="group text-left bento-card bento-card-interactive rounded-2xl p-5 sm:p-6 hover:border-orange-300/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] flex flex-col justify-between cursor-pointer tap-spring"
           >
             <div>
               <div className="flex items-start justify-between gap-3">
