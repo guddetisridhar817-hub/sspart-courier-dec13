@@ -1,5 +1,6 @@
 import {getApp, getApps, initializeApp} from 'firebase/app';
 import {getAuth} from 'firebase/auth';
+import {getDownloadURL, getStorage, ref as storageRef, uploadBytes} from 'firebase/storage';
 import {
   Timestamp,
   addDoc,
@@ -24,10 +25,12 @@ import {
 import type {DocumentSnapshot, Firestore, FirestoreSettings} from 'firebase/firestore';
 import firebaseConfig from '@/firebase-applet-config.json';
 import type {Booking, BookingStatus, CourierDispatch, CourierMode, CustomerRecord, PartnerProfile} from './types';
+import type {PreparedKycDocument} from './utils/imageCompress';
 
 export const BOOKINGS_COLLECTION = 'bookings';
 export const SSPART_BOOKINGS_COLLECTION = 'sspart_bookings';
 export const SSPART_PARTNERS_COLLECTION = 'sspart_partners';
+export const SSPART_TECHNICIANS_COLLECTION = 'sspart_technicians';
 export const SSPART_COURIER_DISPATCH_COLLECTION = 'sspart_courier_dispatch';
 export const CUSTOMERS_COLLECTION = 'customers';
 export const BOOKING_EPOCH = 2;
@@ -66,6 +69,7 @@ function createDb(): Firestore {
 
 export const db = createDb();
 export const auth = getAuth(app);
+export const storage = getStorage(app);
 
 export const FIELD_LIMITS = {
   ownerUidPattern: /^cust_[a-zA-Z0-9_\-]+$/,
@@ -85,16 +89,66 @@ export const FIELD_LIMITS = {
 } as const;
 
 export const PARTNER_LIMITS = {
-  uidPattern: /^rider_[0-9]{10}$/,
+  uidPattern: /^(rider|tech)_[0-9]{10}$/,
   uidMax: 128,
-  partnerIdPattern: /^SSP-[0-9]{4}$/,
+  partnerIdPattern: /^(SSP|TECH)-[0-9]{4}$/,
   nameMax: 100,
   phonePattern: /^[0-9]{10,15}$/,
   areaMax: 120,
   bikeNumberMax: 30,
+  specialtyMax: 120,
+  houseAddressMax: 400,
+  docMax: 380000,
   passwordHashPattern: /^pbkdf2\$[0-9a-f]{32}\$[0-9a-f]{64}$/,
   passwordHashMax: 140,
 } as const;
+
+export function isValidDocUrl(val: string): boolean {
+  const trimmed = val.trim();
+  if (trimmed.length < 10 || trimmed.length > PARTNER_LIMITS.docMax) return false;
+  if (trimmed.startsWith('https://')) return trimmed.length <= 2048;
+  return (
+    trimmed.startsWith('data:image/') || trimmed.startsWith('data:application/pdf;base64,')
+  );
+}
+
+export async function uploadKycDocument(
+  folder: 'partners' | 'technicians',
+  uid: string,
+  kind: 'aadhaar' | 'license',
+  prepared: PreparedKycDocument
+): Promise<{url: string; docType: 'image' | 'pdf'; storedInCloudStorage: boolean}> {
+  const safeUid = uid.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'applicant';
+  const docType: 'image' | 'pdf' = prepared.isPdf ? 'pdf' : 'image';
+  const filePath = `kyc_docs/${folder}/${safeUid}/${kind}_${Date.now()}.${prepared.extension}`;
+
+  try {
+    const fileRef = storageRef(storage, filePath);
+    const uploadPromise = (async () => {
+      await uploadBytes(fileRef, prepared.blob, {contentType: prepared.contentType});
+      return getDownloadURL(fileRef);
+    })();
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error('STORAGE_UPLOAD_TIMEOUT')), 9000);
+    });
+    const downloadUrl = await Promise.race([uploadPromise, timeoutPromise]);
+    if (isValidDocUrl(downloadUrl)) {
+      return {url: downloadUrl, docType, storedInCloudStorage: true};
+    }
+  } catch (err) {
+    console.warn(`Firebase Storage upload fallback (${filePath}):`, err);
+  }
+
+  if (prepared.fallbackDataUrl && isValidDocUrl(prepared.fallbackDataUrl)) {
+    return {url: prepared.fallbackDataUrl, docType, storedInCloudStorage: false};
+  }
+
+  throw new Error(
+    prepared.isPdf
+      ? 'PDF file is over 250 KB and Cloud Storage upload was declined. Please upload a smaller PDF (under 250 KB) or upload a clear photo/screenshot instead.'
+      : 'Document file is too large. Please upload a clearer smaller photo.'
+  );
+}
 
 export const DISPATCH_LIMITS = {
   localityMax: 120,
@@ -394,6 +448,11 @@ export function buildPartnerPayload(input: {
   phone: string;
   area: string;
   bikeNumber: string;
+  houseAddress: string;
+  aadhaarDoc: string;
+  licenseDoc: string;
+  aadhaarDocType?: 'image' | 'pdf';
+  licenseDocType?: 'image' | 'pdf';
   passwordHash: string;
 }) {
   const cleanPhone = input.phone.replace(/\D/g, '').slice(-10);
@@ -414,8 +473,15 @@ export function buildPartnerPayload(input: {
   }
   const cleanName = clampStr(input.name, PARTNER_LIMITS.nameMax);
   const cleanArea = clampStr(input.area, PARTNER_LIMITS.areaMax);
-  if (!cleanName || !cleanArea) {
-    throw new Error('Name and Hyderabad area are required.');
+  const cleanHouseAddress = clampStr(input.houseAddress, PARTNER_LIMITS.houseAddressMax);
+  if (!cleanName || !cleanArea || cleanHouseAddress.length < 3) {
+    throw new Error('Name, Hyderabad area, and current house address are required.');
+  }
+  if (!isValidDocUrl(input.aadhaarDoc)) {
+    throw new Error('Please upload a valid Aadhaar Card image or PDF.');
+  }
+  if (!isValidDocUrl(input.licenseDoc)) {
+    throw new Error('Please upload a valid Driving License image or PDF.');
   }
   if (!PARTNER_LIMITS.passwordHashPattern.test(input.passwordHash)) {
     throw new Error('Invalid password credential digest.');
@@ -424,12 +490,92 @@ export function buildPartnerPayload(input: {
   return {
     uid,
     partnerId: cleanPartnerId,
+    role: 'partner' as const,
     name: cleanName,
     phone: cleanPhone,
     area: cleanArea,
     bikeNumber: cleanBike,
+    houseAddress: cleanHouseAddress,
+    aadhaarDoc: input.aadhaarDoc.trim(),
+    licenseDoc: input.licenseDoc.trim(),
+    aadhaarDocType: input.aadhaarDocType ?? (input.aadhaarDoc.includes('pdf') ? 'pdf' : 'image'),
+    licenseDocType: input.licenseDocType ?? (input.licenseDoc.includes('pdf') ? 'pdf' : 'image'),
     passwordHash: input.passwordHash,
     status: 'pending' as const,
+    isOnline: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+export function buildTechnicianPayload(input: {
+  partnerId: string;
+  name: string;
+  phone: string;
+  specialty: string;
+  specialtyTe: string;
+  serviceId: string;
+  area: string;
+  houseAddress: string;
+  bikeNumber?: string;
+  aadhaarDoc: string;
+  licenseDoc: string;
+  aadhaarDocType?: 'image' | 'pdf';
+  licenseDocType?: 'image' | 'pdf';
+  passwordHash: string;
+}) {
+  const cleanPhone = input.phone.replace(/\D/g, '').slice(-10);
+  if (!PARTNER_LIMITS.phonePattern.test(cleanPhone) || cleanPhone.length !== 10) {
+    throw new Error('Invalid 10-digit WhatsApp phone number.');
+  }
+  const uid = `tech_${cleanPhone}`;
+  if (!PARTNER_LIMITS.uidPattern.test(uid)) {
+    throw new Error('Invalid technician identifier.');
+  }
+  const cleanPartnerId = input.partnerId.trim().toUpperCase();
+  if (!/^TECH-[0-9]{4}$/.test(cleanPartnerId)) {
+    throw new Error('Invalid Technician ID format.');
+  }
+  const cleanName = clampStr(input.name, PARTNER_LIMITS.nameMax);
+  const cleanArea = clampStr(input.area, PARTNER_LIMITS.areaMax);
+  const cleanHouseAddress = clampStr(input.houseAddress, PARTNER_LIMITS.houseAddressMax);
+  const cleanSpecialty = clampStr(input.specialty, PARTNER_LIMITS.specialtyMax);
+  const cleanSpecialtyTe = clampStr(input.specialtyTe || input.specialty, PARTNER_LIMITS.specialtyMax);
+  const cleanServiceId = clampStr(input.serviceId || 'elec', 40);
+  const cleanBike = clampStr((input.bikeNumber || 'N/A').toUpperCase(), PARTNER_LIMITS.bikeNumberMax) || 'N/A';
+
+  if (!cleanName || !cleanArea || cleanHouseAddress.length < 3 || !cleanSpecialty) {
+    throw new Error('Name, trade specialty, area, and current house address are required.');
+  }
+  if (!isValidDocUrl(input.aadhaarDoc)) {
+    throw new Error('Please upload a valid Aadhaar Card image or PDF.');
+  }
+  if (!isValidDocUrl(input.licenseDoc)) {
+    throw new Error('Please upload a valid Driving License image or PDF.');
+  }
+  if (!PARTNER_LIMITS.passwordHashPattern.test(input.passwordHash)) {
+    throw new Error('Invalid password credential digest.');
+  }
+
+  return {
+    uid,
+    partnerId: cleanPartnerId,
+    role: 'technician' as const,
+    name: cleanName,
+    phone: cleanPhone,
+    specialty: cleanSpecialty,
+    specialtyTe: cleanSpecialtyTe,
+    serviceId: cleanServiceId,
+    area: cleanArea,
+    houseAddress: cleanHouseAddress,
+    bikeNumber: cleanBike,
+    aadhaarDoc: input.aadhaarDoc.trim(),
+    licenseDoc: input.licenseDoc.trim(),
+    aadhaarDocType: input.aadhaarDocType ?? (input.aadhaarDoc.includes('pdf') ? 'pdf' : 'image'),
+    licenseDocType: input.licenseDocType ?? (input.licenseDoc.includes('pdf') ? 'pdf' : 'image'),
+    passwordHash: input.passwordHash,
+    status: 'pending' as const,
+    isOnline: false,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -649,6 +795,32 @@ function pickStr(...vals: unknown[]): string | undefined {
   return undefined;
 }
 
+function normalizeBookingStatus(raw: unknown): BookingStatus {
+  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  switch (s) {
+    case 'available':
+      return 'available';
+    case 'searching_rider':
+      return 'searching_rider';
+    case 'accepted':
+      return 'accepted';
+    case 'picked_up':
+      return 'picked_up';
+    case 'out_for_delivery':
+      return 'out_for_delivery';
+    case 'delivered':
+      return 'delivered';
+    case 'completed':
+      return 'completed';
+    case 'cancelled':
+      return 'cancelled';
+    case 'pending':
+    case 'new':
+    default:
+      return 'pending';
+  }
+}
+
 export function mapBookingDoc(snap: DocumentSnapshot): Booking {
   const d = snap.data() ?? {};
   const ts = d.createdAt;
@@ -708,7 +880,7 @@ export function mapBookingDoc(snap: DocumentSnapshot): Booking {
     timeSlot: typeof d.timeSlot === 'string' ? d.timeSlot : 'now',
     notes: typeof d.notes === 'string' ? d.notes : undefined,
     type: d.type === 'courier' ? 'courier' : 'service',
-    status: (typeof d.status === 'string' ? d.status : 'pending') as BookingStatus,
+    status: normalizeBookingStatus(d.status),
     createdAtLabel: typeof d.createdAtLabel === 'string' ? d.createdAtLabel : '',
     createdAtMs,
     updatedAtMs,
@@ -727,7 +899,10 @@ export function mapBookingDoc(snap: DocumentSnapshot): Booking {
   };
 }
 
-export function mapPartnerDoc(snap: DocumentSnapshot): PartnerProfile | null {
+export function mapPartnerDoc(
+  snap: DocumentSnapshot,
+  defaultRole: 'partner' | 'technician' = 'partner'
+): PartnerProfile | null {
   const d = snap.data();
   if (!d) return null;
   const createdAtMs =
@@ -739,15 +914,28 @@ export function mapPartnerDoc(snap: DocumentSnapshot): PartnerProfile | null {
   const rawStatus = typeof d.status === 'string' ? d.status : 'pending';
   const status: 'pending' | 'approved' | 'rejected' =
     rawStatus === 'approved' || rawStatus === 'rejected' ? rawStatus : 'pending';
+  const role: 'partner' | 'technician' =
+    d.role === 'technician' || defaultRole === 'technician' ? 'technician' : 'partner';
 
   return {
     docId: snap.id,
     uid: typeof d.uid === 'string' ? d.uid : snap.id,
     partnerId: typeof d.partnerId === 'string' ? d.partnerId : '',
+    role,
     name: typeof d.name === 'string' ? d.name : '',
     phone: typeof d.phone === 'string' ? d.phone : '',
     area: typeof d.area === 'string' ? d.area : '',
     bikeNumber: typeof d.bikeNumber === 'string' ? d.bikeNumber : '',
+    specialty: typeof d.specialty === 'string' ? d.specialty : undefined,
+    specialtyTe: typeof d.specialtyTe === 'string' ? d.specialtyTe : undefined,
+    serviceId: typeof d.serviceId === 'string' ? d.serviceId : undefined,
+    houseAddress: typeof d.houseAddress === 'string' ? d.houseAddress : undefined,
+    aadhaarDoc: typeof d.aadhaarDoc === 'string' ? d.aadhaarDoc : undefined,
+    licenseDoc: typeof d.licenseDoc === 'string' ? d.licenseDoc : undefined,
+    aadhaarDocType:
+      d.aadhaarDocType === 'pdf' || d.aadhaarDocType === 'image' ? d.aadhaarDocType : undefined,
+    licenseDocType:
+      d.licenseDocType === 'pdf' || d.licenseDocType === 'image' ? d.licenseDocType : undefined,
     passwordHash: typeof d.passwordHash === 'string' ? d.passwordHash : '',
     status,
     isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : undefined,
@@ -803,12 +991,18 @@ export function mapDispatchDoc(snap: DocumentSnapshot): CourierDispatch {
     pickStr(d.pickupLocality, d.pickup, d.pickupAddress, d.address) ?? 'Hyderabad';
   const dropLocality =
     pickStr(d.dropLocality, d.drop, d.dropAddress, d.serviceEn, d.address) ?? 'Hyderabad';
+  const bookingType: 'courier' | 'service' =
+    d.type === 'service' || (typeof d.serviceId === 'string' && d.serviceId !== 'courier' && d.type !== 'courier')
+      ? 'service'
+      : 'courier';
   const fareAmount =
     typeof d.estimatedAmount === 'number'
       ? d.estimatedAmount
       : typeof d.fare === 'number'
         ? d.fare
-        : 30;
+        : bookingType === 'service'
+          ? 199
+          : 30;
 
   return {
     docId: snap.id,
@@ -816,6 +1010,12 @@ export function mapDispatchDoc(snap: DocumentSnapshot): CourierDispatch {
     bookingId: pickStr(d.bookingId) ?? snap.id,
     trackingId: pickStr(d.trackingId) ?? `SSP-${orderNumber}`,
     ownerUid: typeof d.ownerUid === 'string' ? d.ownerUid : '',
+    bookingType,
+    serviceId: pickStr(d.serviceId),
+    serviceEn: pickStr(d.serviceEn),
+    serviceTe: pickStr(d.serviceTe),
+    timeSlot: pickStr(d.timeSlot),
+    address: pickStr(d.address),
     customerName: pickStr(d.customerName, d.customer),
     customerPhone: pickStr(d.customerPhone, d.phone),
     pickup: pickupLocality,
@@ -832,7 +1032,7 @@ export function mapDispatchDoc(snap: DocumentSnapshot): CourierDispatch {
     estimatedAmount: fareAmount,
     fare: fareAmount,
     itemSummary: pickStr(d.itemSummary, d.notes, d.serviceEn),
-    status: (typeof d.status === 'string' ? d.status : 'pending') as BookingStatus,
+    status: normalizeBookingStatus(d.status),
     createdAtLabel: typeof d.createdAtLabel === 'string' ? d.createdAtLabel : '',
     acceptedByUid: pickStr(d.acceptedByUid, d.riderId, d.partnerId),
     acceptedByPartnerId: pickStr(d.acceptedByPartnerId, d.partnerId),

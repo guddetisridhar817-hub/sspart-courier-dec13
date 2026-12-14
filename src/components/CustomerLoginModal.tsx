@@ -130,7 +130,11 @@ export function CustomerLoginModal({
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-medium text-emerald-700">
-                  {isDevSession ? 'Developer / Admin Session Active' : t.loggedInAccountLabel}
+                  {isDevSession
+                    ? lang === 'te'
+                      ? 'డెవలపర్ / అడ్మిన్ సెషన్ యాక్టివ్'
+                      : 'Developer / Admin Session Active'
+                    : t.loggedInAccountLabel}
                 </p>
                 {profile?.name && (
                   <p className="text-base font-bold text-slate-900 mt-0.5 truncate">

@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState, type FormEvent} from 'react';
+import {useEffect, useMemo, useState, type ChangeEvent, type FormEvent} from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -11,8 +11,13 @@ import {
   Clock,
   Eye,
   EyeOff,
+  FileBadge,
+  FileText,
+  Home,
+  IdCard,
   IndianRupee,
   KeyRound,
+  Loader2,
   LocateFixed,
   LogOut,
   MapPin,
@@ -20,8 +25,11 @@ import {
   Navigation,
   Package,
   Phone,
+  Power,
   ShieldCheck,
+  Upload,
   User,
+  Wrench,
   XCircle,
 } from 'lucide-react';
 import {
@@ -29,13 +37,32 @@ import {
   CARE_PHONE,
   haversineKm,
   HYDERABAD_LOCALITIES,
+  PARTNER_TEST_ID,
+  PARTNER_TEST_TECH_ID,
+  PARTNER_TEST_UID,
   resolveLocalityCoord,
+  tryResolveLocalityCoord,
 } from '../constants';
 import {translations} from '../i18n';
-import type {Booking, Coord, CourierDispatch, Lang, PartnerProfile} from '../types';
-import {playSoundEffect, startPartnerRingtone, stopPartnerRingtone} from '../utils/audio';
+import type {
+  Booking,
+  Coord,
+  CourierDispatch,
+  DualTestRoleFilter,
+  Lang,
+  PartnerProfile,
+} from '../types';
+import {
+  playSoundEffect,
+  requestAlertPermissions,
+  showBrowserNotification,
+  startPartnerRingtone,
+  stopPartnerRingtone,
+} from '../utils/audio';
+import {prepareKycDocument, type PreparedKycDocument} from '../utils/imageCompress';
 import {BrandLogo} from './BrandLogo';
 import {PartnerRouteMap} from './PartnerRouteMap';
+import {ServiceIcon} from './ServiceIcon';
 
 interface PartnerPortalViewProps {
   lang: Lang;
@@ -55,17 +82,31 @@ interface PartnerPortalViewProps {
     phone: string;
     area: string;
     bikeNumber: string;
+    houseAddress: string;
+    aadhaarFile: PreparedKycDocument;
+    licenseFile: PreparedKycDocument;
     password: string;
   }) => Promise<{ok: boolean; partner?: PartnerProfile; error?: string}>;
   onLoginPartner: (
     identifier: string,
     password: string
   ) => Promise<{ok: boolean; partner?: PartnerProfile; error?: string}>;
+  onResetPartnerPassword: (payload: {
+    phone: string;
+    verificationCode: string;
+    newPassword: string;
+  }) => Promise<{ok: boolean; error?: string}>;
+  onToggleDutyStatus: (isOnline: boolean) => Promise<void>;
   onPartnerLogout: () => void;
   onAcceptDispatch: (dispatch: CourierDispatch) => Promise<boolean>;
   onPickupDispatch?: (dispatch: CourierDispatch) => Promise<void>;
+  onOutForDeliveryDispatch?: (dispatch: CourierDispatch) => Promise<void>;
   onCompleteDispatch: (dispatch: CourierDispatch) => Promise<void>;
+  onOpenTechRegister?: () => void;
   onBackToCustomer?: () => void;
+  authTabRequest?: {tab: 'login' | 'register'; nonce: number} | null;
+  testPortalRole?: DualTestRoleFilter;
+  onChangeTestPortalRole?: (role: DualTestRoleFilter) => void;
 }
 
 export function PartnerPortalView({
@@ -83,26 +124,57 @@ export function PartnerPortalView({
   onSelectManualAreaCoords,
   onRegisterPartner,
   onLoginPartner,
+  onResetPartnerPassword,
+  onToggleDutyStatus,
   onPartnerLogout,
   onAcceptDispatch,
   onPickupDispatch,
+  onOutForDeliveryDispatch,
   onCompleteDispatch,
+  onOpenTechRegister,
   onBackToCustomer,
+  authTabRequest,
+  testPortalRole = 'all',
+  onChangeTestPortalRole,
 }: PartnerPortalViewProps) {
   const t = translations[lang];
-  const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
+  const [authTab, setAuthTab] = useState<'login' | 'register'>(() => {
+    if (authTabRequest) return authTabRequest.tab;
+    if (typeof window !== 'undefined') {
+      const tabParam = new URLSearchParams(window.location.search).get('tab')?.trim().toLowerCase();
+      if (tabParam === 'register') return 'register';
+    }
+    return 'login';
+  });
   const [workTab, setWorkTab] = useState<'mine' | 'available'>('available');
   const [bookingFilter, setBookingFilter] = useState<'all' | 'accepted' | 'completed'>('all');
   const [showPendingInfo, setShowPendingInfo] = useState(false);
 
-  const [loginIdOrPhone, setLoginIdOrPhone] = useState('');
+  const [loginIdOrPhone, setLoginIdOrPhone] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('id')?.trim() || '';
+  });
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPwd, setShowLoginPwd] = useState(false);
+
+  const [forgotMode, setForgotMode] = useState(false);
+  const [resetPhone, setResetPhone] = useState('');
+  const [resetVerify, setResetVerify] = useState('');
+  const [resetNewPwd, setResetNewPwd] = useState('');
+  const [resetConfirmPwd, setResetConfirmPwd] = useState('');
+  const [showResetPwd, setShowResetPwd] = useState(false);
+  const [resetSuccessNotice, setResetSuccessNotice] = useState('');
 
   const [regName, setRegName] = useState('');
   const [regPhone, setRegPhone] = useState('');
   const [regArea, setRegArea] = useState('');
   const [regBike, setRegBike] = useState('');
+  const [regHouseAddress, setRegHouseAddress] = useState('');
+  const [regAadhaarFile, setRegAadhaarFile] = useState<PreparedKycDocument | null>(null);
+  const [regAadhaarPreview, setRegAadhaarPreview] = useState('');
+  const [regLicenseFile, setRegLicenseFile] = useState<PreparedKycDocument | null>(null);
+  const [regLicensePreview, setRegLicensePreview] = useState('');
+  const [compressingDoc, setCompressingDoc] = useState<'aadhaar' | 'license' | null>(null);
   const [regPassword, setRegPassword] = useState('');
   const [showRegPwd, setShowRegPwd] = useState(false);
 
@@ -112,8 +184,15 @@ export function PartnerPortalView({
   const [manualArea, setManualArea] = useState('');
   const [highlightedBookingId, setHighlightedBookingId] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!authTabRequest) return;
+    setAuthTab(authTabRequest.tab);
+    setForgotMode(false);
+    setAuthError('');
+  }, [authTabRequest]);
+
   const isAssignedActive = (status: CourierDispatch['status']) =>
-    status === 'accepted' || status === 'picked_up';
+    status === 'accepted' || status === 'picked_up' || status === 'out_for_delivery';
   const isDeliveredDone = (status: CourierDispatch['status']) =>
     status === 'delivered' || status === 'completed';
 
@@ -144,6 +223,24 @@ export function PartnerPortalView({
   }, [myDispatches, bookingFilter]);
 
   const isApprovedPartner = Boolean(isPartnerLoggedIn && partnerProfile?.status === 'approved');
+  const isDutyOnline = partnerProfile?.isOnline !== false;
+  const isDualRoleTest = Boolean(
+    partnerProfile?.isDualRoleTest || partnerProfile?.uid === PARTNER_TEST_UID
+  );
+  const activePortalRole: DualTestRoleFilter = isDualRoleTest
+    ? testPortalRole
+    : partnerProfile?.role === 'technician' ||
+        Boolean(partnerProfile?.partnerId?.toUpperCase().startsWith('TECH-'))
+      ? 'technician'
+      : 'partner';
+  const isTechnicianSession = activePortalRole === 'technician';
+  const displayedPartnerId = isDualRoleTest
+    ? activePortalRole === 'technician'
+      ? PARTNER_TEST_TECH_ID
+      : activePortalRole === 'partner'
+        ? PARTNER_TEST_ID
+        : `${PARTNER_TEST_ID} / ${PARTNER_TEST_TECH_ID}`
+    : partnerProfile?.partnerId || '';
 
   const nearbyAvailable = useMemo(() => {
     const mapped = availableDispatches.map((order) => ({
@@ -163,19 +260,30 @@ export function PartnerPortalView({
 
   const incomingAlertItem = useMemo(
     () =>
-      isApprovedPartner
+      isApprovedPartner && isDutyOnline
         ? nearbyAvailable.find((item) => !declinedBookingIds.includes(item.order.bookingId)) ?? null
         : null,
-    [isApprovedPartner, nearbyAvailable, declinedBookingIds]
+    [isApprovedPartner, isDutyOnline, nearbyAvailable, declinedBookingIds]
   );
 
   useEffect(() => {
     if (incomingAlertItem) {
       startPartnerRingtone();
+      const ord = incomingAlertItem.order;
+      const isSvc = ord.bookingType === 'service';
+      const notifTitle = isSvc
+        ? lang === 'te'
+          ? 'కొత్త టెక్నీషియన్ సర్వీస్ బుకింగ్!'
+          : 'New Technician Booking!'
+        : t.partnerIncomingModalTitle;
+      const notifBody = isSvc
+        ? `#ORD-${ord.orderNumber} · ${ord.serviceEn || ord.serviceTe || 'Service'} · ₹${ord.estimatedAmount} · ${ord.address || ord.pickupLocality}`
+        : `#ORD-${ord.orderNumber} · ${ord.pickupLocality} → ${ord.dropLocality} · ₹${ord.estimatedAmount}`;
+      showBrowserNotification(notifTitle, notifBody);
     } else {
       stopPartnerRingtone();
     }
-  }, [incomingAlertItem?.order.bookingId]);
+  }, [incomingAlertItem?.order.bookingId, lang, t.partnerIncomingModalTitle]);
 
   useEffect(() => () => stopPartnerRingtone(), []);
 
@@ -186,6 +294,7 @@ export function PartnerPortalView({
 
   const handleAcceptOrder = async (order: CourierDispatch) => {
     stopPartnerRingtone();
+    void requestAlertPermissions();
     const ok = await onAcceptDispatch(order);
     if (ok) {
       setHighlightedBookingId(order.bookingId);
@@ -199,6 +308,48 @@ export function PartnerPortalView({
     }
   };
 
+  useEffect(() => {
+    return () => {
+      if (regAadhaarPreview.startsWith('blob:')) URL.revokeObjectURL(regAadhaarPreview);
+      if (regLicensePreview.startsWith('blob:')) URL.revokeObjectURL(regLicensePreview);
+    };
+  }, [regAadhaarPreview, regLicensePreview]);
+
+  const handleRegDocumentChange = async (
+    e: ChangeEvent<HTMLInputElement>,
+    kind: 'aadhaar' | 'license'
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAuthError('');
+    setCompressingDoc(kind);
+    try {
+      const prepared = await prepareKycDocument(file);
+      const previewUrl = prepared.isPdf
+        ? ''
+        : prepared.fallbackDataUrl || URL.createObjectURL(prepared.blob);
+      if (kind === 'aadhaar') {
+        if (regAadhaarPreview.startsWith('blob:')) URL.revokeObjectURL(regAadhaarPreview);
+        setRegAadhaarFile(prepared);
+        setRegAadhaarPreview(previewUrl);
+      } else {
+        if (regLicensePreview.startsWith('blob:')) URL.revokeObjectURL(regLicensePreview);
+        setRegLicenseFile(prepared);
+        setRegLicensePreview(previewUrl);
+      }
+    } catch (err) {
+      setAuthError(
+        err instanceof Error
+          ? err.message
+          : lang === 'te'
+            ? 'దయచేసి స్పష్టమైన ఫోటో లేదా PDF అప్‌లోడ్ చేయండి.'
+            : 'Please upload a valid clear image or PDF file.'
+      );
+    } finally {
+      setCompressingDoc(null);
+    }
+  };
+
   const handleRegisterSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setAuthError('');
@@ -206,23 +357,50 @@ export function PartnerPortalView({
     const phone = regPhone.replace(/\D/g, '');
     const area = regArea.trim();
     const bikeNumber = regBike.trim().toUpperCase();
+    const houseAddress = regHouseAddress.trim();
     const password = regPassword;
 
     if (!name || phone.length !== 10 || !area || bikeNumber.length < 2) {
       setAuthError(t.validationError);
       return;
     }
+    if (houseAddress.length < 4) {
+      setAuthError(t.partnerHouseAddressRequiredError);
+      return;
+    }
+    if (!regAadhaarFile) {
+      setAuthError(t.partnerAadhaarRequiredError);
+      return;
+    }
+    if (!regLicenseFile) {
+      setAuthError(t.partnerLicenseRequiredError);
+      return;
+    }
     if (password.length < 6) {
       setAuthError(t.partnerPasswordMinError);
       return;
     }
-    const res = await onRegisterPartner({name, phone, area, bikeNumber, password});
+    const res = await onRegisterPartner({
+      name,
+      phone,
+      area,
+      bikeNumber,
+      houseAddress,
+      aadhaarFile: regAadhaarFile,
+      licenseFile: regLicenseFile,
+      password,
+    });
     if (res.ok && res.partner) {
       setNewlyRegisteredPartner(res.partner);
       setRegName('');
       setRegPhone('');
       setRegArea('');
       setRegBike('');
+      setRegHouseAddress('');
+      setRegAadhaarFile(null);
+      setRegAadhaarPreview('');
+      setRegLicenseFile(null);
+      setRegLicensePreview('');
       setRegPassword('');
     } else if (res.error) {
       setAuthError(res.error);
@@ -232,6 +410,7 @@ export function PartnerPortalView({
   const handleLoginSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setAuthError('');
+    setResetSuccessNotice('');
     if (!loginIdOrPhone.trim() || !loginPassword) {
       setAuthError(t.partnerInvalidCredentialsError);
       return;
@@ -246,13 +425,59 @@ export function PartnerPortalView({
     }
   };
 
+  const handleResetPasswordSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setResetSuccessNotice('');
+    const digits = resetPhone.replace(/\D/g, '').slice(-10);
+    if (digits.length !== 10 || !resetVerify.trim()) {
+      setAuthError(t.partnerResetVerifyError);
+      return;
+    }
+    if (resetNewPwd.length < 6) {
+      setAuthError(t.partnerPasswordMinError);
+      return;
+    }
+    if (resetNewPwd !== resetConfirmPwd) {
+      setAuthError(t.partnerResetMismatchError);
+      return;
+    }
+    const res = await onResetPartnerPassword({
+      phone: digits,
+      verificationCode: resetVerify.trim(),
+      newPassword: resetNewPwd,
+    });
+    if (res.ok) {
+      playSoundEffect('success');
+      setLoginIdOrPhone(digits);
+      setLoginPassword('');
+      setResetPhone('');
+      setResetVerify('');
+      setResetNewPwd('');
+      setResetConfirmPwd('');
+      setForgotMode(false);
+      setResetSuccessNotice(t.partnerResetSuccessToast);
+    } else {
+      setAuthError(res.error || t.partnerResetVerifyError);
+    }
+  };
+
   const buildNewIdWhatsappUrl = (partner: PartnerProfile) => {
     const msg = `🛵 *S Spot Courier - కొత్త డెలివరీ పార్టనర్ ID*\n🆔 ID: ${partner.partnerId}\n👤 పేరు: ${partner.name}\n📞 ఫోన్: ${partner.phone}\n📍 ప్రాంతం: ${partner.area}\n🏍️ బైక్: ${partner.bikeNumber}`;
     return `https://wa.me/91${CARE_PHONE}?text=${encodeURIComponent(msg)}`;
   };
 
   const buildOrderAcceptWhatsappUrl = (order: CourierDispatch, partner: PartnerProfile) => {
-    const msg = `✅ *డెలివరీ ఆర్డర్ యాక్సెప్ట్ చేయబడింది!*\n📦 ఆర్డర్ ID: #ORD-${order.orderNumber}\n🛵 రైడర్: ${partner.name} (${partner.partnerId})\n📞 ఫోన్: ${partner.phone}\n📍 రూట్: ${order.pickupLocality} ➔ ${order.dropLocality}\n💰 ఛార్జ్: ₹${order.estimatedAmount}`;
+    const isSvc = order.bookingType === 'service';
+    const effectiveId =
+      partner.isDualRoleTest || partner.uid === PARTNER_TEST_UID
+        ? isSvc
+          ? PARTNER_TEST_TECH_ID
+          : PARTNER_TEST_ID
+        : partner.partnerId;
+    const msg = isSvc
+      ? `✅ *టెక్నీషియన్ బుకింగ్ యాక్సెప్ట్ చేయబడింది!*\n🛠️ సర్వీస్: ${order.serviceEn || order.serviceTe || 'Service'}\n📦 ఆర్డర్ ID: #ORD-${order.orderNumber}\n👷 టెక్నీషియన్: ${partner.name} (${effectiveId})\n📞 ఫోన్: ${partner.phone}\n📍 కస్టమర్ అడ్రస్: ${order.address || order.pickupLocality}\n💰 విజిటింగ్ ఛార్జ్: ₹${order.estimatedAmount}`
+      : `✅ *డెలివరీ ఆర్డర్ యాక్సెప్ట్ చేయబడింది!*\n📦 ఆర్డర్ ID: #ORD-${order.orderNumber}\n🛵 రైడర్: ${partner.name} (${effectiveId})\n📞 ఫోన్: ${partner.phone}\n📍 రూట్: ${order.pickupLocality} ➔ ${order.dropLocality}\n💰 ఛార్జ్: ₹${order.estimatedAmount}`;
     return `https://wa.me/91${CARE_PHONE}?text=${encodeURIComponent(msg)}`;
   };
 
@@ -269,38 +494,43 @@ export function PartnerPortalView({
     const customerNameDisplay = matchedBooking?.customer || dispatch.customerName || 'Customer';
     const customerPhoneDisplay = matchedBooking?.phone || dispatch.customerPhone || '';
     const isHighlighted = highlightedBookingId === dispatch.bookingId;
+    const isServiceOrder = dispatch.bookingType === 'service';
+    const customerAddressDisplay =
+      matchedBooking?.address || dispatch.address || pickupLabel || 'Hyderabad';
 
-    const pickupLat =
-      typeof matchedBooking?.pickupLat === 'number'
-        ? matchedBooking.pickupLat
-        : typeof dispatch.pickupLat === 'number'
-          ? dispatch.pickupLat
-          : resolveLocalityCoord(pickupLabel).lat;
-    const pickupLng =
-      typeof matchedBooking?.pickupLng === 'number'
-        ? matchedBooking.pickupLng
-        : typeof dispatch.pickupLng === 'number'
-          ? dispatch.pickupLng
-          : resolveLocalityCoord(pickupLabel).lng;
-    const dropLat =
-      typeof matchedBooking?.dropLat === 'number'
-        ? matchedBooking.dropLat
-        : typeof dispatch.dropLat === 'number'
-          ? dispatch.dropLat
-          : resolveLocalityCoord(dropLabel).lat;
-    const dropLng =
-      typeof matchedBooking?.dropLng === 'number'
-        ? matchedBooking.dropLng
-        : typeof dispatch.dropLng === 'number'
-          ? dispatch.dropLng
-          : resolveLocalityCoord(dropLabel).lng;
+    const exactPickupCoord: Coord | null =
+      typeof matchedBooking?.pickupLat === 'number' && typeof matchedBooking?.pickupLng === 'number'
+        ? {lat: matchedBooking.pickupLat, lng: matchedBooking.pickupLng}
+        : typeof dispatch.pickupLat === 'number' && typeof dispatch.pickupLng === 'number'
+          ? {lat: dispatch.pickupLat, lng: dispatch.pickupLng}
+          : tryResolveLocalityCoord(isServiceOrder ? customerAddressDisplay : pickupLabel);
+    const exactDropCoord: Coord | null =
+      typeof matchedBooking?.dropLat === 'number' && typeof matchedBooking?.dropLng === 'number'
+        ? {lat: matchedBooking.dropLat, lng: matchedBooking.dropLng}
+        : typeof dispatch.dropLat === 'number' && typeof dispatch.dropLng === 'number'
+          ? {lat: dispatch.dropLat, lng: dispatch.dropLng}
+          : tryResolveLocalityCoord(dropLabel);
 
-    const pickupCoord: Coord = {lat: pickupLat, lng: pickupLng};
-    const dropCoord: Coord = {lat: dropLat, lng: dropLng};
-    const fullRouteUrl = riderCoords
-      ? buildDirectionsUrl(riderCoords, dropCoord, [pickupCoord])
-      : buildDirectionsUrl(pickupCoord, dropCoord);
-    const pickupNavUrl = buildDirectionsUrl(riderCoords ?? undefined, pickupCoord);
+    const pickupCoord: Coord = exactPickupCoord ?? resolveLocalityCoord(pickupLabel);
+    const dropCoord: Coord = exactDropCoord ?? resolveLocalityCoord(dropLabel);
+
+    const pickupTarget: Coord | string = exactPickupCoord ?? (pickupLabel || 'Hyderabad');
+    const dropTarget: Coord | string = exactDropCoord ?? (dropLabel || 'Hyderabad');
+    const serviceTarget: Coord | string = exactPickupCoord ?? customerAddressDisplay;
+
+    const fullRouteUrl = isServiceOrder
+      ? buildDirectionsUrl(riderCoords ?? undefined, serviceTarget)
+      : riderCoords
+        ? buildDirectionsUrl(riderCoords, dropTarget, [pickupTarget])
+        : buildDirectionsUrl(pickupTarget, dropTarget);
+    const pickupNavUrl = buildDirectionsUrl(riderCoords ?? undefined, pickupTarget);
+    const isClaimingThis =
+      claimingDispatchId === dispatch.docId || claimingDispatchId === dispatch.bookingId;
+    const serviceLabel =
+      (lang === 'te'
+        ? matchedBooking?.serviceTe || dispatch.serviceTe || matchedBooking?.serviceEn || dispatch.serviceEn
+        : matchedBooking?.serviceEn || dispatch.serviceEn || matchedBooking?.serviceTe || dispatch.serviceTe) ||
+      (lang === 'te' ? 'టెక్నీషియన్ సర్వీస్' : 'Technician Service');
 
     return (
       <article
@@ -319,22 +549,44 @@ export function PartnerPortalView({
               <span className="font-mono text-sm font-extrabold tabular-nums text-slate-900">
                 #{dispatch.trackingId || `SSP-${dispatch.orderNumber}`}
               </span>
-              <span className="text-slate-300" aria-hidden="true">
-                ·
-              </span>
-              <span className="font-mono text-xs font-semibold tabular-nums text-slate-600">
-                {dispatch.distanceKm} km
-              </span>
+              {!isServiceOrder && (
+                <>
+                  <span className="text-slate-300" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="font-mono text-xs font-semibold tabular-nums text-slate-600">
+                    {dispatch.distanceKm} km
+                  </span>
+                </>
+              )}
+              {isServiceOrder && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-orange-50 border border-orange-200 text-[#EA580C] text-[11px] font-bold">
+                  <Wrench className="w-3 h-3" />
+                  <span>{serviceLabel}</span>
+                </span>
+              )}
               {dispatch.status === 'accepted' && (
                 <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700">
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>{lang === 'te' ? 'యాక్టివ్ డెలివరీ' : 'Active Delivery'}</span>
+                  <span>{t.statusAccepted}</span>
                 </span>
               )}
               {dispatch.status === 'picked_up' && (
                 <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-700">
+                  <Package className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.statusPickedUp}</span>
+                </span>
+              )}
+              {dispatch.status === 'out_for_delivery' && (
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-orange-700">
                   <Bike className="w-3.5 h-3.5 shrink-0" />
-                  <span>{lang === 'te' ? 'పికప్ అయింది (On Way)' : 'Picked Up'}</span>
+                  <span>{t.statusOutForDelivery}</span>
+                </span>
+              )}
+              {isDeliveredDone(dispatch.status) && (
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isServiceOrder ? t.statusCompleted : t.statusDelivered}</span>
                 </span>
               )}
             </div>
@@ -354,7 +606,7 @@ export function PartnerPortalView({
                 <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-emerald-200 rounded-lg p-2.5">
                   <div className="min-w-0">
                     <p className="text-[11px] font-medium text-slate-500">
-                      {lang === 'te' ? 'కస్టమర్ / పంపినవారి పేరు' : 'Sender / Receiver Name'}
+                      {lang === 'te' ? 'కస్టమర్ పేరు' : 'Customer Name'}
                     </p>
                     <p className="text-sm font-bold text-slate-900 truncate">
                       {customerNameDisplay}
@@ -376,42 +628,72 @@ export function PartnerPortalView({
                   )}
                 </div>
 
-                <div className="space-y-2 text-slate-800">
-                  <p className="flex items-start gap-2">
-                    <CircleDot className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" strokeWidth={2.3} />
-                    <span>
-                      <strong>{t.partnerPickupLabel}:</strong> {pickupLabel}
-                    </span>
-                  </p>
-                  <p className="flex items-start gap-2">
-                    <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" strokeWidth={2.3} />
-                    <span>
-                      <strong>{t.partnerDropLabel}:</strong> {dropLabel}
-                    </span>
-                  </p>
-                  {matchedBooking?.address && (
-                    <p className="flex items-start gap-2 text-slate-600">
-                      <Navigation className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
+                {isServiceOrder ? (
+                  <div className="space-y-2 text-slate-800">
+                    <p className="flex items-start gap-2">
+                      <MapPin className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" strokeWidth={2.3} />
                       <span>
-                        <strong>{t.partnerFullAddressLabel}:</strong> {matchedBooking.address}
+                        <strong>{t.addressLabel}:</strong> {customerAddressDisplay}
                       </span>
                     </p>
-                  )}
-                  {itemNotes && (
-                    <p className="flex items-start gap-2 text-slate-700">
-                      <Package className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" />
-                      <span>
-                        <strong>{t.partnerItemLabel}:</strong> {itemNotes}
-                      </span>
-                    </p>
-                  )}
-                </div>
+                    {(dispatch.timeSlot || matchedBooking?.timeSlot) && (
+                      <p className="flex items-start gap-2 text-slate-700">
+                        <Clock className="w-4 h-4 text-[#1D6FB8] shrink-0 mt-0.5" />
+                        <span>
+                          <strong>{t.partnerPreferredSlotLabel}:</strong>{' '}
+                          {dispatch.timeSlot || matchedBooking?.timeSlot}
+                        </span>
+                      </p>
+                    )}
+                    {itemNotes && (
+                      <p className="flex items-start gap-2 text-slate-700">
+                        <Wrench className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" />
+                        <span>
+                          <strong>{t.partnerItemLabel}:</strong> {itemNotes}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <div className="space-y-2 text-slate-800">
+                      <p className="flex items-start gap-2">
+                        <CircleDot className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" strokeWidth={2.3} />
+                        <span>
+                          <strong>{t.partnerPickupLabel}:</strong> {pickupLabel}
+                        </span>
+                      </p>
+                      <p className="flex items-start gap-2">
+                        <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" strokeWidth={2.3} />
+                        <span>
+                          <strong>{t.partnerDropLabel}:</strong> {dropLabel}
+                        </span>
+                      </p>
+                      {matchedBooking?.address && (
+                        <p className="flex items-start gap-2 text-slate-600">
+                          <Navigation className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
+                          <span>
+                            <strong>{t.partnerFullAddressLabel}:</strong> {matchedBooking.address}
+                          </span>
+                        </p>
+                      )}
+                      {itemNotes && (
+                        <p className="flex items-start gap-2 text-slate-700">
+                          <Package className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" />
+                          <span>
+                            <strong>{t.partnerItemLabel}:</strong> {itemNotes}
+                          </span>
+                        </p>
+                      )}
+                    </div>
 
-                {isAssignedActive(dispatch.status) && (
-                  <p className="flex items-center gap-1.5 text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 font-semibold">
-                    <KeyRound className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                    <span>{t.partnerPickupOtpAskLabel}</span>
-                  </p>
+                    {isAssignedActive(dispatch.status) && (
+                      <p className="flex items-center gap-1.5 text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 font-semibold">
+                        <KeyRound className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                        <span>{t.partnerPickupOtpAskLabel}</span>
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
             ) : (
@@ -419,15 +701,18 @@ export function PartnerPortalView({
                 <p className="flex items-start gap-2">
                   <CircleDot className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" strokeWidth={2.3} />
                   <span>
-                    <strong>{t.partnerPickupLabel}:</strong> {pickupLabel}
+                    <strong>{isServiceOrder ? t.addressLabel : t.partnerPickupLabel}:</strong>{' '}
+                    {isServiceOrder ? customerAddressDisplay : pickupLabel}
                   </span>
                 </p>
-                <p className="flex items-start gap-2">
-                  <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" strokeWidth={2.3} />
-                  <span>
-                    <strong>{t.partnerDropLabel}:</strong> {dropLabel}
-                  </span>
-                </p>
+                {!isServiceOrder && (
+                  <p className="flex items-start gap-2">
+                    <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" strokeWidth={2.3} />
+                    <span>
+                      <strong>{t.partnerDropLabel}:</strong> {dropLabel}
+                    </span>
+                  </p>
+                )}
                 <p className="text-[11px] font-medium text-emerald-800">
                   {t.partnerLoadingCustomerDetails}
                 </p>
@@ -435,7 +720,7 @@ export function PartnerPortalView({
             )}
           </div>
 
-          {isAssignedActive(dispatch.status) && (
+          {!isServiceOrder && isAssignedActive(dispatch.status) && (
             <PartnerRouteMap
               pickupCoord={pickupCoord}
               dropCoord={dropCoord}
@@ -451,32 +736,56 @@ export function PartnerPortalView({
         <div className="space-y-2.5 pt-2 border-t border-slate-100">
           <p className="text-xs font-bold text-emerald-700">
             {isDeliveredDone(dispatch.status)
-              ? t.partnerCompletedBadge
-              : dispatch.status === 'picked_up'
+              ? isServiceOrder
                 ? lang === 'te'
-                  ? '🛵 పార్సల్ పికప్ అయింది · డ్రాప్ లొకేషన్‌కు వెళ్తోంది'
-                  : '🛵 Parcel Picked Up · En route to drop'
-                : t.partnerAcceptedBadge}
+                  ? '✔ సర్వీస్ పూర్తయింది'
+                  : '✔ Service Completed'
+                : t.partnerCompletedBadge
+              : dispatch.status === 'out_for_delivery'
+                ? t.partnerOutForDeliveryBadge
+                : dispatch.status === 'picked_up'
+                  ? lang === 'te'
+                    ? '📦 పార్సల్ పికప్ అయింది · తదుపరి: డెలివరీకి బయలుదేరండి'
+                    : '📦 Parcel Picked Up · Next: Out for Delivery'
+                  : isServiceOrder
+                    ? lang === 'te'
+                      ? '✔ మీరు ఈ సర్వీస్ బుకింగ్‌ను యాక్సెప్ట్ చేశారు · కస్టమర్ ఇంటికి వెళ్ళండి'
+                      : '✔ Service Booking Accepted · Proceed to customer address'
+                    : t.partnerAcceptedBadge}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            {dispatch.status === 'accepted' && onPickupDispatch && (
+            {!isServiceOrder && dispatch.status === 'accepted' && onPickupDispatch && (
               <button
                 type="button"
-                disabled={claimingDispatchId === dispatch.bookingId}
+                disabled={isClaimingThis}
                 onClick={() => void onPickupDispatch(dispatch)}
                 className="min-h-[42px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-400 text-white text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
               >
-                {lang === 'te' ? 'పికప్ అయింది (Picked Up)' : 'Mark Picked Up'}
+                {t.partnerMarkPickedUpBtn}
+              </button>
+            )}
+            {!isServiceOrder && dispatch.status === 'picked_up' && onOutForDeliveryDispatch && (
+              <button
+                type="button"
+                disabled={isClaimingThis}
+                onClick={() => void onOutForDeliveryDispatch(dispatch)}
+                className="min-h-[42px] px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 disabled:bg-slate-400 text-white text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+              >
+                {t.partnerMarkOutForDeliveryBtn}
               </button>
             )}
             {isAssignedActive(dispatch.status) && (
               <button
                 type="button"
-                disabled={claimingDispatchId === dispatch.bookingId}
+                disabled={isClaimingThis}
                 onClick={() => void onCompleteDispatch(dispatch)}
                 className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-400 text-white text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
               >
-                {t.partnerMarkDeliveredBtn}
+                {isServiceOrder
+                  ? lang === 'te'
+                    ? '✔ సర్వీస్ పూర్తయింది (Mark Completed)'
+                    : '✔ Mark Service Completed'
+                  : t.partnerMarkDeliveredBtn}
               </button>
             )}
             <a
@@ -486,17 +795,25 @@ export function PartnerPortalView({
               className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
               <Navigation className="w-3.5 h-3.5" />
-              <span>{t.partnerOpenMapsNavBtn}</span>
+              <span>
+                {isServiceOrder
+                  ? lang === 'te'
+                    ? 'కస్టమర్ అడ్రస్‌కు నావిగేట్ చేయి'
+                    : 'Navigate to Customer'
+                  : t.partnerOpenMapsNavBtn}
+              </span>
             </a>
-            <a
-              href={pickupNavUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-h-[42px] px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#1D6FB8] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <MapPin className="w-3.5 h-3.5" />
-              <span>{lang === 'te' ? 'పికప్ మ్యాప్' : 'Pickup Maps'}</span>
-            </a>
+            {!isServiceOrder && (
+              <a
+                href={pickupNavUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[42px] px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#1D6FB8] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                <span>{lang === 'te' ? 'పికప్ మ్యాప్' : 'Pickup Maps'}</span>
+              </a>
+            )}
             <a
               href={buildOrderAcceptWhatsappUrl(dispatch, partnerProfile)}
               target="_blank"
@@ -557,7 +874,7 @@ export function PartnerPortalView({
                 </h2>
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600 mt-1">
                   <span className="font-mono font-bold text-[#1D6FB8] tabular-nums">
-                    {partnerProfile.partnerId}
+                    {displayedPartnerId}
                   </span>
                   <span className="text-slate-300" aria-hidden="true">
                     ·
@@ -619,21 +936,140 @@ export function PartnerPortalView({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                stopPartnerRingtone();
-                playSoundEffect('logout');
-                setNewlyRegisteredPartner(null);
-                setShowPendingInfo(false);
-                onPartnerLogout();
-              }}
-              className="min-h-[44px] px-4 py-2 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 self-start sm:self-auto whitespace-nowrap shrink-0 cursor-pointer tap-spring shadow-xs"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>{t.partnerDutyOffLogoutBtn}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto shrink-0">
+              {partnerProfile.status === 'approved' && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isDutyOnline}
+                  onClick={() => void onToggleDutyStatus(!isDutyOnline)}
+                  className={`min-h-[44px] px-4 py-2 rounded-2xl border-2 text-xs font-extrabold inline-flex items-center gap-2 transition-all cursor-pointer tap-spring shadow-xs whitespace-nowrap ${
+                    isDutyOnline
+                      ? 'bg-emerald-500 hover:bg-emerald-600 border-emerald-600 text-white shadow-emerald-500/25'
+                      : 'bg-slate-200 hover:bg-slate-300 border-slate-300 text-slate-800'
+                  }`}
+                >
+                  <Power className="w-4 h-4 shrink-0" />
+                  <span>
+                    {t.partnerDutyStatusLabel}: {isDutyOnline ? t.partnerDutyOnLabel : t.partnerDutyOffLabel}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  stopPartnerRingtone();
+                  playSoundEffect('logout');
+                  setNewlyRegisteredPartner(null);
+                  setShowPendingInfo(false);
+                  onPartnerLogout();
+                }}
+                className="min-h-[44px] px-4 py-2 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring shadow-xs"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>{t.partnerDutyOffLogoutBtn}</span>
+              </button>
+            </div>
           </div>
+
+          {isDualRoleTest && partnerProfile.status === 'approved' && onChangeTestPortalRole && (
+            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-indigo-50 via-blue-50 to-orange-50 border-2 border-indigo-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-extrabold text-indigo-950 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>
+                    {lang === 'te'
+                      ? 'డ్యూయల్ రోల్ టెస్టింగ్ యాక్సెస్ (డెలివరీ + టెక్నీషియన్)'
+                      : 'Dual Role Testing Access (Delivery + Technician)'}
+                  </span>
+                </p>
+                <p className="text-[11px] sm:text-xs text-slate-700 mt-0.5">
+                  {lang === 'te'
+                    ? 'రెండు పోర్టల్ బుకింగ్స్ ఇక్కడే చూసి Accept కొట్టి టెస్ట్ చేయవచ్చు లేదా కింది బటన్లతో పోర్టల్ మార్చుకోవచ్చు.'
+                    : 'View & accept both Delivery and Technician bookings here, or switch portal view below.'}
+                </p>
+              </div>
+              <div className="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-white border border-indigo-200 shadow-2xs shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onChangeTestPortalRole('all')}
+                  className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    activePortalRole === 'all'
+                      ? 'bg-[#0F172A] text-white shadow-xs'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {lang === 'te' ? 'రెండూ (All)' : 'All (Both)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeTestPortalRole('partner')}
+                  className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                    activePortalRole === 'partner'
+                      ? 'bg-[#1D6FB8] text-white shadow-xs'
+                      : 'text-slate-700 hover:bg-blue-50'
+                  }`}
+                >
+                  <Bike className="w-3.5 h-3.5" />
+                  <span>Delivery Boy Portal</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeTestPortalRole('technician')}
+                  className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                    activePortalRole === 'technician'
+                      ? 'bg-[#EA580C] text-white shadow-xs'
+                      : 'text-slate-700 hover:bg-orange-50'
+                  }`}
+                >
+                  <Wrench className="w-3.5 h-3.5" />
+                  <span>Technician Portal</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {isTechnicianSession && (
+            <div className="p-4 rounded-2xl bg-indigo-50/80 border border-indigo-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                  <Wrench className="w-4 h-4" />
+                </div>
+                <div className="text-xs">
+                  <p className="font-extrabold text-indigo-950">
+                    {lang === 'te' ? 'టెక్నీషియన్ బుకింగ్ పోర్టల్' : 'Verified Technician Booking Portal'} ·{' '}
+                    <span className="text-[#EA580C]">
+                      {lang === 'te'
+                        ? partnerProfile.specialtyTe || partnerProfile.specialty
+                        : partnerProfile.specialty}
+                    </span>
+                  </p>
+                  {partnerProfile.houseAddress && (
+                    <p className="text-indigo-800/80 truncate max-w-md">{partnerProfile.houseAddress}</p>
+                  )}
+                </div>
+              </div>
+              <span className="font-mono text-xs font-bold text-indigo-800">{displayedPartnerId}</span>
+            </div>
+          )}
+
+          {partnerProfile.status === 'approved' && !isDutyOnline && (
+            <div className="p-4 sm:p-5 rounded-2xl bg-amber-50 border-2 border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-extrabold text-amber-950">{t.partnerOfflineBannerTitle}</p>
+                <p className="text-xs text-amber-900 mt-0.5">{t.partnerOfflineBannerDesc}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void onToggleDutyStatus(true)}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
+              >
+                <Power className="w-4 h-4" />
+                <span>{t.partnerDutyOnLabel}</span>
+              </button>
+            </div>
+          )}
 
           {partnerProfile.status === 'approved' && (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -846,15 +1282,31 @@ export function PartnerPortalView({
                         <Navigation className="w-4 h-4" strokeWidth={2.2} />
                       </div>
                       <h3 className="text-sm sm:text-base font-extrabold text-emerald-950">
-                        {lang === 'te'
-                          ? `యాక్టివ్ డెలివరీ పార్సల్ (${activeAcceptedDispatches.length})`
-                          : `Active Accepted Delivery (${activeAcceptedDispatches.length})`}
+                        {isDualRoleTest && activePortalRole === 'all'
+                          ? lang === 'te'
+                            ? `యాక్టివ్ బుకింగ్స్ - డెలివరీ & టెక్నీషియన్ (${activeAcceptedDispatches.length})`
+                            : `Active Delivery & Technician Bookings (${activeAcceptedDispatches.length})`
+                          : isTechnicianSession
+                            ? lang === 'te'
+                              ? `యాక్టివ్ టెక్నీషియన్ బుకింగ్స్ (${activeAcceptedDispatches.length})`
+                              : `Active Service Bookings (${activeAcceptedDispatches.length})`
+                            : lang === 'te'
+                              ? `యాక్టివ్ డెలివరీ పార్సల్ (${activeAcceptedDispatches.length})`
+                              : `Active Accepted Delivery (${activeAcceptedDispatches.length})`}
                       </h3>
                     </div>
                     <span className="text-xs font-semibold text-emerald-800">
-                      {lang === 'te'
-                        ? 'డెలివరీ పూర్తయ్యే వరకు ఇక్కడ కనిపిస్తుంది'
-                        : 'Visible until marked delivered'}
+                      {isDualRoleTest && activePortalRole === 'all'
+                        ? lang === 'te'
+                          ? 'డెలివరీ/సర్వీస్ పూర్తయ్యే వరకు ఇక్కడ కనిపిస్తాయి'
+                          : 'Visible until marked completed or delivered'
+                        : isTechnicianSession
+                          ? lang === 'te'
+                            ? 'సర్వీస్ పూర్తయ్యే వరకు ఇక్కడ కనిపిస్తుంది'
+                            : 'Visible until marked completed'
+                          : lang === 'te'
+                            ? 'డెలివరీ పూర్తయ్యే వరకు ఇక్కడ కనిపిస్తుంది'
+                            : 'Visible until marked delivered'}
                     </span>
                   </div>
                   <div className="grid grid-cols-1 gap-4">
@@ -873,7 +1325,14 @@ export function PartnerPortalView({
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
                   }`}
                 >
-                  {t.partnerAvailableOrdersTitle} ({nearbyAvailable.length})
+                  {isDualRoleTest && activePortalRole === 'all'
+                    ? lang === 'te'
+                      ? 'డెలివరీ & టెక్నీషియన్ బుకింగ్స్'
+                      : 'Delivery & Technician Bookings'
+                    : isTechnicianSession
+                      ? t.partnerTechBookingsTitle
+                      : t.partnerAvailableOrdersTitle}{' '}
+                  ({nearbyAvailable.length})
                 </button>
                 <button
                   type="button"
@@ -905,89 +1364,145 @@ export function PartnerPortalView({
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-                    {nearbyAvailable.map(({order, awayKm}) => (
-                      <article
-                        key={order.docId || order.bookingId}
-                        className="bento-card bento-card-interactive p-5 sm:p-6 flex flex-col justify-between gap-4"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between gap-2 mb-3.5">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-mono text-sm font-extrabold tabular-nums text-slate-900">
-                                #{order.trackingId || `SSP-${order.orderNumber}`}
-                              </span>
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[11px] font-bold">
-                                <Clock className="w-3 h-3" />
-                                <span>{t.statusPending}</span>
-                              </span>
-                              <span className="font-mono text-xs font-semibold tabular-nums text-slate-600">
-                                {order.distanceKm} km
-                              </span>
-                              {awayKm !== null && (
-                                <span className="text-xs font-bold text-[#1D6FB8]">
-                                  · {awayKm} {t.partnerKmAwayLabel}
+                    {nearbyAvailable.map(({order, awayKm}) => {
+                      const isServiceOrder = order.bookingType === 'service';
+                      const matchesTrade =
+                        isTechnicianSession &&
+                        partnerProfile.serviceId &&
+                        order.serviceId === partnerProfile.serviceId;
+                      return (
+                        <article
+                          key={order.docId || order.bookingId}
+                          className={`bento-card bento-card-interactive p-5 sm:p-6 flex flex-col justify-between gap-4 ${
+                            matchesTrade ? 'border-indigo-400 ring-1 ring-indigo-200' : ''
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-2 mb-3.5">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-mono text-sm font-extrabold tabular-nums text-slate-900">
+                                  #{order.trackingId || `SSP-${order.orderNumber}`}
                                 </span>
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[11px] font-bold">
+                                  <Clock className="w-3 h-3" />
+                                  <span>{order.status === 'available' ? t.statusAvailable : t.statusPending}</span>
+                                </span>
+                                {matchesTrade && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 text-[11px] font-bold">
+                                    <Wrench className="w-3 h-3" />
+                                    <span>{t.partnerMatchSpecialtyTag}</span>
+                                  </span>
+                                )}
+                                {!isServiceOrder && (
+                                  <span className="font-mono text-xs font-semibold tabular-nums text-slate-600">
+                                    {order.distanceKm} km
+                                  </span>
+                                )}
+                                {awayKm !== null && (
+                                  <span className="text-xs font-bold text-[#1D6FB8]">
+                                    · {awayKm} {t.partnerKmAwayLabel}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="font-mono text-base font-extrabold tabular-nums text-emerald-700">
+                                ₹{order.estimatedAmount}
+                              </span>
+                            </div>
+
+                            {isServiceOrder && (
+                              <div className="mb-3 flex items-center gap-2.5 p-2.5 rounded-xl bg-orange-50/90 border border-orange-200">
+                                <div className="w-9 h-9 rounded-lg bg-white text-[#EA580C] border border-orange-200 flex items-center justify-center shrink-0">
+                                  <ServiceIcon serviceId={order.serviceId || 'elec'} className="w-4 h-4" />
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                                    {lang === 'te' ? order.serviceTe || order.serviceEn : order.serviceEn || order.serviceTe}
+                                  </p>
+                                  <p className="text-[11px] font-semibold text-orange-800">
+                                    {t.partnerVisitingChargeLabel}: ₹{order.estimatedAmount}
+                                    {order.timeSlot ? ` · ${t.partnerPreferredSlotLabel}: ${order.timeSlot}` : ''}
+                                  </p>
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="space-y-2 text-xs sm:text-sm text-slate-700">
+                              {(order.customerName || order.customerPhone) && (
+                                <p className="flex items-center gap-2 text-slate-800 font-semibold">
+                                  <User className="w-4 h-4 text-[#1D6FB8] shrink-0" />
+                                  <span className="truncate">
+                                    {order.customerName || 'Customer'}
+                                    {order.customerPhone ? ` · ${order.customerPhone}` : ''}
+                                  </span>
+                                </p>
+                              )}
+                              {isServiceOrder ? (
+                                <>
+                                  <p className="flex items-start gap-2">
+                                    <MapPin className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" strokeWidth={2.3} />
+                                    <span>
+                                      <strong>{t.addressLabel}:</strong>{' '}
+                                      {order.address || order.pickupLocality}
+                                    </span>
+                                  </p>
+                                  {order.itemSummary && (
+                                    <p className="flex items-start gap-2">
+                                      <Wrench className="w-4 h-4 text-[#1D6FB8] shrink-0 mt-0.5" />
+                                      <span>
+                                        <strong>{t.partnerItemLabel}:</strong> {order.itemSummary}
+                                      </span>
+                                    </p>
+                                  )}
+                                </>
+                              ) : (
+                                <>
+                                  <p className="flex items-start gap-2">
+                                    <CircleDot
+                                      className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"
+                                      strokeWidth={2.3}
+                                    />
+                                    <span>
+                                      <strong>{t.partnerPickupLabel}:</strong> {order.pickupLocality}
+                                    </span>
+                                  </p>
+                                  <p className="flex items-start gap-2">
+                                    <MapPin
+                                      className="w-4 h-4 text-rose-600 shrink-0 mt-0.5"
+                                      strokeWidth={2.3}
+                                    />
+                                    <span>
+                                      <strong>{t.partnerDropLabel}:</strong> {order.dropLocality}
+                                    </span>
+                                  </p>
+                                  <p className="flex items-start gap-2">
+                                    <Package className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" />
+                                    <span>
+                                      <strong>{t.partnerItemLabel}:</strong>{' '}
+                                      {order.itemSummary || order.courierMode}
+                                    </span>
+                                  </p>
+                                </>
                               )}
                             </div>
-                            <span className="font-mono text-base font-extrabold tabular-nums text-emerald-700">
-                              ₹{order.estimatedAmount}
-                            </span>
                           </div>
 
-                          <div className="space-y-2 text-xs sm:text-sm text-slate-700">
-                            {(order.customerName || order.customerPhone) && (
-                              <p className="flex items-center gap-2 text-slate-800 font-semibold">
-                                <User className="w-4 h-4 text-[#1D6FB8] shrink-0" />
-                                <span className="truncate">
-                                  {order.customerName || 'Customer'}
-                                  {order.customerPhone ? ` · ${order.customerPhone}` : ''}
-                                </span>
-                              </p>
-                            )}
-                            <p className="flex items-start gap-2">
-                              <CircleDot
-                                className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"
-                                strokeWidth={2.3}
-                              />
-                              <span>
-                                <strong>{t.partnerPickupLabel}:</strong> {order.pickupLocality}
-                              </span>
-                            </p>
-                            <p className="flex items-start gap-2">
-                              <MapPin
-                                className="w-4 h-4 text-rose-600 shrink-0 mt-0.5"
-                                strokeWidth={2.3}
-                              />
-                              <span>
-                                <strong>{t.partnerDropLabel}:</strong> {order.dropLocality}
-                              </span>
-                            </p>
-                            <p className="flex items-start gap-2">
-                              <Package className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" />
-                              <span>
-                                <strong>{t.partnerItemLabel}:</strong>{' '}
-                                {order.itemSummary || order.courierMode}
-                              </span>
-                            </p>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          disabled={
-                            claimingDispatchId === order.docId ||
+                          <button
+                            type="button"
+                            disabled={
+                              claimingDispatchId === order.docId ||
+                              claimingDispatchId === order.bookingId
+                            }
+                            onClick={() => void handleAcceptOrder(order)}
+                            className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-xs sm:text-sm font-bold shadow-[0_8px_20px_-6px_rgba(5,150,105,0.45)] transition-colors cursor-pointer tap-spring"
+                          >
+                            {claimingDispatchId === order.docId ||
                             claimingDispatchId === order.bookingId
-                          }
-                          onClick={() => void handleAcceptOrder(order)}
-                          className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-xs sm:text-sm font-bold shadow-[0_8px_20px_-6px_rgba(5,150,105,0.45)] transition-colors cursor-pointer tap-spring"
-                        >
-                          {claimingDispatchId === order.docId ||
-                          claimingDispatchId === order.bookingId
-                            ? t.partnerAcceptingLabel
-                            : t.partnerAcceptBtn}
-                        </button>
-                      </article>
-                    ))}
+                              ? t.partnerAcceptingLabel
+                              : t.partnerAcceptBtn}
+                          </button>
+                        </article>
+                      );
+                    })}
                   </div>
                 )
               ) : (
@@ -1103,73 +1618,222 @@ export function PartnerPortalView({
             </div>
           )}
 
+          {resetSuccessNotice && (
+            <div
+              role="status"
+              className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900 flex items-start gap-2"
+            >
+              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+              <span>{resetSuccessNotice}</span>
+            </div>
+          )}
+
           {authTab === 'login' ? (
-            <form onSubmit={(e) => void handleLoginSubmit(e)} className="space-y-4">
-              <p className="text-xs text-slate-600 leading-relaxed flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-[#1D6FB8] shrink-0" />
-                <span>{t.partnerLoginSubNote}</span>
-              </p>
+            forgotMode ? (
+              <form onSubmit={(e) => void handleResetPasswordSubmit(e)} className="space-y-4">
+                <div>
+                  <h2 className="text-base font-extrabold text-slate-900">{t.partnerResetTitle}</h2>
+                  <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{t.partnerResetSub}</p>
+                </div>
 
-              <div>
-                <label
-                  htmlFor="partner-login-id"
-                  className="block text-xs font-bold text-slate-700 mb-1.5"
-                >
-                  {t.partnerIdOrPhoneLabel}
-                </label>
-                <input
-                  id="partner-login-id"
-                  type="text"
-                  required
-                  value={loginIdOrPhone}
-                  onChange={(e) => {
-                    setLoginIdOrPhone(e.target.value);
-                    if (authError) setAuthError('');
-                  }}
-                  placeholder={t.partnerIdOrPhonePlaceholder}
-                  className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="partner-login-password"
-                  className="block text-xs font-bold text-slate-700 mb-1.5"
-                >
-                  {t.partnerPasswordLabel}
-                </label>
-                <div className="relative">
+                <div>
+                  <label
+                    htmlFor="partner-reset-phone"
+                    className="block text-xs font-bold text-slate-700 mb-1.5"
+                  >
+                    {t.partnerPhoneLabel}
+                  </label>
                   <input
-                    id="partner-login-password"
-                    type={showLoginPwd ? 'text' : 'password'}
+                    id="partner-reset-phone"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
                     required
-                    value={loginPassword}
+                    value={resetPhone}
                     onChange={(e) => {
-                      setLoginPassword(e.target.value);
+                      setResetPhone(e.target.value.replace(/\D/g, '').slice(0, 10));
+                      if (authError) setAuthError('');
+                    }}
+                    placeholder={t.partnerPhonePlaceholder}
+                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="partner-reset-verify"
+                    className="block text-xs font-bold text-slate-700 mb-1.5"
+                  >
+                    {t.partnerResetVerifyLabel}
+                  </label>
+                  <input
+                    id="partner-reset-verify"
+                    type="text"
+                    required
+                    value={resetVerify}
+                    onChange={(e) => {
+                      setResetVerify(e.target.value);
+                      if (authError) setAuthError('');
+                    }}
+                    placeholder={t.partnerResetVerifyPlaceholder}
+                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="partner-reset-new-password"
+                    className="block text-xs font-bold text-slate-700 mb-1.5"
+                  >
+                    {t.partnerNewPasswordLabel}
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="partner-reset-new-password"
+                      type={showResetPwd ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      value={resetNewPwd}
+                      onChange={(e) => {
+                        setResetNewPwd(e.target.value);
+                        if (authError) setAuthError('');
+                      }}
+                      placeholder={t.partnerPasswordPlaceholder}
+                      className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                    />
+                    <button
+                      type="button"
+                      aria-label={showResetPwd ? 'Hide password' : 'Show password'}
+                      onClick={() => setShowResetPwd((v) => !v)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                    >
+                      {showResetPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="partner-reset-confirm-password"
+                    className="block text-xs font-bold text-slate-700 mb-1.5"
+                  >
+                    {t.partnerConfirmPasswordLabel}
+                  </label>
+                  <input
+                    id="partner-reset-confirm-password"
+                    type={showResetPwd ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    value={resetConfirmPwd}
+                    onChange={(e) => {
+                      setResetConfirmPwd(e.target.value);
                       if (authError) setAuthError('');
                     }}
                     placeholder={t.partnerPasswordPlaceholder}
-                    className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                   />
-                  <button
-                    type="button"
-                    aria-label={showLoginPwd ? 'Hide password' : 'Show password'}
-                    onClick={() => setShowLoginPwd((v) => !v)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800"
-                  >
-                    {showLoginPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
                 </div>
-              </div>
 
-              <button
-                type="submit"
-                disabled={isSubmittingPartner}
-                className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] disabled:bg-slate-400 text-white text-sm font-bold transition-colors"
-              >
-                {t.partnerLoginBtn}
-              </button>
-            </form>
+                <button
+                  type="submit"
+                  disabled={isSubmittingPartner}
+                  className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer"
+                >
+                  {t.partnerResetSubmitBtn}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForgotMode(false);
+                    setAuthError('');
+                  }}
+                  className="w-full min-h-[40px] text-xs font-bold text-[#1D6FB8] hover:underline text-center cursor-pointer"
+                >
+                  {t.partnerBackToLoginBtn}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={(e) => void handleLoginSubmit(e)} className="space-y-4">
+                <p className="text-xs text-slate-600 leading-relaxed flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-[#1D6FB8] shrink-0" />
+                  <span>{t.partnerLoginSubNote}</span>
+                </p>
+
+                <div>
+                  <label
+                    htmlFor="partner-login-id"
+                    className="block text-xs font-bold text-slate-700 mb-1.5"
+                  >
+                    {t.partnerIdOrPhoneLabel}
+                  </label>
+                  <input
+                    id="partner-login-id"
+                    type="text"
+                    required
+                    value={loginIdOrPhone}
+                    onChange={(e) => {
+                      setLoginIdOrPhone(e.target.value);
+                      if (authError) setAuthError('');
+                    }}
+                    placeholder={t.partnerIdOrPhonePlaceholder}
+                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label
+                      htmlFor="partner-login-password"
+                      className="block text-xs font-bold text-slate-700"
+                    >
+                      {t.partnerPasswordLabel}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotMode(true);
+                        setAuthError('');
+                        setResetSuccessNotice('');
+                      }}
+                      className="text-xs font-bold text-[#1D6FB8] hover:underline cursor-pointer"
+                    >
+                      {t.partnerForgotPasswordLink}
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="partner-login-password"
+                      type={showLoginPwd ? 'text' : 'password'}
+                      required
+                      value={loginPassword}
+                      onChange={(e) => {
+                        setLoginPassword(e.target.value);
+                        if (authError) setAuthError('');
+                      }}
+                      placeholder={t.partnerPasswordPlaceholder}
+                      className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                    />
+                    <button
+                      type="button"
+                      aria-label={showLoginPwd ? 'Hide password' : 'Show password'}
+                      onClick={() => setShowLoginPwd((v) => !v)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                    >
+                      {showLoginPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSubmittingPartner}
+                  className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer"
+                >
+                  {t.partnerLoginBtn}
+                </button>
+              </form>
+            )
           ) : (
             <form onSubmit={(e) => void handleRegisterSubmit(e)} className="space-y-4">
               <div>
@@ -1248,6 +1912,117 @@ export function PartnerPortalView({
 
               <div>
                 <label
+                  htmlFor="partner-reg-house-address"
+                  className="block text-xs font-bold text-slate-700 mb-1.5"
+                >
+                  {t.techHouseAddressLabel} *
+                </label>
+                <div className="relative">
+                  <Home className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
+                  <textarea
+                    id="partner-reg-house-address"
+                    rows={2}
+                    required
+                    value={regHouseAddress}
+                    onChange={(e) => setRegHouseAddress(e.target.value)}
+                    placeholder={t.techHouseAddressPlaceholder}
+                    className="w-full pl-10 pr-3.5 py-2 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <IdCard className="w-4 h-4 text-[#1D6FB8] shrink-0" />
+                      <span className="truncate">{t.careAadhaarLabel} *</span>
+                    </span>
+                    {regAadhaarFile && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
+                  </div>
+
+                  {regAadhaarFile && (
+                    <div className="rounded-xl overflow-hidden border border-slate-200 bg-white">
+                      {regAadhaarFile.isPdf ? (
+                        <div className="p-3 flex items-center gap-2 bg-blue-50/60">
+                          <FileText className="w-6 h-6 text-[#1D6FB8] shrink-0" />
+                          <span className="text-[11px] font-mono text-slate-700 truncate">
+                            {regAadhaarFile.fileName}
+                          </span>
+                        </div>
+                      ) : (
+                        <img
+                          src={regAadhaarPreview}
+                          alt={t.careAadhaarLabel}
+                          className="w-full h-24 object-cover"
+                        />
+                      )}
+                    </div>
+                  )}
+
+                  <label className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 text-[#1D6FB8] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                    {compressingDoc === 'aadhaar' ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Upload className="w-4 h-4" />
+                    )}
+                    <span>{regAadhaarFile ? t.techChangePhotoBtn : t.techUploadPhotoBtn}</span>
+                    <input
+                      type="file"
+                      accept="image/*,application/pdf,.pdf"
+                      onChange={(e) => void handleRegDocumentChange(e, 'aadhaar')}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+
+                <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <FileBadge className="w-4 h-4 text-[#EA580C] shrink-0" />
+                      <span className="truncate">{t.careLicenseLabel} *</span>
+                    </span>
+                    {regLicenseFile && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
+                  </div>
+
+                  {regLicenseFile && (
+                    <div className="rounded-xl overflow-hidden border border-slate-200 bg-white">
+                      {regLicenseFile.isPdf ? (
+                        <div className="p-3 flex items-center gap-2 bg-orange-50/60">
+                          <FileText className="w-6 h-6 text-[#EA580C] shrink-0" />
+                          <span className="text-[11px] font-mono text-slate-700 truncate">
+                            {regLicenseFile.fileName}
+                          </span>
+                        </div>
+                      ) : (
+                        <img
+                          src={regLicensePreview}
+                          alt={t.careLicenseLabel}
+                          className="w-full h-24 object-cover"
+                        />
+                      )}
+                    </div>
+                  )}
+
+                  <label className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white hover:bg-orange-50 border border-orange-200 text-[#EA580C] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                    {compressingDoc === 'license' ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Upload className="w-4 h-4" />
+                    )}
+                    <span>{regLicenseFile ? t.techChangePhotoBtn : t.techUploadPhotoBtn}</span>
+                    <input
+                      type="file"
+                      accept="image/*,application/pdf,.pdf"
+                      onChange={(e) => void handleRegDocumentChange(e, 'license')}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <label
                   htmlFor="partner-reg-password"
                   className="block text-xs font-bold text-slate-700 mb-1.5"
                 >
@@ -1277,12 +2052,39 @@ export function PartnerPortalView({
 
               <button
                 type="submit"
-                disabled={isSubmittingPartner}
-                className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] disabled:bg-slate-400 text-white text-sm font-bold transition-colors"
+                disabled={isSubmittingPartner || compressingDoc !== null}
+                className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer"
               >
-                {t.partnerRegisterBtn}
+                {isSubmittingPartner
+                  ? lang === 'te'
+                    ? 'డాక్యుమెంట్లు సేవ్ అవుతున్నాయి...'
+                    : 'Uploading & Registering...'
+                  : t.partnerRegisterBtn}
               </button>
             </form>
+          )}
+
+          {onOpenTechRegister && (
+            <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs text-slate-600">
+                <p className="font-bold text-slate-900">
+                  {lang === 'te' ? 'హోమ్ టెక్నీషియన్ భాగస్వామ్యం' : 'Are you a Home Service Technician?'}
+                </p>
+                <p className="mt-0.5">
+                  {lang === 'te'
+                    ? 'ఆధార్ & లైసెన్స్‌తో రిజిస్టర్ అయి ఇక్కడే బుకింగ్స్ పొందండి'
+                    : 'Register with Aadhaar & Driving License to get bookings here'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenTechRegister}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-orange-50 hover:bg-orange-100 border border-orange-200 text-[#EA580C] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Wrench className="w-3.5 h-3.5" />
+                <span>{t.techRegisterLinkCta}</span>
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -1303,24 +2105,44 @@ export function PartnerPortalView({
                 </div>
               </div>
               <h2 id="incoming-rider-order-title" className="text-xl font-extrabold tracking-tight">
-                {t.partnerIncomingModalTitle}
+                {incomingAlertItem.order.bookingType === 'service'
+                  ? lang === 'te'
+                    ? 'కొత్త టెక్నీషియన్ బుకింగ్ వచ్చింది!'
+                    : 'New Technician Service Booking!'
+                  : t.partnerIncomingModalTitle}
               </h2>
-              <p className="text-xs text-sky-100">{t.partnerIncomingModalSub}</p>
+              <p className="text-xs text-sky-100">
+                {incomingAlertItem.order.bookingType === 'service'
+                  ? lang === 'te'
+                    ? 'కస్టమర్ మీ సర్వీస్ కోసం బుక్ చేశారు · వెంటనే స్పందించండి'
+                    : 'Doorstep technician service request · Respond immediately'
+                  : t.partnerIncomingModalSub}
+              </p>
             </div>
 
             <div className="p-5 space-y-4">
               <div className="flex items-center justify-between text-xs font-mono font-bold text-slate-600 px-1">
                 <span className="tabular-nums">#ORD-{incomingAlertItem.order.orderNumber}</span>
-                <span className="text-slate-800">{incomingAlertItem.order.courierMode}</span>
+                <span className="text-slate-800">
+                  {incomingAlertItem.order.bookingType === 'service'
+                    ? lang === 'te'
+                      ? incomingAlertItem.order.serviceTe || incomingAlertItem.order.serviceEn
+                      : incomingAlertItem.order.serviceEn || incomingAlertItem.order.serviceTe
+                    : incomingAlertItem.order.courierMode}
+                </span>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-3.5 rounded-2xl bg-blue-50/80 border border-blue-200/80 text-center">
                   <span className="block text-[11px] font-semibold text-blue-900">
-                    {t.partnerDistanceLabel}
+                    {incomingAlertItem.order.bookingType === 'service'
+                      ? t.partnerPreferredSlotLabel
+                      : t.partnerDistanceLabel}
                   </span>
-                  <span className="font-mono text-2xl font-black tabular-nums text-[#1D6FB8]">
-                    {incomingAlertItem.order.distanceKm} km
+                  <span className="font-mono text-lg sm:text-2xl font-black tabular-nums text-[#1D6FB8]">
+                    {incomingAlertItem.order.bookingType === 'service'
+                      ? incomingAlertItem.order.timeSlot || 'ASAP'
+                      : `${incomingAlertItem.order.distanceKm} km`}
                   </span>
                   {incomingAlertItem.awayKm !== null && (
                     <span className="block text-[11px] font-bold text-blue-800 mt-0.5 tabular-nums">
@@ -1331,7 +2153,9 @@ export function PartnerPortalView({
 
                 <div className="p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 text-center flex flex-col justify-center">
                   <span className="block text-[11px] font-semibold text-emerald-800">
-                    {t.partnerEarningsLabel}
+                    {incomingAlertItem.order.bookingType === 'service'
+                      ? t.partnerVisitingChargeLabel
+                      : t.partnerEarningsLabel}
                   </span>
                   <span className="font-mono text-2xl font-black tabular-nums text-emerald-800">
                     ₹{incomingAlertItem.order.estimatedAmount}
@@ -1340,26 +2164,46 @@ export function PartnerPortalView({
               </div>
 
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5 text-sm">
-                <p className="flex items-start gap-2.5">
-                  <CircleDot className="w-4 h-4 text-emerald-600 shrink-0 mt-1" strokeWidth={2.3} />
-                  <span>
-                    <strong className="block text-xs text-slate-500">
-                      {t.partnerPickupLabel}
-                    </strong>
-                    <span className="font-semibold text-slate-900">
-                      {incomingAlertItem.order.pickupLocality}
+                {incomingAlertItem.order.customerName && (
+                  <p className="flex items-center gap-2 text-xs font-bold text-slate-800 pb-2 border-b border-slate-200">
+                    <User className="w-4 h-4 text-[#1D6FB8] shrink-0" />
+                    <span>{incomingAlertItem.order.customerName}</span>
+                  </p>
+                )}
+                {incomingAlertItem.order.bookingType === 'service' ? (
+                  <p className="flex items-start gap-2.5">
+                    <MapPin className="w-4 h-4 text-[#EA580C] shrink-0 mt-1" strokeWidth={2.3} />
+                    <span>
+                      <strong className="block text-xs text-slate-500">{t.addressLabel}</strong>
+                      <span className="font-semibold text-slate-900">
+                        {incomingAlertItem.order.address || incomingAlertItem.order.pickupLocality}
+                      </span>
                     </span>
-                  </span>
-                </p>
-                <p className="flex items-start gap-2.5">
-                  <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-1" strokeWidth={2.3} />
-                  <span>
-                    <strong className="block text-xs text-slate-500">{t.partnerDropLabel}</strong>
-                    <span className="font-semibold text-slate-900">
-                      {incomingAlertItem.order.dropLocality}
-                    </span>
-                  </span>
-                </p>
+                  </p>
+                ) : (
+                  <>
+                    <p className="flex items-start gap-2.5">
+                      <CircleDot className="w-4 h-4 text-emerald-600 shrink-0 mt-1" strokeWidth={2.3} />
+                      <span>
+                        <strong className="block text-xs text-slate-500">
+                          {t.partnerPickupLabel}
+                        </strong>
+                        <span className="font-semibold text-slate-900">
+                          {incomingAlertItem.order.pickupLocality}
+                        </span>
+                      </span>
+                    </p>
+                    <p className="flex items-start gap-2.5">
+                      <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-1" strokeWidth={2.3} />
+                      <span>
+                        <strong className="block text-xs text-slate-500">{t.partnerDropLabel}</strong>
+                        <span className="font-semibold text-slate-900">
+                          {incomingAlertItem.order.dropLocality}
+                        </span>
+                      </span>
+                    </p>
+                  </>
+                )}
                 {incomingAlertItem.order.itemSummary && (
                   <p className="flex items-start gap-2.5 text-xs text-slate-700 pt-2 border-t border-slate-200">
                     <Package className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" />

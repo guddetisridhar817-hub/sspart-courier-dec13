@@ -20,10 +20,29 @@ export function isDeliveryPortalPathname(pathname: string, search = ''): boolean
   return portal === 'delivery' || portal === 'partner';
 }
 
+export function isTechnicianRegisterPathname(pathname: string, search = ''): boolean {
+  const normalized = normalizePathname(pathname);
+  if (
+    normalized === '/technician-register' ||
+    normalized === '/tech-register' ||
+    normalized === '/technician/register' ||
+    normalized === '/technicians/register'
+  ) {
+    return true;
+  }
+  const params = new URLSearchParams(search);
+  const portal = params.get('portal')?.trim().toLowerCase();
+  const reg = params.get('register')?.trim().toLowerCase();
+  return portal === 'tech-register' || portal === 'technician-register' || reg === 'technician';
+}
+
 export function resolveViewFromLocation(
   pathname = typeof window !== 'undefined' ? window.location.pathname : '/',
   search = typeof window !== 'undefined' ? window.location.search : ''
 ): ViewMode {
+  if (isTechnicianRegisterPathname(pathname, search)) {
+    return 'tech-register';
+  }
   if (isDeliveryPortalPathname(pathname, search)) {
     return 'partner';
   }
@@ -55,6 +74,8 @@ export function resolveViewFromLocation(
 export function getCanonicalPathForView(view: ViewMode, currentPathname = '/'): string {
   const normalized = normalizePathname(currentPathname);
   switch (view) {
+    case 'tech-register':
+      return '/technician-register';
     case 'partner':
       return normalized === '/partner' || normalized.startsWith('/partner/')
         ? '/partner'
@@ -73,4 +94,18 @@ export function getCanonicalPathForView(view: ViewMode, currentPathname = '/'): 
     default:
       return normalized === '/customer' ? '/customer' : '/';
   }
+}
+
+export function getTechnicianRegistrationShareUrl(): string {
+  if (typeof window === 'undefined') return 'https://sspartcourier.online/technician-register';
+  return `${window.location.origin}/technician-register`;
+}
+
+export function getPartnerPortalShareUrl(role?: 'partner' | 'technician', partnerId?: string): string {
+  const origin = typeof window === 'undefined' ? 'https://sspartcourier.online' : window.location.origin;
+  const params = new URLSearchParams();
+  if (role === 'technician') params.set('role', 'technician');
+  if (partnerId) params.set('id', partnerId);
+  const qs = params.toString();
+  return `${origin}/delivery${qs ? `?${qs}` : ''}`;
 }

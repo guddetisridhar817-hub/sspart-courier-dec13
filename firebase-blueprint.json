@@ -224,7 +224,7 @@
         "status": {
           "type": "string",
           "description": "Lifecycle status of the booking.",
-          "enum": ["pending", "searching_rider", "accepted", "picked_up", "delivered", "completed", "cancelled"],
+          "enum": ["pending", "available", "searching_rider", "accepted", "picked_up", "out_for_delivery", "delivered", "completed", "cancelled"],
           "maxLength": 20
         },
         "createdAtLabel": {
@@ -317,6 +317,11 @@
           "type": "string",
           "format": "date-time",
           "description": "Timestamp when the parcel was picked up."
+        },
+        "outForDeliveryAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the rider went out for delivery."
         },
         "deliveredAt": {
           "type": "string",
@@ -481,7 +486,7 @@
         "notes": { "type": "string", "maxLength": 600 },
         "status": {
           "type": "string",
-          "enum": ["pending", "searching_rider", "accepted", "picked_up", "delivered", "completed", "cancelled"]
+          "enum": ["pending", "available", "searching_rider", "accepted", "picked_up", "out_for_delivery", "delivered", "completed", "cancelled"]
         },
         "acceptedByUid": { "type": "string", "maxLength": 128 },
         "acceptedByPartnerId": { "type": "string", "maxLength": 64 },
@@ -497,6 +502,7 @@
         "bikeNumber": { "type": "string", "maxLength": 40 },
         "acceptedAt": { "type": "string", "format": "date-time" },
         "pickedUpAt": { "type": "string", "format": "date-time" },
+        "outForDeliveryAt": { "type": "string", "format": "date-time" },
         "deliveredAt": { "type": "string", "format": "date-time" },
         "completedAt": { "type": "string", "format": "date-time" },
         "rating": { "type": "number" },
@@ -571,6 +577,28 @@
           "minLength": 2,
           "maxLength": 30
         },
+        "houseAddress": {
+          "type": "string",
+          "description": "Current residential house address of the delivery partner.",
+          "minLength": 3,
+          "maxLength": 400
+        },
+        "aadhaarDoc": {
+          "type": "string",
+          "description": "Permanent Firebase Storage URL or compressed data URL for Aadhaar Card (image/PDF)."
+        },
+        "licenseDoc": {
+          "type": "string",
+          "description": "Permanent Firebase Storage URL or compressed data URL for Driving License (image/PDF)."
+        },
+        "aadhaarDocType": {
+          "type": "string",
+          "enum": ["image", "pdf"]
+        },
+        "licenseDocType": {
+          "type": "string",
+          "enum": ["image", "pdf"]
+        },
         "passwordHash": {
           "type": "string",
           "description": "Salted PBKDF2-SHA256 hash of the rider login password.",
@@ -619,6 +647,122 @@
         "phone",
         "area",
         "bikeNumber",
+        "houseAddress",
+        "aadhaarDoc",
+        "licenseDoc",
+        "passwordHash",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Technician": {
+      "title": "Registered Home Service Technician",
+      "description": "Verified technician applicant with Aadhaar card, driving license, current house address, and live duty status.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Deterministic technician document ID (tech_<10-digit-phone>).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "partnerId": {
+          "type": "string",
+          "description": "Auto-generated S Spot Technician ID (TECH-XXXX).",
+          "minLength": 8,
+          "maxLength": 16,
+          "pattern": "^TECH-[0-9]{4}$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["technician"]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 15,
+          "pattern": "^[0-9]{10,15}$"
+        },
+        "specialty": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "specialtyTe": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "serviceId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "area": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "houseAddress": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 400
+        },
+        "bikeNumber": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "aadhaarDoc": {
+          "type": "string",
+          "description": "Permanent Firebase Storage URL or compressed data URL for Aadhaar Card (image/PDF)."
+        },
+        "licenseDoc": {
+          "type": "string",
+          "description": "Permanent Firebase Storage URL or compressed data URL for Driving License (image/PDF)."
+        },
+        "aadhaarDocType": {
+          "type": "string",
+          "enum": ["image", "pdf"]
+        },
+        "licenseDocType": {
+          "type": "string",
+          "enum": ["image", "pdf"]
+        },
+        "passwordHash": {
+          "type": "string",
+          "minLength": 100,
+          "maxLength": 140,
+          "pattern": "^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "maxLength": 20
+        },
+        "isOnline": {
+          "type": "boolean"
+        },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "lastLocationAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "partnerId",
+        "name",
+        "phone",
+        "specialty",
+        "area",
+        "houseAddress",
+        "aadhaarDoc",
+        "licenseDoc",
         "passwordHash",
         "status",
         "createdAt",
@@ -732,7 +876,7 @@
         "status": {
           "type": "string",
           "description": "Lifecycle status of the courier dispatch.",
-          "enum": ["pending", "searching_rider", "accepted", "picked_up", "delivered", "completed", "cancelled"],
+          "enum": ["pending", "available", "searching_rider", "accepted", "picked_up", "out_for_delivery", "delivered", "completed", "cancelled"],
           "maxLength": 20
         },
         "createdAtLabel": {
@@ -815,6 +959,11 @@
           "type": "string",
           "format": "date-time",
           "description": "Timestamp when the rider picked up the parcel."
+        },
+        "outForDeliveryAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the rider went out for delivery."
         },
         "deliveredAt": {
           "type": "string",
@@ -971,6 +1120,12 @@
         "$ref": "#/entities/DeliveryPartner"
       },
       "description": "Registered S Spot Courier delivery partner profiles keyed by rider_<10-digit-phone>, including live GPS coordinates and online status."
+    },
+    "/sspart_technicians/{techId}": {
+      "schema": {
+        "$ref": "#/entities/Technician"
+      },
+      "description": "Registered S Spot Courier home technicians with Aadhaar, Driving License, Current House Address, and Care approval status."
     },
     "/sspart_courier_dispatch/{dispatchId}": {
       "schema": {

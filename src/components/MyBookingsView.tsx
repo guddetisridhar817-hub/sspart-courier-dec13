@@ -45,8 +45,10 @@ export function MyBookingsView({
   const t = translations[lang];
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'accepted' | 'completed'>('all');
 
-  const isPendingLike = (s: BookingStatus) => s === 'pending' || s === 'searching_rider';
-  const isAcceptedLike = (s: BookingStatus) => s === 'accepted' || s === 'picked_up';
+  const isPendingLike = (s: BookingStatus) =>
+    s === 'pending' || s === 'available' || s === 'searching_rider';
+  const isAcceptedLike = (s: BookingStatus) =>
+    s === 'accepted' || s === 'picked_up' || s === 'out_for_delivery';
   const isCompletedLike = (s: BookingStatus) => s === 'delivered' || s === 'completed';
 
   const pendingCount = bookings.filter((b) => isPendingLike(b.status)).length;
@@ -62,6 +64,13 @@ export function MyBookingsView({
 
   const renderStatus = (status: BookingStatus) => {
     switch (status) {
+      case 'available':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700">
+            <Clock className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
+            <span>{t.statusAvailable}</span>
+          </span>
+        );
       case 'pending':
       case 'searching_rider':
         return (
@@ -81,10 +90,23 @@ export function MyBookingsView({
         return (
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700">
             <Bike className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
-            <span>{lang === 'te' ? 'పికప్ అయింది (On Way)' : 'Picked Up'}</span>
+            <span>{t.statusPickedUp}</span>
+          </span>
+        );
+      case 'out_for_delivery':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-orange-700">
+            <Bike className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
+            <span>{t.statusOutForDelivery}</span>
           </span>
         );
       case 'delivered':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
+            <span>{t.statusDelivered}</span>
+          </span>
+        );
       case 'completed':
         return (
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700">
@@ -295,37 +317,133 @@ export function MyBookingsView({
                       <p className="text-xs text-slate-500 pt-1 italic">&ldquo;{booking.notes}&rdquo;</p>
                     )}
 
-                    {(booking.acceptedByPartnerId || booking.acceptedByName || booking.acceptedByPhone) && (
-                      <div className="mt-2 p-3 rounded-2xl bg-blue-50/80 border border-blue-200/80 space-y-1.5 text-xs text-blue-950">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <Bike className="w-4 h-4 text-[#1D6FB8] shrink-0" />
-                            <span className="truncate font-semibold">
-                              {t.partnerAssignedLabel}: {booking.acceptedByName || 'S Spot Rider'}
-                              {booking.acceptedByPartnerId || booking.acceptedByBikeNumber ? (
-                                <>
-                                  {' '}(
-                                  {booking.acceptedByPartnerId && (
-                                    <span className="font-mono">{booking.acceptedByPartnerId}</span>
-                                  )}
-                                  {booking.acceptedByBikeNumber
-                                    ? `${booking.acceptedByPartnerId ? ' · ' : ''}${booking.acceptedByBikeNumber}`
-                                    : ''}
-                                  )
-                                </>
-                              ) : null}
-                            </span>
+                    {(booking.acceptedByPartnerId || booking.acceptedByName || booking.acceptedByPhone || isAcceptedLike(booking.status) || isCompletedLike(booking.status)) && (
+                      <div className="mt-2 p-3 rounded-2xl bg-blue-50/80 border border-blue-200/80 space-y-2 text-xs text-blue-950">
+                        {(booking.acceptedByPartnerId || booking.acceptedByName || booking.acceptedByPhone) && (
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Bike className="w-4 h-4 text-[#1D6FB8] shrink-0" />
+                              <span className="truncate font-semibold">
+                                {isCourier
+                                  ? t.partnerAssignedLabel
+                                  : lang === 'te'
+                                    ? 'టెక్నీషియన్'
+                                    : 'Technician'}
+                                : {booking.acceptedByName || (isCourier ? 'S Spot Rider' : 'S Spot Technician')}
+                                {booking.acceptedByPartnerId ||
+                                (booking.acceptedByBikeNumber &&
+                                  booking.acceptedByBikeNumber.toUpperCase() !== 'N/A' &&
+                                  booking.acceptedByBikeNumber.toUpperCase() !== 'NA') ? (
+                                  <>
+                                    {' '}(
+                                    {booking.acceptedByPartnerId && (
+                                      <span className="font-mono">{booking.acceptedByPartnerId}</span>
+                                    )}
+                                    {booking.acceptedByBikeNumber &&
+                                    booking.acceptedByBikeNumber.toUpperCase() !== 'N/A' &&
+                                    booking.acceptedByBikeNumber.toUpperCase() !== 'NA'
+                                      ? `${booking.acceptedByPartnerId ? ' · ' : ''}${booking.acceptedByBikeNumber}`
+                                      : ''}
+                                    )
+                                  </>
+                                ) : null}
+                              </span>
+                            </div>
+                            {booking.acceptedByPhone && (
+                              <a
+                                href={`tel:${booking.acceptedByPhone}`}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-mono font-bold tabular-nums shrink-0 transition-colors"
+                              >
+                                <Phone className="w-3 h-3" />
+                                <span>{booking.acceptedByPhone}</span>
+                              </a>
+                            )}
                           </div>
-                          {booking.acceptedByPhone && (
-                            <a
-                              href={`tel:${booking.acceptedByPhone}`}
-                              className="font-mono font-bold tabular-nums text-[#1D6FB8] underline shrink-0"
-                            >
-                              {booking.acceptedByPhone}
-                            </a>
-                          )}
-                        </div>
-                        {booking.pickupOtp && (booking.status === 'accepted' || booking.status === 'picked_up') && (
+                        )}
+
+                        {isCourier ? (
+                          (isAcceptedLike(booking.status) || isCompletedLike(booking.status)) && (
+                            <div className="grid grid-cols-4 gap-1 pt-1 text-[10px] font-bold text-center">
+                              {(
+                                [
+                                  {
+                                    key: 'accepted',
+                                    label: lang === 'te' ? 'యాక్సెప్ట్' : 'Accepted',
+                                    active: true,
+                                  },
+                                  {
+                                    key: 'picked_up',
+                                    label: lang === 'te' ? 'పికప్' : 'Picked Up',
+                                    active:
+                                      booking.status === 'picked_up' ||
+                                      booking.status === 'out_for_delivery' ||
+                                      isCompletedLike(booking.status),
+                                  },
+                                  {
+                                    key: 'out_for_delivery',
+                                    label: lang === 'te' ? 'బయలుదేరారు' : 'Out for Del.',
+                                    active:
+                                      booking.status === 'out_for_delivery' ||
+                                      isCompletedLike(booking.status),
+                                  },
+                                  {
+                                    key: 'delivered',
+                                    label: lang === 'te' ? 'డెలివరీ' : 'Delivered',
+                                    active: isCompletedLike(booking.status),
+                                  },
+                                ] as const
+                              ).map((step) => (
+                                <div
+                                  key={step.key}
+                                  className={`px-1 py-1 rounded-lg border ${
+                                    step.active
+                                      ? 'bg-emerald-600 text-white border-emerald-600'
+                                      : 'bg-white/80 text-slate-500 border-slate-200'
+                                  }`}
+                                >
+                                  {step.label}
+                                </div>
+                              ))}
+                            </div>
+                          )
+                        ) : (
+                          (isAcceptedLike(booking.status) || isCompletedLike(booking.status)) && (
+                            <div className="grid grid-cols-3 gap-1 pt-1 text-[10px] font-bold text-center">
+                              {(
+                                [
+                                  {
+                                    key: 'booked',
+                                    label: lang === 'te' ? 'బుక్ అయింది' : 'Booked',
+                                    active: true,
+                                  },
+                                  {
+                                    key: 'accepted',
+                                    label: lang === 'te' ? 'యాక్సెప్ట్ అయింది' : 'Accepted',
+                                    active: true,
+                                  },
+                                  {
+                                    key: 'completed',
+                                    label: lang === 'te' ? 'పూర్తయింది' : 'Completed',
+                                    active: isCompletedLike(booking.status),
+                                  },
+                                ] as const
+                              ).map((step) => (
+                                <div
+                                  key={step.key}
+                                  className={`px-1 py-1 rounded-lg border ${
+                                    step.active
+                                      ? 'bg-emerald-600 text-white border-emerald-600'
+                                      : 'bg-white/80 text-slate-500 border-slate-200'
+                                  }`}
+                                >
+                                  {step.label}
+                                </div>
+                              ))}
+                            </div>
+                          )
+                        )}
+
+                        {booking.pickupOtp && isAcceptedLike(booking.status) && (
                           <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg w-fit">
                             <KeyRound className="w-3.5 h-3.5 text-amber-700" />
                             <span>
@@ -373,7 +491,7 @@ export function MyBookingsView({
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {isCourier &&
-                      (booking.status === 'accepted' || booking.status === 'picked_up') &&
+                      isAcceptedLike(booking.status) &&
                       (booking.acceptedByUid || booking.acceptedByPartnerId || booking.acceptedByName) &&
                       onTrackBooking && (
                         <button
@@ -397,7 +515,7 @@ export function MyBookingsView({
                           <span>{t.rateServiceBtn}</span>
                         </button>
                       )}
-                    {booking.status === 'pending' && (
+                    {isPendingLike(booking.status) && (
                       <button
                         type="button"
                         onClick={() => onCancelBooking(booking.id, booking.docId)}

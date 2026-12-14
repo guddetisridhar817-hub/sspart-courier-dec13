@@ -5,6 +5,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -25,21 +29,25 @@ service cloud.firestore {
         'partnerUid', 'partnerId', 'partnerName', 'partnerPhone', 'partnerBikeNumber',
         'riderUid', 'riderId', 'riderName', 'riderPhone', 'bikeNumber',
         'acceptedAt', 'acceptedAtMs', 'pickedUpAt', 'pickedUpAtMs',
+        'outForDeliveryAt', 'outForDeliveryAtMs',
         'deliveredAt', 'deliveredAtMs', 'completedAt', 'completedAtMs',
         'rating', 'ratingTags', 'ratingComment', 'ratedAt',
         'updatedAt', 'updatedAtMs'
       ]) && (
         (
-          (!('status' in resource.data) || resource.data.status in ['pending', 'Pending', 'searching_rider', 'new']) &&
+          (!('status' in resource.data) || resource.data.status in ['pending', 'Pending', 'available', 'searching_rider', 'new']) &&
           request.resource.data.status == 'accepted'
         ) || (
           resource.data.status == 'accepted' &&
           request.resource.data.status == 'picked_up'
         ) || (
           resource.data.status in ['accepted', 'picked_up'] &&
+          request.resource.data.status == 'out_for_delivery'
+        ) || (
+          resource.data.status in ['pending', 'available', 'searching_rider', 'accepted', 'picked_up', 'out_for_delivery'] &&
           request.resource.data.status in ['delivered', 'completed']
         ) || (
-          resource.data.status in ['pending', 'Pending', 'searching_rider', 'new'] &&
+          resource.data.status in ['pending', 'Pending', 'available', 'searching_rider', 'new'] &&
           request.resource.data.status == 'cancelled'
         ) || (
           resource.data.status in ['delivered', 'completed'] &&
@@ -69,9 +77,9 @@ service cloud.firestore {
 
     match /bookings/{bookingId} {
       allow get: if isValidId(bookingId);
-      allow list: if resource.data.status in ['pending', 'searching_rider', 'accepted', 'picked_up', 'delivered', 'completed', 'cancelled'];
+      allow list: if resource.data.status in ['pending', 'available', 'searching_rider', 'accepted', 'picked_up', 'out_for_delivery', 'delivered', 'completed', 'cancelled'];
       allow create: if isValidId(bookingId) &&
-        request.resource.data.status in ['pending', 'searching_rider'] &&
+        request.resource.data.status in ['pending', 'available', 'searching_rider'] &&
         !('acceptedByUid' in request.resource.data) &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time;
@@ -81,13 +89,13 @@ service cloud.firestore {
 
     match /sspart_bookings/{bookingId} {
       allow get: if isValidId(bookingId);
-      allow list: if resource.data.status in ['pending', 'searching_rider', 'accepted', 'picked_up', 'delivered', 'completed', 'cancelled'];
+      allow list: if resource.data.status in ['pending', 'available', 'searching_rider', 'accepted', 'picked_up', 'out_for_delivery', 'delivered', 'completed', 'cancelled'];
       allow create: if isValidId(bookingId) &&
         request.resource.data.ownerUid is string &&
         request.resource.data.ownerUid.matches('^cust_[a-zA-Z0-9_\\-]+$') &&
         request.resource.data.phone is string &&
         request.resource.data.phone.matches('^[0-9]{10,15}$') &&
-        request.resource.data.status in ['pending', 'searching_rider'] &&
+        request.resource.data.status in ['pending', 'available', 'searching_rider'] &&
         !('acceptedByUid' in request.resource.data) &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time;
@@ -97,11 +105,11 @@ service cloud.firestore {
 
     match /sspart_courier_dispatch/{dispatchId} {
       allow get: if isValidId(dispatchId);
-      allow list: if resource.data.status in ['pending', 'searching_rider', 'accepted', 'picked_up', 'delivered', 'completed', 'cancelled'];
+      allow list: if resource.data.status in ['pending', 'available', 'searching_rider', 'accepted', 'picked_up', 'out_for_delivery', 'delivered', 'completed', 'cancelled'];
       allow create: if isValidId(dispatchId) &&
         request.resource.data.ownerUid is string &&
         request.resource.data.ownerUid.matches('^cust_[a-zA-Z0-9_\\-]+$') &&
-        request.resource.data.status in ['pending', 'searching_rider'] &&
+        request.resource.data.status in ['pending', 'available', 'searching_rider'] &&
         !('acceptedByUid' in request.resource.data) &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time;
@@ -115,8 +123,28 @@ service cloud.firestore {
       allow create: if isValidId(userId) &&
         request.resource.data.partnerId is string &&
         request.resource.data.partnerId.matches('^SSP-[0-9]{4}$') &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() >= 1 &&
+        request.resource.data.name.size() <= 100 &&
         request.resource.data.phone is string &&
         request.resource.data.phone.matches('^[0-9]{10,15}$') &&
+        request.resource.data.area is string &&
+        request.resource.data.area.size() >= 1 &&
+        request.resource.data.area.size() <= 120 &&
+        request.resource.data.bikeNumber is string &&
+        request.resource.data.bikeNumber.size() >= 2 &&
+        request.resource.data.bikeNumber.size() <= 30 &&
+        request.resource.data.houseAddress is string &&
+        request.resource.data.houseAddress.size() >= 3 &&
+        request.resource.data.houseAddress.size() <= 400 &&
+        request.resource.data.aadhaarDoc is string &&
+        request.resource.data.aadhaarDoc.size() >= 10 &&
+        request.resource.data.aadhaarDoc.size() <= 380000 &&
+        request.resource.data.licenseDoc is string &&
+        request.resource.data.licenseDoc.size() >= 10 &&
+        request.resource.data.licenseDoc.size() <= 380000 &&
+        (!('aadhaarDocType' in request.resource.data) || request.resource.data.aadhaarDocType in ['image', 'pdf']) &&
+        (!('licenseDocType' in request.resource.data) || request.resource.data.licenseDocType in ['image', 'pdf']) &&
         request.resource.data.passwordHash is string &&
         request.resource.data.passwordHash.matches('^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$') &&
         request.resource.data.status == 'pending' &&
@@ -126,16 +154,82 @@ service cloud.firestore {
       allow update: if isValidId(userId) &&
         request.resource.data.createdAt == resource.data.createdAt &&
         request.resource.data.uid == resource.data.uid &&
-        request.resource.data.passwordHash == resource.data.passwordHash &&
         request.resource.data.updatedAt == request.time && (
-          (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isOnline', 'updatedAt'])) ||
           (
+            request.resource.data.passwordHash == resource.data.passwordHash &&
+            request.resource.data.status in ['pending', 'approved', 'rejected'] &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isOnline', 'updatedAt'])
+          ) ||
+          (
+            request.resource.data.passwordHash == resource.data.passwordHash &&
             resource.data.status == 'approved' &&
             request.resource.data.status == resource.data.status &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isOnline', 'lat', 'lng', 'lastLocationAt', 'updatedAt'])
+          ) ||
+          (
+            request.resource.data.status == resource.data.status &&
+            request.resource.data.passwordHash is string &&
+            request.resource.data.passwordHash.matches('^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$') &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['passwordHash', 'updatedAt'])
           )
         );
       allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /sspart_technicians/{techId} {
+      allow get: if isValidId(techId);
+      allow list: if resource.data.status in ['pending', 'approved', 'rejected'];
+      allow create: if isValidId(techId) &&
+        request.resource.data.partnerId is string &&
+        request.resource.data.partnerId.matches('^TECH-[0-9]{4}$') &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() >= 1 &&
+        request.resource.data.name.size() <= 100 &&
+        request.resource.data.phone is string &&
+        request.resource.data.phone.matches('^[0-9]{10,15}$') &&
+        request.resource.data.area is string &&
+        request.resource.data.area.size() >= 1 &&
+        request.resource.data.area.size() <= 120 &&
+        request.resource.data.houseAddress is string &&
+        request.resource.data.houseAddress.size() >= 3 &&
+        request.resource.data.houseAddress.size() <= 400 &&
+        request.resource.data.aadhaarDoc is string &&
+        request.resource.data.aadhaarDoc.size() >= 10 &&
+        request.resource.data.aadhaarDoc.size() <= 380000 &&
+        request.resource.data.licenseDoc is string &&
+        request.resource.data.licenseDoc.size() >= 10 &&
+        request.resource.data.licenseDoc.size() <= 380000 &&
+        (!('aadhaarDocType' in request.resource.data) || request.resource.data.aadhaarDocType in ['image', 'pdf']) &&
+        (!('licenseDocType' in request.resource.data) || request.resource.data.licenseDocType in ['image', 'pdf']) &&
+        request.resource.data.passwordHash is string &&
+        request.resource.data.passwordHash.matches('^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$') &&
+        request.resource.data.status == 'pending' &&
+        (!('isOnline' in request.resource.data) || request.resource.data.isOnline == false) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isValidId(techId) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.updatedAt == request.time && (
+          (
+            request.resource.data.passwordHash == resource.data.passwordHash &&
+            request.resource.data.status in ['pending', 'approved', 'rejected'] &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isOnline', 'updatedAt'])
+          ) ||
+          (
+            request.resource.data.passwordHash == resource.data.passwordHash &&
+            resource.data.status == 'approved' &&
+            request.resource.data.status == resource.data.status &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isOnline', 'lat', 'lng', 'lastLocationAt', 'updatedAt'])
+          ) ||
+          (
+            request.resource.data.status == resource.data.status &&
+            request.resource.data.passwordHash is string &&
+            request.resource.data.passwordHash.matches('^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$') &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['passwordHash', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(techId);
     }
 
     match /customers/{customerId} {
@@ -143,7 +237,7 @@ service cloud.firestore {
         isAdmin() ||
         (customerId.matches('^cust_[a-zA-Z0-9_\\-]+$') && (resource == null || resource.data.uid == customerId))
       );
-      allow list: if isAdmin() && resource.data.uid is string;
+      allow list: if resource.data.uid is string;
       allow create: if isValidId(customerId) &&
         request.resource.data.uid == customerId &&
         request.resource.data.createdAt == request.time &&

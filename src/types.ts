@@ -3,6 +3,7 @@ export type Lang = 'te' | 'en';
 export type ViewMode =
   | 'customer'
   | 'technicians'
+  | 'tech-register'
   | 'my-bookings'
   | 'profile'
   | 'partner'
@@ -13,9 +14,11 @@ export type CourierMode = 'SpotDelivery' | 'Courier' | 'SameDayDelivery';
 
 export type BookingStatus =
   | 'pending'
+  | 'available'
   | 'searching_rider'
   | 'accepted'
   | 'picked_up'
+  | 'out_for_delivery'
   | 'delivered'
   | 'completed'
   | 'cancelled';
@@ -103,14 +106,26 @@ export interface Booking {
   bookingEpoch?: number;
 }
 
+export type DualTestRoleFilter = 'all' | 'partner' | 'technician';
+
 export interface PartnerProfile {
   docId?: string;
   uid: string;
   partnerId: string;
+  role?: 'partner' | 'technician';
+  isDualRoleTest?: boolean;
   name: string;
   phone: string;
   area: string;
   bikeNumber: string;
+  specialty?: string;
+  specialtyTe?: string;
+  serviceId?: string;
+  houseAddress?: string;
+  aadhaarDoc?: string;
+  licenseDoc?: string;
+  aadhaarDocType?: 'image' | 'pdf';
+  licenseDocType?: 'image' | 'pdf';
   passwordHash: string;
   status: 'pending' | 'approved' | 'rejected';
   isOnline?: boolean;
@@ -127,6 +142,12 @@ export interface CourierDispatch {
   bookingId: string;
   trackingId?: string;
   ownerUid: string;
+  bookingType?: 'courier' | 'service';
+  serviceId?: string;
+  serviceEn?: string;
+  serviceTe?: string;
+  timeSlot?: string;
+  address?: string;
   customerName?: string;
   customerPhone?: string;
   pickup?: string;

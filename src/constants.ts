@@ -38,6 +38,11 @@ import type {Coord, SavedAddress, ServiceItem, UserProfile} from './types';
 
 export const CARE_PHONE = '9491954341';
 export const CARE_DEV_PHONE = '9491954341';
+export const PARTNER_TEST_PHONE = '9059415231';
+export const PARTNER_TEST_PASSWORD = '123456';
+export const PARTNER_TEST_UID = 'partner_test_9059415231';
+export const PARTNER_TEST_ID = 'SSP-9059';
+export const PARTNER_TEST_TECH_ID = 'TECH-9059';
 
 export const BRAND_LOGO_URL = '/assets/aistudio/file_0000000068c88211a2fe9429e85bc7a7_a154461b.png';
 export const HERO_BANNER_IMAGE_URL = '/assets/aistudio/file_0000000005288211afd95a4848ce352a_4e5e606f.png';
@@ -108,6 +113,76 @@ export const EXTRA_LOCALITY_COORDS: Record<string, Coord> = {
   koti: {lat: 17.3834, lng: 78.4864},
   mehdipatnam: {lat: 17.3958, lng: 78.4312},
   shamshabad: {lat: 17.2544, lng: 78.4048},
+  kondapur: {lat: 17.4622, lng: 78.3568},
+  attapur: {lat: 17.3679, lng: 78.4307},
+  chaitanyapuri: {lat: 17.3694, lng: 78.5349},
+  kothapet: {lat: 17.3728, lng: 78.5446},
+  nagole: {lat: 17.3792, lng: 78.5608},
+  tarnaka: {lat: 17.4279, lng: 78.5324},
+  habsiguda: {lat: 17.4193, lng: 78.5413},
+  nacharam: {lat: 17.4288, lng: 78.5586},
+  ecil: {lat: 17.4694, lng: 78.5698},
+  kompally: {lat: 17.5378, lng: 78.4847},
+  alwal: {lat: 17.4986, lng: 78.5042},
+  sainikpuri: {lat: 17.4844, lng: 78.5453},
+  nizampet: {lat: 17.5159, lng: 78.3823},
+  bachupally: {lat: 17.5472, lng: 78.3746},
+  manikonda: {lat: 17.4054, lng: 78.3835},
+  tolichowki: {lat: 17.3982, lng: 78.4146},
+  malakpet: {lat: 17.3738, lng: 78.5041},
+  champapet: {lat: 17.3459, lng: 78.5161},
+  'bn reddy': {lat: 17.3193, lng: 78.5621},
+  'b.n. reddy': {lat: 17.3193, lng: 78.5621},
+  meerpet: {lat: 17.3173, lng: 78.5262},
+  almasguda: {lat: 17.3081, lng: 78.5321},
+  badangpet: {lat: 17.3025, lng: 78.5284},
+  balapur: {lat: 17.3046, lng: 78.5082},
+  bowenpally: {lat: 17.4696, lng: 78.4775},
+  somajiguda: {lat: 17.4242, lng: 78.4596},
+  panjagutta: {lat: 17.4262, lng: 78.4512},
+  khairatabad: {lat: 17.4106, lng: 78.4609},
+  nampally: {lat: 17.3902, lng: 78.4673},
+  himayatnagar: {lat: 17.4018, lng: 78.4847},
+  narayanaguda: {lat: 17.3976, lng: 78.4912},
+  amberpet: {lat: 17.3917, lng: 78.5167},
+  malkajgiri: {lat: 17.4481, lng: 78.5321},
+  balanagar: {lat: 17.4664, lng: 78.4452},
+  moosapet: {lat: 17.4694, lng: 78.4239},
+  erragadda: {lat: 17.4547, lng: 78.4342},
+  'sr nagar': {lat: 17.4426, lng: 78.4421},
+  yousufguda: {lat: 17.4346, lng: 78.4265},
+  chandanagar: {lat: 17.4926, lng: 78.3278},
+  lingampally: {lat: 17.4932, lng: 78.3183},
+  nallagandla: {lat: 17.4682, lng: 78.3086},
+  kokapet: {lat: 17.3924, lng: 78.3323},
+  narsingi: {lat: 17.3866, lng: 78.3563},
+  'financial district': {lat: 17.4191, lng: 78.3422},
+  madinaguda: {lat: 17.4935, lng: 78.3401},
+  hafeezpet: {lat: 17.4792, lng: 78.3564},
+  boduppal: {lat: 17.4126, lng: 78.5844},
+  peerzadiguda: {lat: 17.4071, lng: 78.5973},
+  ramanthapur: {lat: 17.3941, lng: 78.5393},
+  karmanghat: {lat: 17.3405, lng: 78.5349},
+  saroornagar: {lat: 17.3564, lng: 78.5305},
+  saidabad: {lat: 17.3602, lng: 78.5089},
+  'pedda amberpet': {lat: 17.3198, lng: 78.6458},
+  ibrahimpatnam: {lat: 17.1904, lng: 78.6477},
+  'vaidehi nagar': {lat: 17.3268, lng: 78.5562},
+  'వైదేహి నగర్': {lat: 17.3268, lng: 78.5562},
+  హయత్నగర్: {lat: 17.3266, lng: 78.6056},
+  చైతన్యపురి: {lat: 17.3694, lng: 78.5349},
+  కొత్తపేట: {lat: 17.3728, lng: 78.5446},
+  నాగోల్: {lat: 17.3792, lng: 78.5608},
+  తార్నాక: {lat: 17.4279, lng: 78.5324},
+  హబ్సిగూడ: {lat: 17.4193, lng: 78.5413},
+  కొండాపూర్: {lat: 17.4622, lng: 78.3568},
+  అత్తాపూర్: {lat: 17.3679, lng: 78.4307},
+  మణికొండ: {lat: 17.4054, lng: 78.3835},
+  టోలిచౌకి: {lat: 17.3982, lng: 78.4146},
+  మలక్‌పేట్: {lat: 17.3738, lng: 78.5041},
+  మీర్‌పేట్: {lat: 17.3173, lng: 78.5262},
+  కొంపల్లి: {lat: 17.5378, lng: 78.4847},
+  మల్కాజిగిరి: {lat: 17.4481, lng: 78.5321},
 };
 
 export const TIME_SLOTS: {id: string; te: string; en: string}[] = [
@@ -427,17 +502,21 @@ export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: numb
   return Math.round(6371 * c * 10) / 10;
 }
 
-export function resolveLocalityCoord(input?: string): Coord {
-  if (!input) return DEFAULT_HYD_COORD;
+export function tryResolveLocalityCoord(input?: string): Coord | null {
+  if (!input) return null;
   const clean = input.trim().toLowerCase();
-  if (!clean) return DEFAULT_HYD_COORD;
+  if (!clean) return null;
   for (const [k, coord] of Object.entries(LOCALITY_COORDS)) {
     if (clean.includes(k.toLowerCase())) return coord;
   }
   for (const [k, coord] of Object.entries(EXTRA_LOCALITY_COORDS)) {
     if (clean.includes(k.toLowerCase())) return coord;
   }
-  return DEFAULT_HYD_COORD;
+  return null;
+}
+
+export function resolveLocalityCoord(input?: string): Coord {
+  return tryResolveLocalityCoord(input) ?? DEFAULT_HYD_COORD;
 }
 
 export function generateOtp(): string {

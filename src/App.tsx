@@ -1,9 +1,12 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  ArrowLeft,
+  Bike,
   CheckCircle2,
   ClipboardList,
   Headphones,
   Home,
+  Languages,
   LayoutGrid,
   Phone,
   ShieldCheck,
@@ -20,10 +23,12 @@ import {HomeView} from './components/HomeView';
 import {LiveTrackingModal} from './components/LiveTrackingModal';
 import {MenuModal} from './components/MenuModal';
 import {MyBookingsView} from './components/MyBookingsView';
+import {PartnerPortalChooserModal} from './components/PartnerPortalChooserModal';
 import {PartnerPortalView} from './components/PartnerPortalView';
 import {ProfileView} from './components/ProfileView';
 import {RatingModal} from './components/RatingModal';
 import {SpotCourierModal} from './components/SpotCourierModal';
+import {TechnicianRegisterView} from './components/TechnicianRegisterView';
 import {TechniciansPage} from './components/TechniciansPage';
 import {
   CARE_PHONE,
@@ -31,6 +36,11 @@ import {
   DEFAULT_ADDRESSES,
   DEFAULT_USER_PROFILE,
   generateOtp,
+  PARTNER_TEST_ID,
+  PARTNER_TEST_PASSWORD,
+  PARTNER_TEST_PHONE,
+  PARTNER_TEST_TECH_ID,
+  PARTNER_TEST_UID,
   resolveLocalityCoord,
   RIDEGO_LOGO_URL,
   SERVICES,
@@ -44,6 +54,7 @@ import {
   buildDispatchPayload,
   buildLegacyBookingPayload,
   buildPartnerPayload,
+  buildTechnicianPayload,
   collection,
   CUSTOMERS_COLLECTION,
   db,
@@ -65,8 +76,10 @@ import {
   SSPART_BOOKINGS_COLLECTION,
   SSPART_COURIER_DISPATCH_COLLECTION,
   SSPART_PARTNERS_COLLECTION,
+  SSPART_TECHNICIANS_COLLECTION,
   syncCustomerDirectory,
   updateDoc,
+  uploadKycDocument,
   where,
   writeBatch,
 } from './firebase';
@@ -78,6 +91,7 @@ import type {
   CourierDispatch,
   CourierMode,
   CustomerRecord,
+  DualTestRoleFilter,
   Lang,
   PartnerProfile,
   SavedAddress,
@@ -94,9 +108,9 @@ import {
   triggerAlertVibration,
 } from './utils/audio';
 import {hashPartnerPassword, verifyPartnerPassword} from './utils/crypto';
+import type {PreparedKycDocument} from './utils/imageCompress';
 import {
   getCanonicalPathForView,
-  isDeliveryPortalPathname,
   normalizePathname,
   resolveViewFromLocation,
 } from './utils/routing';
@@ -119,9 +133,11 @@ interface BookingModalPrefill {
 
 const VALID_BOOKING_STATUSES: BookingStatus[] = [
   'pending',
+  'available',
   'searching_rider',
   'accepted',
   'picked_up',
+  'out_for_delivery',
   'delivered',
   'completed',
   'cancelled',
@@ -133,40 +149,21 @@ export function App() {
   const [lang, setLang] = useState<Lang>(() => loadFromStorage<Lang>(STORAGE_KEYS.lang, 'te'));
   const t = translations[lang];
 
-  const [isDeliveryPortal, setIsDeliveryPortal] = useState<boolean>(() =>
-    typeof window !== 'undefined'
-      ? isDeliveryPortalPathname(window.location.pathname, window.location.search)
-      : false
-  );
   const [view, setViewState] = useState<ViewMode>(() => resolveViewFromLocation());
-  const setView = useCallback(
-    (nextView: ViewMode) => {
-      if (isDeliveryPortal) {
-        setViewState('partner');
-        return;
+  const isDeliveryPortal = view === 'partner';
+  const setView = useCallback((nextView: ViewMode) => {
+    setViewState(nextView);
+    if (typeof window !== 'undefined') {
+      const nextPath = getCanonicalPathForView(nextView, window.location.pathname);
+      if (normalizePathname(window.location.pathname) !== nextPath || window.location.search) {
+        window.history.pushState(null, '', nextPath);
       }
-      if (nextView === 'partner') {
-        return;
-      }
-      setViewState(nextView);
-      if (typeof window !== 'undefined') {
-        const nextPath = getCanonicalPathForView(nextView, window.location.pathname);
-        if (normalizePathname(window.location.pathname) !== nextPath) {
-          window.history.pushState(null, '', nextPath);
-        }
-      }
-    },
-    [isDeliveryPortal]
-  );
+    }
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const handlePopState = () => {
-      const deliveryRoute = isDeliveryPortalPathname(
-        window.location.pathname,
-        window.location.search
-      );
-      setIsDeliveryPortal(deliveryRoute);
       setViewState(resolveViewFromLocation(window.location.pathname, window.location.search));
     };
     window.addEventListener('popstate', handlePopState);
@@ -198,6 +195,7 @@ export function App() {
   const [partners, setPartners] = useState<PartnerProfile[]>(() =>
     loadFromStorage<PartnerProfile[]>(STORAGE_KEYS.partners, [])
   );
+  const [technicians, setTechnicians] = useState<PartnerProfile[]>([]);
   const [dispatches, setDispatches] = useState<CourierDispatch[]>([]);
   const [livePendingBookingsDispatches, setLivePendingBookingsDispatches] = useState<CourierDispatch[]>([]);
   const [liveMyLegacyDispatches, setLiveMyLegacyDispatches] = useState<CourierDispatch[]>([]);
@@ -209,6 +207,7 @@ export function App() {
   const [partnerSession, setPartnerSession] = useState<PartnerProfile | null>(() =>
     loadFromStorage<PartnerProfile | null>(STORAGE_KEYS.partnerSession, null)
   );
+  const [testPortalRole, setTestPortalRole] = useState<DualTestRoleFilter>('all');
 
   const [riderCoords, setRiderCoords] = useState<Coord | null>(null);
   const [riderGpsStatus, setRiderGpsStatus] = useState<
@@ -218,6 +217,11 @@ export function App() {
   const [showSpotCourierModal, setShowSpotCourierModal] = useState(false);
   const [showMenuModal, setShowMenuModal] = useState(false);
   const [showAppInfoRates, setShowAppInfoRates] = useState(false);
+  const [showPartnerPortalChooser, setShowPartnerPortalChooser] = useState(false);
+  const [partnerAuthTabRequest, setPartnerAuthTabRequest] = useState<{
+    tab: 'login' | 'register';
+    nonce: number;
+  } | null>(null);
   const [bookingPrefill, setBookingPrefill] = useState<BookingModalPrefill | null>(null);
   const [pendingLoginBooking, setPendingLoginBooking] = useState<BookingModalPrefill | null>(null);
   const [showBookingSignInPrompt, setShowBookingSignInPrompt] = useState(false);
@@ -240,6 +244,7 @@ export function App() {
   const [activeAlertBooking, setActiveAlertBooking] = useState<Booking | null>(null);
   const knownPendingIdsRef = useRef<Set<string>>(new Set());
   const firstBookingsLoadRef = useRef(true);
+  const lastPartnerGpsWriteRef = useRef(0);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -252,12 +257,23 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = lang;
+    }
     try {
       localStorage.setItem(STORAGE_KEYS.lang, JSON.stringify(lang));
     } catch {
       // Ignore storage errors
     }
   }, [lang]);
+
+  const handleToggleLanguage = useCallback(() => {
+    setLang((prev) => {
+      const next: Lang = prev === 'te' ? 'en' : 'te';
+      showToast(next === 'te' ? 'భాష తెలుగులోకి మార్చబడింది' : 'Language switched to English');
+      return next;
+    });
+  }, [showToast]);
 
   useEffect(() => {
     try {
@@ -285,7 +301,12 @@ export function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEYS.partners, JSON.stringify(partners));
+      const compactPartners = partners.map((p) => ({
+        ...p,
+        aadhaarDoc: p.aadhaarDoc?.startsWith('data:') ? undefined : p.aadhaarDoc,
+        licenseDoc: p.licenseDoc?.startsWith('data:') ? undefined : p.licenseDoc,
+      }));
+      localStorage.setItem(STORAGE_KEYS.partners, JSON.stringify(compactPartners));
     } catch {
       // Ignore storage errors
     }
@@ -332,7 +353,7 @@ export function App() {
     const qBookings = query(
       collection(db, SSPART_BOOKINGS_COLLECTION),
       where('status', 'in', VALID_BOOKING_STATUSES),
-      limit(120)
+      limit(250)
     );
     const unsub = onSnapshot(
       qBookings,
@@ -346,7 +367,7 @@ export function App() {
         if (firstBookingsLoadRef.current) {
           firstBookingsLoadRef.current = false;
           mapped.forEach((b) => {
-            if (b.status === 'pending') {
+            if (b.status === 'pending' || b.status === 'available') {
               knownPendingIdsRef.current.add(b.docId || String(b.id));
             }
           });
@@ -355,7 +376,7 @@ export function App() {
 
         const newlyPending = mapped.find((b) => {
           const key = b.docId || String(b.id);
-          if (b.status === 'pending' && !knownPendingIdsRef.current.has(key)) {
+          if ((b.status === 'pending' || b.status === 'available') && !knownPendingIdsRef.current.has(key)) {
             knownPendingIdsRef.current.add(key);
             return true;
           }
@@ -384,7 +405,7 @@ export function App() {
     const qLegacyBookings = query(
       collection(db, BOOKINGS_COLLECTION),
       where('status', 'in', VALID_BOOKING_STATUSES),
-      limit(120)
+      limit(250)
     );
     const unsub = onSnapshot(
       qLegacyBookings,
@@ -404,7 +425,7 @@ export function App() {
   const partnerSessionKey = partnerSession?.uid || partnerSession?.partnerId || '';
 
   useEffect(() => {
-    if (!isDeliveryPortal && !(view === 'admin' && isCareAuthenticated)) {
+    if (view !== 'partner' && !(view === 'admin' && isCareAuthenticated)) {
       return;
     }
     const qPartners = query(
@@ -416,17 +437,22 @@ export function App() {
       qPartners,
       (snap) => {
         const list = snap.docs
-          .map((d) => mapPartnerDoc(d))
+          .map((d) => mapPartnerDoc(d, 'partner'))
           .filter((p): p is PartnerProfile => Boolean(p));
         setPartners(list);
-        if (partnerSessionKey) {
+        if (partnerSessionKey && partnerSessionKey !== PARTNER_TEST_UID) {
           const updated = list.find(
             (p) => p.uid === partnerSessionKey || p.partnerId === partnerSessionKey
           );
           if (updated) {
             setPartnerSession(updated);
             try {
-              localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(updated));
+              const compactSession = {
+                ...updated,
+                aadhaarDoc: updated.aadhaarDoc?.startsWith('data:') ? undefined : updated.aadhaarDoc,
+                licenseDoc: updated.licenseDoc?.startsWith('data:') ? undefined : updated.licenseDoc,
+              };
+              localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(compactSession));
             } catch {
               // Ignore storage errors
             }
@@ -438,13 +464,59 @@ export function App() {
       }
     );
     return () => unsub();
-  }, [isDeliveryPortal, view, isCareAuthenticated, partnerSessionKey]);
+  }, [view, isCareAuthenticated, partnerSessionKey]);
+
+  useEffect(() => {
+    if (
+      view !== 'partner' &&
+      view !== 'tech-register' &&
+      !(view === 'admin' && isCareAuthenticated)
+    ) {
+      return;
+    }
+    const qTechs = query(
+      collection(db, SSPART_TECHNICIANS_COLLECTION),
+      where('status', 'in', VALID_PARTNER_STATUSES),
+      limit(150)
+    );
+    const unsub = onSnapshot(
+      qTechs,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => mapPartnerDoc(d, 'technician'))
+          .filter((p): p is PartnerProfile => Boolean(p));
+        setTechnicians(list);
+        if (partnerSessionKey && partnerSessionKey !== PARTNER_TEST_UID) {
+          const updated = list.find(
+            (p) => p.uid === partnerSessionKey || p.partnerId === partnerSessionKey
+          );
+          if (updated) {
+            setPartnerSession(updated);
+            try {
+              const compactSession = {
+                ...updated,
+                aadhaarDoc: updated.aadhaarDoc?.startsWith('data:') ? undefined : updated.aadhaarDoc,
+                licenseDoc: updated.licenseDoc?.startsWith('data:') ? undefined : updated.licenseDoc,
+              };
+              localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(compactSession));
+            } catch {
+              // Ignore storage errors
+            }
+          }
+        }
+      },
+      (err) => {
+        console.error('Firestore technicians listener error (sspart_technicians):', err);
+      }
+    );
+    return () => unsub();
+  }, [view, isCareAuthenticated, partnerSessionKey]);
 
   useEffect(() => {
     const qDispatches = query(
       collection(db, SSPART_COURIER_DISPATCH_COLLECTION),
       where('status', 'in', VALID_BOOKING_STATUSES),
-      limit(100)
+      limit(250)
     );
     const unsub = onSnapshot(
       qDispatches,
@@ -462,8 +534,16 @@ export function App() {
     return () => unsub();
   }, []);
 
+  const partnerSessionUid = partnerSession?.uid;
+  const partnerSessionIdCode = partnerSession?.partnerId;
+  const partnerSessionStatus = partnerSession?.status;
+  const partnerSessionDocId = partnerSession?.docId;
+  const partnerSessionIsOnline = partnerSession?.isOnline;
+  const partnerSessionRole = partnerSession?.role;
+  const partnerSessionArea = partnerSession?.area;
+
   useEffect(() => {
-    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') {
+    if (view !== 'partner' || !partnerSessionUid || partnerSessionStatus !== 'approved') {
       setLivePendingBookingsDispatches([]);
       setLiveMyLegacyDispatches([]);
       setBookingsListenerError(null);
@@ -471,8 +551,8 @@ export function App() {
     }
     const qPendingBookings = query(
       collection(db, BOOKINGS_COLLECTION),
-      where('status', '==', 'pending'),
-      limit(100)
+      where('status', 'in', ['pending', 'available', 'searching_rider']),
+      limit(200)
     );
     const unsubPending = onSnapshot(
       qPendingBookings,
@@ -484,16 +564,15 @@ export function App() {
         setLivePendingBookingsDispatches(mapped);
       },
       (err) => {
-        const msg = err instanceof Error ? err.message : String(err);
         console.error('Delivery Boy live bookings listener error (bookings pending):', err);
-        setBookingsListenerError(msg);
+        setBookingsListenerError(t.partnerSyncWarningToast);
       }
     );
 
     const qMyBookings = query(
       collection(db, BOOKINGS_COLLECTION),
-      where('status', 'in', ['accepted', 'picked_up', 'delivered', 'completed']),
-      limit(100)
+      where('status', 'in', ['accepted', 'picked_up', 'out_for_delivery', 'delivered', 'completed']),
+      limit(200)
     );
     const unsubMine = onSnapshot(
       qMyBookings,
@@ -502,8 +581,8 @@ export function App() {
           .map((d) => mapDispatchDoc(d))
           .filter(
             (d) =>
-              d.acceptedByUid === partnerSession.uid ||
-              d.acceptedByPartnerId === partnerSession.partnerId
+              d.acceptedByUid === partnerSessionUid ||
+              (partnerSessionIdCode && d.acceptedByPartnerId === partnerSessionIdCode)
           )
           .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
         setLiveMyLegacyDispatches(mapped);
@@ -517,7 +596,7 @@ export function App() {
       unsubPending();
       unsubMine();
     };
-  }, [isDeliveryPortal, partnerSession]);
+  }, [view, partnerSessionUid, partnerSessionIdCode, partnerSessionStatus, t.partnerSyncWarningToast]);
 
   useEffect(() => {
     if (!isCareAuthenticated) return;
@@ -543,12 +622,25 @@ export function App() {
   }, [isCareAuthenticated]);
 
   useEffect(() => {
-    if (!isDeliveryPortal || view !== 'partner' || !partnerSession || partnerSession.status !== 'approved') return;
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setRiderGpsStatus('unsupported');
-      setRiderCoords(resolveLocalityCoord(partnerSession.area));
+    if (
+      view !== 'partner' ||
+      !partnerSessionDocId ||
+      partnerSessionStatus !== 'approved' ||
+      partnerSessionIsOnline === false
+    ) {
       return;
     }
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setRiderGpsStatus('unsupported');
+      setRiderCoords(resolveLocalityCoord(partnerSessionArea));
+      return;
+    }
+
+    const targetCollection =
+      partnerSessionRole === 'technician' ||
+      (partnerSessionIdCode ?? '').toUpperCase().startsWith('TECH-')
+        ? SSPART_TECHNICIANS_COLLECTION
+        : SSPART_PARTNERS_COLLECTION;
 
     setRiderGpsStatus('acquiring');
     const watchId = navigator.geolocation.watchPosition(
@@ -559,8 +651,10 @@ export function App() {
         };
         setRiderCoords(coord);
         setRiderGpsStatus('active');
-        if (partnerSession.docId) {
-          void updateDoc(doc(db, SSPART_PARTNERS_COLLECTION, partnerSession.docId), {
+        const now = Date.now();
+        if (now - lastPartnerGpsWriteRef.current >= 10000) {
+          lastPartnerGpsWriteRef.current = now;
+          void updateDoc(doc(db, targetCollection, partnerSessionDocId), {
             lat: coord.lat,
             lng: coord.lng,
             isOnline: true,
@@ -573,23 +667,33 @@ export function App() {
       },
       () => {
         setRiderGpsStatus('denied');
-        setRiderCoords((prev) => prev ?? resolveLocalityCoord(partnerSession.area));
+        setRiderCoords((prev) => prev ?? resolveLocalityCoord(partnerSessionArea));
       },
       {enableHighAccuracy: true, timeout: 10000, maximumAge: 10000}
     );
 
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [view, partnerSession]);
+  }, [
+    view,
+    partnerSessionDocId,
+    partnerSessionStatus,
+    partnerSessionIsOnline,
+    partnerSessionRole,
+    partnerSessionIdCode,
+    partnerSessionArea,
+  ]);
 
   const statusRank: Record<BookingStatus, number> = useMemo(
     () => ({
       pending: 1,
+      available: 1,
       searching_rider: 2,
       accepted: 3,
       picked_up: 4,
-      delivered: 5,
-      completed: 6,
-      cancelled: 7,
+      out_for_delivery: 5,
+      delivered: 6,
+      completed: 7,
+      cancelled: 8,
     }),
     []
   );
@@ -682,25 +786,35 @@ export function App() {
     });
   }, [syncedBookings, clientId, loggedInPhone, userProfile.phone]);
 
+  const isDualRoleTestSession = Boolean(
+    partnerSession?.isDualRoleTest || partnerSession?.uid === PARTNER_TEST_UID
+  );
+
   const availableDispatches = useMemo(() => {
-    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') {
+    if (view !== 'partner' || !partnerSession || partnerSession.status !== 'approved') {
       return [];
     }
+    const isTechSession =
+      partnerSession.role === 'technician' ||
+      partnerSession.partnerId.toUpperCase().startsWith('TECH-');
+    const effectiveRole: DualTestRoleFilter = isDualRoleTestSession
+      ? testPortalRole
+      : isTechSession
+        ? 'technician'
+        : 'partner';
+
     const combinedByKey = new Map<string, CourierDispatch>();
     const seenOrderNumbers = new Set<number>();
 
-    // Primary live source: all documents in Firestore "bookings" where status == "pending"
+    const isAvailableStatus = (s: BookingStatus) =>
+      s === 'pending' || s === 'available' || s === 'searching_rider';
+
     for (const b of livePendingBookingsDispatches) {
       const key = b.docId || b.bookingId;
       combinedByKey.set(key, b);
-      if (b.bookingId && b.bookingId !== key) {
-        seenOrderNumbers.add(b.orderNumber);
-      } else if (b.orderNumber) {
-        seenOrderNumbers.add(b.orderNumber);
-      }
+      if (b.orderNumber) seenOrderNumbers.add(b.orderNumber);
     }
 
-    // Secondary dispatch mirror (for orders not yet represented from bookings)
     const bookingStatusByDocId = new Map<string, BookingStatus>();
     for (const b of syncedBookings) {
       if (b.docId) bookingStatusByDocId.set(b.docId, b.status);
@@ -714,24 +828,84 @@ export function App() {
       const linkedStatus = bookingStatusByDocId.get(d.bookingId);
       const effectiveStatus =
         linkedStatus && statusRank[linkedStatus] > statusRank[d.status] ? linkedStatus : d.status;
-      if (effectiveStatus === 'pending' || effectiveStatus === 'searching_rider') {
+      if (isAvailableStatus(effectiveStatus)) {
         combinedByKey.set(key, d);
+        if (d.orderNumber) seenOrderNumbers.add(d.orderNumber);
       }
     }
 
-    return Array.from(combinedByKey.values()).sort(
-      (a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)
-    );
-  }, [isDeliveryPortal, partnerSession, dispatches, livePendingBookingsDispatches, syncedBookings, statusRank]);
+    for (const b of syncedBookings) {
+      const key = b.bookingId || b.docId || String(b.orderNumber);
+      if (combinedByKey.has(key) || (b.orderNumber && seenOrderNumbers.has(b.orderNumber))) {
+        continue;
+      }
+      if (isAvailableStatus(b.status)) {
+        combinedByKey.set(key, {
+          docId: b.docId || key,
+          orderNumber: b.orderNumber,
+          bookingId: b.bookingId || b.docId || key,
+          trackingId: b.trackingId || `SSP-${b.orderNumber}`,
+          ownerUid: b.ownerUid || '',
+          bookingType: b.type,
+          serviceId: b.serviceId,
+          serviceEn: b.serviceEn,
+          serviceTe: b.serviceTe,
+          timeSlot: b.timeSlot,
+          address: b.address,
+          customerName: b.customer,
+          customerPhone: b.phone,
+          pickup: b.pickupLocality || b.address,
+          drop: b.dropLocality || b.address,
+          pickupLocality: b.pickupLocality || b.address || 'Hyderabad',
+          dropLocality: b.dropLocality || b.address || 'Hyderabad',
+          pickupLat: b.pickupLat,
+          pickupLng: b.pickupLng,
+          dropLat: b.dropLat,
+          dropLng: b.dropLng,
+          pickupOtp: b.pickupOtp,
+          courierMode: b.courierMode || 'SpotDelivery',
+          distanceKm: b.distanceKm || 3,
+          estimatedAmount: b.estimatedAmount,
+          fare: b.estimatedAmount,
+          itemSummary: b.notes || b.serviceEn,
+          status: b.status,
+          createdAtLabel: b.createdAtLabel,
+          createdAtMs: b.createdAtMs,
+          bookingEpoch: b.bookingEpoch,
+        });
+        if (b.orderNumber) seenOrderNumbers.add(b.orderNumber);
+      }
+    }
+
+    return Array.from(combinedByKey.values())
+      .filter((d) => {
+        if (effectiveRole === 'all') return true;
+        return effectiveRole === 'technician'
+          ? d.bookingType === 'service'
+          : d.bookingType !== 'service';
+      })
+      .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+  }, [
+    view,
+    partnerSession,
+    isDualRoleTestSession,
+    testPortalRole,
+    dispatches,
+    livePendingBookingsDispatches,
+    syncedBookings,
+    statusRank,
+  ]);
 
   const myPartnerDispatches = useMemo(() => {
-    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') return [];
+    if (view !== 'partner' || !partnerSession || partnerSession.status !== 'approved') return [];
+    const matchesOwner = (uid?: string, pId?: string) =>
+      uid === partnerSession.uid ||
+      pId === partnerSession.partnerId ||
+      (isDualRoleTestSession &&
+        (pId === PARTNER_TEST_ID || pId === PARTNER_TEST_TECH_ID));
     const byKey = new Map<string, CourierDispatch>();
     for (const d of dispatches) {
-      if (
-        d.acceptedByUid === partnerSession.uid ||
-        d.acceptedByPartnerId === partnerSession.partnerId
-      ) {
+      if (matchesOwner(d.acceptedByUid, d.acceptedByPartnerId)) {
         byKey.set(d.bookingId || d.docId, d);
       }
     }
@@ -742,19 +916,82 @@ export function App() {
         byKey.set(key, d);
       }
     }
-    return Array.from(byKey.values()).sort(
-      (a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)
-    );
-  }, [isDeliveryPortal, dispatches, liveMyLegacyDispatches, partnerSession, statusRank]);
+    for (const b of syncedBookings) {
+      if (matchesOwner(b.acceptedByUid, b.acceptedByPartnerId)) {
+        const key = b.bookingId || b.docId || String(b.orderNumber);
+        const existing = byKey.get(key);
+        if (!existing || statusRank[b.status] > statusRank[existing.status]) {
+          byKey.set(key, {
+            docId: existing?.docId || b.docId || key,
+            orderNumber: b.orderNumber,
+            bookingId: b.bookingId || b.docId || key,
+            trackingId: b.trackingId || `SSP-${b.orderNumber}`,
+            ownerUid: b.ownerUid || '',
+            bookingType: b.type,
+            serviceId: b.serviceId,
+            serviceEn: b.serviceEn,
+            serviceTe: b.serviceTe,
+            timeSlot: b.timeSlot,
+            address: b.address,
+            customerName: b.customer,
+            customerPhone: b.phone,
+            pickup: b.pickupLocality || b.address,
+            drop: b.dropLocality || b.address,
+            pickupLocality: b.pickupLocality || b.address || 'Hyderabad',
+            dropLocality: b.dropLocality || b.address || 'Hyderabad',
+            pickupLat: b.pickupLat,
+            pickupLng: b.pickupLng,
+            dropLat: b.dropLat,
+            dropLng: b.dropLng,
+            pickupOtp: b.pickupOtp,
+            courierMode: b.courierMode || 'SpotDelivery',
+            distanceKm: b.distanceKm || 3,
+            estimatedAmount: b.estimatedAmount,
+            fare: b.estimatedAmount,
+            itemSummary: b.notes || b.serviceEn,
+            status: b.status,
+            createdAtLabel: b.createdAtLabel,
+            acceptedByUid: b.acceptedByUid,
+            acceptedByPartnerId: b.acceptedByPartnerId,
+            acceptedByName: b.acceptedByName,
+            acceptedByPhone: b.acceptedByPhone,
+            acceptedByBikeNumber: b.acceptedByBikeNumber,
+            createdAtMs: b.createdAtMs,
+            bookingEpoch: b.bookingEpoch,
+          });
+        }
+      }
+    }
+    return Array.from(byKey.values())
+      .filter((d) => {
+        if (!isDualRoleTestSession || testPortalRole === 'all') return true;
+        return testPortalRole === 'technician'
+          ? d.bookingType === 'service'
+          : d.bookingType !== 'service';
+      })
+      .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+  }, [
+    view,
+    dispatches,
+    liveMyLegacyDispatches,
+    syncedBookings,
+    partnerSession,
+    isDualRoleTestSession,
+    testPortalRole,
+    statusRank,
+  ]);
 
   const myPartnerBookings = useMemo(() => {
-    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') return [];
+    if (view !== 'partner' || !partnerSession || partnerSession.status !== 'approved') return [];
     return syncedBookings.filter(
       (b) =>
         b.acceptedByUid === partnerSession.uid ||
-        b.acceptedByPartnerId === partnerSession.partnerId
+        b.acceptedByPartnerId === partnerSession.partnerId ||
+        (isDualRoleTestSession &&
+          (b.acceptedByPartnerId === PARTNER_TEST_ID ||
+            b.acceptedByPartnerId === PARTNER_TEST_TECH_ID))
     );
-  }, [isDeliveryPortal, syncedBookings, partnerSession]);
+  }, [view, syncedBookings, partnerSession, isDualRoleTestSession]);
 
   const requestOpenBooking = useCallback(
     (prefill: BookingModalPrefill) => {
@@ -1095,6 +1332,7 @@ export function App() {
           if (
             targetStatus === 'accepted' &&
             curStatus !== 'pending' &&
+            curStatus !== 'available' &&
             curStatus !== 'searching_rider' &&
             curStatus !== 'new'
           ) {
@@ -1105,15 +1343,27 @@ export function App() {
             return;
           }
           if (
-            (targetStatus === 'delivered' || targetStatus === 'completed') &&
+            targetStatus === 'out_for_delivery' &&
             curStatus !== 'accepted' &&
             curStatus !== 'picked_up'
           ) {
             return;
           }
           if (
+            (targetStatus === 'delivered' || targetStatus === 'completed') &&
+            curStatus !== 'pending' &&
+            curStatus !== 'available' &&
+            curStatus !== 'searching_rider' &&
+            curStatus !== 'accepted' &&
+            curStatus !== 'picked_up' &&
+            curStatus !== 'out_for_delivery'
+          ) {
+            return;
+          }
+          if (
             targetStatus === 'cancelled' &&
             curStatus !== 'pending' &&
+            curStatus !== 'available' &&
             curStatus !== 'searching_rider' &&
             curStatus !== 'new'
           ) {
@@ -1255,6 +1505,9 @@ export function App() {
     phone: string;
     area: string;
     bikeNumber: string;
+    houseAddress: string;
+    aadhaarFile: PreparedKycDocument;
+    licenseFile: PreparedKycDocument;
     password: string;
   }): Promise<{ok: boolean; partner?: PartnerProfile; error?: string}> => {
     setIsSubmittingPartner(true);
@@ -1273,14 +1526,25 @@ export function App() {
         return {ok: false, error: t.partnerDuplicatePhoneError};
       }
 
+      const riderUid = `rider_${cleanPhone}`;
+      const [aadhaarUpload, licenseUpload, passwordHash] = await Promise.all([
+        uploadKycDocument('partners', riderUid, 'aadhaar', payload.aadhaarFile),
+        uploadKycDocument('partners', riderUid, 'license', payload.licenseFile),
+        hashPartnerPassword(payload.password),
+      ]);
+
       const partnerId = `SSP-${Math.floor(1000 + Math.random() * 9000)}`;
-      const passwordHash = await hashPartnerPassword(payload.password);
       const firestoreData = buildPartnerPayload({
         partnerId,
         name: payload.name,
         phone: cleanPhone,
         area: payload.area,
         bikeNumber: payload.bikeNumber,
+        houseAddress: payload.houseAddress,
+        aadhaarDoc: aadhaarUpload.url,
+        licenseDoc: licenseUpload.url,
+        aadhaarDocType: aadhaarUpload.docType,
+        licenseDocType: licenseUpload.docType,
         passwordHash,
       });
 
@@ -1289,19 +1553,32 @@ export function App() {
         docId: ref.id,
         uid: firestoreData.uid,
         partnerId: firestoreData.partnerId,
+        role: 'partner',
         name: firestoreData.name,
         phone: firestoreData.phone,
         area: firestoreData.area,
         bikeNumber: firestoreData.bikeNumber,
+        houseAddress: firestoreData.houseAddress,
+        aadhaarDoc: firestoreData.aadhaarDoc,
+        licenseDoc: firestoreData.licenseDoc,
+        aadhaarDocType: firestoreData.aadhaarDocType,
+        licenseDocType: firestoreData.licenseDocType,
         passwordHash,
         status: 'pending',
+        isOnline: false,
         createdAtMs: Date.now(),
         updatedAtMs: Date.now(),
       };
 
+      setPartners((prev) => [created, ...prev.filter((p) => p.uid !== created.uid)]);
       setPartnerSession(created);
       try {
-        localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(created));
+        const compactSession = {
+          ...created,
+          aadhaarDoc: created.aadhaarDoc?.startsWith('data:') ? undefined : created.aadhaarDoc,
+          licenseDoc: created.licenseDoc?.startsWith('data:') ? undefined : created.licenseDoc,
+        };
+        localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(compactSession));
         localStorage.setItem(STORAGE_KEYS.partnerDocId, ref.id);
       } catch {
         // Ignore storage errors
@@ -1310,6 +1587,97 @@ export function App() {
       return {ok: true, partner: created};
     } catch (err) {
       console.error('Partner registration Firestore error:', err);
+      const msg = err instanceof Error ? err.message : t.partnerAcceptGenericErrorToast;
+      return {ok: false, error: msg};
+    } finally {
+      setIsSubmittingPartner(false);
+    }
+  };
+
+  const handleRegisterTechnician = async (payload: {
+    name: string;
+    phone: string;
+    specialty: string;
+    specialtyTe: string;
+    serviceId: string;
+    area: string;
+    houseAddress: string;
+    bikeNumber?: string;
+    aadhaarFile: PreparedKycDocument;
+    licenseFile: PreparedKycDocument;
+    password: string;
+  }): Promise<{ok: boolean; technician?: PartnerProfile; error?: string}> => {
+    setIsSubmittingPartner(true);
+    try {
+      const cleanPhone = payload.phone.replace(/\D/g, '').slice(-10);
+      if (technicians.some((tech) => tech.phone === cleanPhone)) {
+        return {ok: false, error: t.partnerDuplicatePhoneError};
+      }
+      const qExisting = query(
+        collection(db, SSPART_TECHNICIANS_COLLECTION),
+        where('status', 'in', VALID_PARTNER_STATUSES),
+        limit(200)
+      );
+      const snapExisting = await getDocs(qExisting);
+      if (snapExisting.docs.some((d) => d.data().phone === cleanPhone)) {
+        return {ok: false, error: t.partnerDuplicatePhoneError};
+      }
+
+      const techUid = `tech_${cleanPhone}`;
+      const [aadhaarUpload, licenseUpload, passwordHash] = await Promise.all([
+        uploadKycDocument('technicians', techUid, 'aadhaar', payload.aadhaarFile),
+        uploadKycDocument('technicians', techUid, 'license', payload.licenseFile),
+        hashPartnerPassword(payload.password),
+      ]);
+
+      const techId = `TECH-${Math.floor(1000 + Math.random() * 9000)}`;
+      const firestoreData = buildTechnicianPayload({
+        partnerId: techId,
+        name: payload.name,
+        phone: cleanPhone,
+        specialty: payload.specialty,
+        specialtyTe: payload.specialtyTe,
+        serviceId: payload.serviceId,
+        area: payload.area,
+        houseAddress: payload.houseAddress,
+        bikeNumber: payload.bikeNumber,
+        aadhaarDoc: aadhaarUpload.url,
+        licenseDoc: licenseUpload.url,
+        aadhaarDocType: aadhaarUpload.docType,
+        licenseDocType: licenseUpload.docType,
+        passwordHash,
+      });
+
+      const ref = await addDoc(collection(db, SSPART_TECHNICIANS_COLLECTION), firestoreData);
+      const created: PartnerProfile = {
+        docId: ref.id,
+        uid: firestoreData.uid,
+        partnerId: firestoreData.partnerId,
+        role: 'technician',
+        name: firestoreData.name,
+        phone: firestoreData.phone,
+        area: firestoreData.area,
+        bikeNumber: firestoreData.bikeNumber,
+        specialty: firestoreData.specialty,
+        specialtyTe: firestoreData.specialtyTe,
+        serviceId: firestoreData.serviceId,
+        houseAddress: firestoreData.houseAddress,
+        aadhaarDoc: firestoreData.aadhaarDoc,
+        licenseDoc: firestoreData.licenseDoc,
+        aadhaarDocType: firestoreData.aadhaarDocType,
+        licenseDocType: firestoreData.licenseDocType,
+        passwordHash,
+        status: 'pending',
+        isOnline: false,
+        createdAtMs: Date.now(),
+        updatedAtMs: Date.now(),
+      };
+      setTechnicians((prev) => [created, ...prev.filter((item) => item.uid !== created.uid)]);
+      playSoundEffect('success');
+      showToast(t.techRegistrationPendingToast);
+      return {ok: true, technician: created};
+    } catch (err) {
+      console.error('Technician registration Firestore error:', err);
       const msg = err instanceof Error ? err.message : t.partnerAcceptGenericErrorToast;
       return {ok: false, error: msg};
     } finally {
@@ -1327,23 +1695,77 @@ export function App() {
       const digits = raw.replace(/\D/g, '').slice(-10);
       const upperId = raw.toUpperCase();
 
-      let matched = partners.find(
-        (p) => (digits.length === 10 && p.phone === digits) || p.partnerId.toUpperCase() === upperId
-      );
+      if (
+        digits === PARTNER_TEST_PHONE ||
+        upperId === PARTNER_TEST_ID ||
+        upperId === PARTNER_TEST_TECH_ID
+      ) {
+        if (password !== PARTNER_TEST_PASSWORD) {
+          return {ok: false, error: t.partnerInvalidCredentialsError};
+        }
+        const testSession: PartnerProfile = {
+          uid: PARTNER_TEST_UID,
+          partnerId: PARTNER_TEST_ID,
+          role: 'partner',
+          isDualRoleTest: true,
+          name: 'S Spot Test Partner',
+          phone: PARTNER_TEST_PHONE,
+          area: 'Vanasthalipuram',
+          bikeNumber: 'TS09TEST9059',
+          specialty: 'All Services & Delivery (Dual Role Test)',
+          specialtyTe: 'అన్ని సర్వీసులు & డెలివరీ (డ్యూయల్ రోల్ టెస్ట్)',
+          houseAddress: 'Hyderabad Testing Hub',
+          passwordHash: '',
+          status: 'approved',
+          isOnline: true,
+          createdAtMs: Date.now(),
+          updatedAtMs: Date.now(),
+        };
+        setTestPortalRole('all');
+        setPartnerSession(testSession);
+        try {
+          localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(testSession));
+          localStorage.removeItem(STORAGE_KEYS.partnerDocId);
+        } catch {
+          // Ignore storage errors
+        }
+        void requestAlertPermissions();
+        playSoundEffect('login');
+        return {ok: true, partner: testSession};
+      }
+
+      const matchEntry = (p: PartnerProfile) =>
+        (digits.length === 10 && p.phone === digits) || p.partnerId.toUpperCase() === upperId;
+
+      let matched: PartnerProfile | undefined =
+        partners.find(matchEntry) ?? technicians.find(matchEntry);
 
       if (!matched) {
-        const qByStatus = query(
-          collection(db, SSPART_PARTNERS_COLLECTION),
-          where('status', 'in', VALID_PARTNER_STATUSES),
-          limit(200)
-        );
-        const snap = await getDocs(qByStatus);
-        const fetched = snap.docs
-          .map((d) => mapPartnerDoc(d))
-          .filter((p): p is PartnerProfile => Boolean(p));
-        matched = fetched.find(
-          (p) => (digits.length === 10 && p.phone === digits) || p.partnerId.toUpperCase() === upperId
-        );
+        const [snapPartners, snapTechs] = await Promise.all([
+          getDocs(
+            query(
+              collection(db, SSPART_PARTNERS_COLLECTION),
+              where('status', 'in', VALID_PARTNER_STATUSES),
+              limit(200)
+            )
+          ),
+          getDocs(
+            query(
+              collection(db, SSPART_TECHNICIANS_COLLECTION),
+              where('status', 'in', VALID_PARTNER_STATUSES),
+              limit(200)
+            )
+          ),
+        ]);
+        const allAccounts = [
+          ...snapPartners.docs
+            .map((d) => mapPartnerDoc(d, 'partner'))
+            .filter((p): p is PartnerProfile => Boolean(p)),
+          ...snapTechs.docs
+            .map((d) => mapPartnerDoc(d, 'technician'))
+            .filter((p): p is PartnerProfile => Boolean(p)),
+        ];
+        matched = allAccounts.find(matchEntry);
       }
 
       if (!matched) {
@@ -1355,15 +1777,33 @@ export function App() {
         return {ok: false, error: t.partnerInvalidCredentialsError};
       }
 
-      setPartnerSession(matched);
+      const targetCollection =
+        matched.role === 'technician' || matched.partnerId.toUpperCase().startsWith('TECH-')
+          ? SSPART_TECHNICIANS_COLLECTION
+          : SSPART_PARTNERS_COLLECTION;
+
+      const sessionObj: PartnerProfile =
+        matched.status === 'approved' ? {...matched, isOnline: true} : matched;
+
+      if (matched.status === 'approved' && matched.docId) {
+        void updateDoc(doc(db, targetCollection, matched.docId), {
+          isOnline: true,
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+
+      setPartnerSession(sessionObj);
       try {
-        localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(matched));
-        if (matched.docId) localStorage.setItem(STORAGE_KEYS.partnerDocId, matched.docId);
+        localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(sessionObj));
+        if (sessionObj.docId) localStorage.setItem(STORAGE_KEYS.partnerDocId, sessionObj.docId);
       } catch {
         // Ignore storage errors
       }
+      if (matched.status === 'approved') {
+        void requestAlertPermissions();
+      }
       playSoundEffect('login');
-      return {ok: true, partner: matched};
+      return {ok: true, partner: sessionObj};
     } catch (err) {
       console.error('Partner login Firestore error:', err);
       const msg = err instanceof Error ? err.message : t.partnerAcceptGenericErrorToast;
@@ -1373,7 +1813,135 @@ export function App() {
     }
   };
 
+  const handleResetPartnerPassword = async (payload: {
+    phone: string;
+    verificationCode: string;
+    newPassword: string;
+  }): Promise<{ok: boolean; error?: string}> => {
+    setIsSubmittingPartner(true);
+    try {
+      const cleanPhone = payload.phone.replace(/\D/g, '').slice(-10);
+      const cleanCode = payload.verificationCode.trim().toUpperCase().replace(/[\s-]+/g, '');
+      const rawCodeUpper = payload.verificationCode.trim().toUpperCase();
+
+      if (cleanPhone.length !== 10 || !cleanCode) {
+        return {ok: false, error: t.partnerResetVerifyError};
+      }
+
+      const [snapPartners, snapTechs] = await Promise.all([
+        getDocs(
+          query(
+            collection(db, SSPART_PARTNERS_COLLECTION),
+            where('status', 'in', VALID_PARTNER_STATUSES),
+            limit(200)
+          )
+        ),
+        getDocs(
+          query(
+            collection(db, SSPART_TECHNICIANS_COLLECTION),
+            where('status', 'in', VALID_PARTNER_STATUSES),
+            limit(200)
+          )
+        ),
+      ]);
+
+      const candidates: Array<{col: string; item: PartnerProfile}> = [
+        ...snapPartners.docs
+          .map((d) => mapPartnerDoc(d, 'partner'))
+          .filter((p): p is PartnerProfile => Boolean(p))
+          .map((item) => ({col: SSPART_PARTNERS_COLLECTION, item})),
+        ...snapTechs.docs
+          .map((d) => mapPartnerDoc(d, 'technician'))
+          .filter((p): p is PartnerProfile => Boolean(p))
+          .map((item) => ({col: SSPART_TECHNICIANS_COLLECTION, item})),
+      ];
+
+      const matched = candidates.find(({item}) => {
+        if (item.phone !== cleanPhone) return false;
+        const normalizedId = item.partnerId.trim().toUpperCase().replace(/[\s-]+/g, '');
+        const normalizedBike = (item.bikeNumber || '').trim().toUpperCase().replace(/[\s-]+/g, '');
+        return (
+          item.partnerId.trim().toUpperCase() === rawCodeUpper ||
+          normalizedId === cleanCode ||
+          (normalizedBike !== '' && normalizedBike !== 'N/A' && normalizedBike !== 'NA' && normalizedBike === cleanCode)
+        );
+      });
+
+      if (!matched || !matched.item.docId) {
+        return {ok: false, error: t.partnerResetVerifyError};
+      }
+
+      const newHash = await hashPartnerPassword(payload.newPassword);
+      await updateDoc(doc(db, matched.col, matched.item.docId), {
+        passwordHash: newHash,
+        updatedAt: serverTimestamp(),
+      });
+
+      if (matched.col === SSPART_PARTNERS_COLLECTION) {
+        setPartners((prev) =>
+          prev.map((p) => (p.docId === matched.item.docId ? {...p, passwordHash: newHash} : p))
+        );
+      } else {
+        setTechnicians((prev) =>
+          prev.map((tech) => (tech.docId === matched.item.docId ? {...tech, passwordHash: newHash} : tech))
+        );
+      }
+
+      showToast(t.partnerResetSuccessToast);
+      return {ok: true};
+    } catch (err) {
+      console.error('Partner password reset Firestore error:', err);
+      const msg = err instanceof Error ? err.message : t.partnerAcceptGenericErrorToast;
+      return {ok: false, error: msg};
+    } finally {
+      setIsSubmittingPartner(false);
+    }
+  };
+
+  const handleToggleDutyStatus = async (isOnline: boolean) => {
+    if (!partnerSession || partnerSession.status !== 'approved') return;
+    const updated: PartnerProfile = {...partnerSession, isOnline, updatedAtMs: Date.now()};
+    setPartnerSession(updated);
+    try {
+      localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(updated));
+    } catch {
+      // Ignore storage errors
+    }
+
+    const isTech =
+      partnerSession.role === 'technician' ||
+      partnerSession.partnerId.toUpperCase().startsWith('TECH-');
+    const targetCollection = isTech ? SSPART_TECHNICIANS_COLLECTION : SSPART_PARTNERS_COLLECTION;
+
+    if (partnerSession.docId) {
+      try {
+        await updateDoc(doc(db, targetCollection, partnerSession.docId), {
+          isOnline,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        console.error('Duty status Firestore update error:', err);
+      }
+    }
+    if (isOnline) {
+      void requestAlertPermissions();
+    }
+    playSoundEffect('notify');
+    showToast(isOnline ? t.partnerDutyOnToast : t.partnerDutyOffToast);
+  };
+
   const handlePartnerLogout = () => {
+    if (partnerSession?.docId && partnerSession.status === 'approved') {
+      const targetCollection =
+        partnerSession.role === 'technician' ||
+        partnerSession.partnerId.toUpperCase().startsWith('TECH-')
+          ? SSPART_TECHNICIANS_COLLECTION
+          : SSPART_PARTNERS_COLLECTION;
+      void updateDoc(doc(db, targetCollection, partnerSession.docId), {
+        isOnline: false,
+        updatedAt: serverTimestamp(),
+      }).catch(() => {});
+    }
     setPartnerSession(null);
     try {
       localStorage.removeItem(STORAGE_KEYS.partnerSession);
@@ -1385,16 +1953,31 @@ export function App() {
   };
 
   const handleAcceptDispatch = async (dispatch: CourierDispatch): Promise<boolean> => {
-    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') return false;
+    if (view !== 'partner' || !partnerSession || partnerSession.status !== 'approved') return false;
     setClaimingDispatchId(dispatch.docId || dispatch.bookingId);
     try {
+      const isDualTest = Boolean(
+        partnerSession.isDualRoleTest || partnerSession.uid === PARTNER_TEST_UID
+      );
+      const effectivePartnerId = isDualTest
+        ? dispatch.bookingType === 'service'
+          ? PARTNER_TEST_TECH_ID
+          : PARTNER_TEST_ID
+        : partnerSession.partnerId;
+      const effectiveBikeNumber =
+        isDualTest && dispatch.bookingType === 'service' ? 'N/A' : partnerSession.bikeNumber;
+
       const riderFields = {
         status: 'accepted',
         acceptedByUid: partnerSession.uid,
-        acceptedByPartnerId: partnerSession.partnerId,
+        acceptedByPartnerId: effectivePartnerId,
         acceptedByName: partnerSession.name,
         acceptedByPhone: partnerSession.phone,
-        acceptedByBikeNumber: partnerSession.bikeNumber,
+        acceptedByBikeNumber: effectiveBikeNumber,
+        partnerId: effectivePartnerId,
+        partnerName: partnerSession.name,
+        partnerPhone: partnerSession.phone,
+        bikeNumber: effectiveBikeNumber,
         acceptedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
@@ -1427,7 +2010,7 @@ export function App() {
   };
 
   const handlePickupDispatch = async (dispatch: CourierDispatch) => {
-    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') return;
+    if (view !== 'partner' || !partnerSession || partnerSession.status !== 'approved') return;
     setClaimingDispatchId(dispatch.bookingId);
     try {
       const pickupFields = {
@@ -1442,7 +2025,7 @@ export function App() {
         pickupFields
       );
       playSoundEffect('notify');
-      showToast(t.statusUpdatedToast);
+      showToast(t.partnerPickedUpToast);
     } catch (err) {
       console.error('Partner pickup dispatch Firestore error:', err);
       showToast(t.partnerAcceptGenericErrorToast);
@@ -1451,12 +2034,37 @@ export function App() {
     }
   };
 
+  const handleOutForDeliveryDispatch = async (dispatch: CourierDispatch) => {
+    if (view !== 'partner' || !partnerSession || partnerSession.status !== 'approved') return;
+    setClaimingDispatchId(dispatch.bookingId);
+    try {
+      const outFields = {
+        status: 'out_for_delivery',
+        outForDeliveryAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      await commitLifecycleUpdate(
+        dispatch.bookingId || dispatch.docId,
+        dispatch.docId,
+        dispatch.orderNumber,
+        outFields
+      );
+      playSoundEffect('notify');
+      showToast(t.partnerOutForDeliveryToast);
+    } catch (err) {
+      console.error('Partner out for delivery dispatch Firestore error:', err);
+      showToast(t.partnerAcceptGenericErrorToast);
+    } finally {
+      setClaimingDispatchId(null);
+    }
+  };
+
   const handleCompleteDispatch = async (dispatch: CourierDispatch) => {
-    if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') return;
+    if (view !== 'partner' || !partnerSession || partnerSession.status !== 'approved') return;
     setClaimingDispatchId(dispatch.bookingId);
     try {
       const doneFields = {
-        status: 'completed',
+        status: dispatch.bookingType === 'service' ? 'completed' : 'delivered',
         deliveredAt: serverTimestamp(),
         completedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -1468,7 +2076,13 @@ export function App() {
         doneFields
       );
       playSoundEffect('success');
-      showToast(t.partnerCompletedToast);
+      showToast(
+        dispatch.bookingType === 'service'
+          ? lang === 'te'
+            ? 'సర్వీస్ పూర్తయినట్లు అప్‌డేట్ చేయబడింది!'
+            : 'Service marked as completed!'
+          : t.partnerCompletedToast
+      );
     } catch (err) {
       console.error('Partner complete dispatch Firestore error:', err);
       showToast(t.partnerAcceptGenericErrorToast);
@@ -1521,6 +2135,24 @@ export function App() {
     showToast(t.partnerStatusUpdatedToast);
   };
 
+  const handleUpdateTechnicianStatus = async (uid: string, status: 'approved' | 'rejected') => {
+    const target = technicians.find((tech) => tech.uid === uid || tech.docId === uid);
+    setTechnicians((prev) =>
+      prev.map((tech) => (tech.uid === uid || tech.docId === uid ? {...tech, status} : tech))
+    );
+    if (target?.docId) {
+      try {
+        await updateDoc(doc(db, SSPART_TECHNICIANS_COLLECTION, target.docId), {
+          status,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        console.error('Technician approval status Firestore error:', err);
+      }
+    }
+    showToast(t.partnerStatusUpdatedToast);
+  };
+
   const handleEnableAlerts = async () => {
     await requestAlertPermissions();
     setAlertsReady(true);
@@ -1552,6 +2184,7 @@ export function App() {
     showSpotCourierModal ||
       showMenuModal ||
       showAppInfoRates ||
+      showPartnerPortalChooser ||
       bookingPrefill ||
       trackingBooking ||
       ratingBooking ||
@@ -1730,13 +2363,39 @@ export function App() {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setLang((prev) => (prev === 'te' ? 'en' : 'te'))}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer tap-spring"
+              onClick={handleToggleLanguage}
+              aria-label={lang === 'te' ? 'Switch language to English' : 'భాషను తెలుగులోకి మార్చండి'}
+              title={lang === 'te' ? 'Switch to English' : 'తెలుగులోకి మార్చండి'}
+              className={`min-h-[40px] px-3.5 sm:px-4 py-1.5 rounded-full text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
+                lang === 'te'
+                  ? 'bg-gradient-to-r from-[#FF6B00] via-[#F97316] to-[#E11D48] shadow-[0_6px_18px_-4px_rgba(249,115,22,0.65)] ring-2 ring-orange-300/75 focus-visible:ring-orange-500'
+                  : 'bg-gradient-to-r from-[#2563EB] via-[#0EA5E9] to-[#10B981] shadow-[0_6px_18px_-4px_rgba(14,165,233,0.65)] ring-2 ring-sky-300/75 focus-visible:ring-sky-500'
+              }`}
             >
-              {t.langToggle}
+              <Languages className="w-4 h-4 shrink-0" strokeWidth={2.3} aria-hidden="true" />
+              <span className="flex items-center gap-1 tracking-tight">
+                <span className={lang === 'te' ? 'underline decoration-2 underline-offset-2' : 'opacity-85'}>
+                  తెలుగు
+                </span>
+                <span className="opacity-75" aria-hidden="true">
+                  /
+                </span>
+                <span className={lang === 'en' ? 'underline decoration-2 underline-offset-2' : 'opacity-85'}>
+                  EN
+                </span>
+              </span>
             </button>
 
-            {!isDeliveryPortal && (
+            {isDeliveryPortal ? (
+              <button
+                type="button"
+                onClick={() => setView('customer')}
+                className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer tap-spring"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{t.backToCustomer}</span>
+              </button>
+            ) : (
               <button
                 type="button"
                 onClick={() => setView(loggedInPhone ? 'profile' : 'login')}
@@ -1774,10 +2433,18 @@ export function App() {
             }}
             onRegisterPartner={handleRegisterPartner}
             onLoginPartner={handleLoginPartner}
+            onResetPartnerPassword={handleResetPartnerPassword}
+            onToggleDutyStatus={handleToggleDutyStatus}
             onPartnerLogout={handlePartnerLogout}
             onAcceptDispatch={handleAcceptDispatch}
             onPickupDispatch={handlePickupDispatch}
+            onOutForDeliveryDispatch={handleOutForDeliveryDispatch}
             onCompleteDispatch={handleCompleteDispatch}
+            onOpenTechRegister={() => setView('tech-register')}
+            onBackToCustomer={() => setView('customer')}
+            authTabRequest={partnerAuthTabRequest}
+            testPortalRole={testPortalRole}
+            onChangeTestPortalRole={setTestPortalRole}
           />
         ) : (
           <>
@@ -1797,7 +2464,28 @@ export function App() {
               <TechniciansPage
                 lang={lang}
                 onSelectService={(svc) => handleSelectService(svc)}
+                onOpenTechRegister={() => setView('tech-register')}
+                onNotify={showToast}
                 onBackToHome={() => setView('customer')}
+              />
+            )}
+
+            {view === 'tech-register' && (
+              <TechnicianRegisterView
+                lang={lang}
+                isSubmitting={isSubmittingPartner}
+                onRegisterTechnician={handleRegisterTechnician}
+                onOpenPartnerPortal={(techId) => {
+                  setViewState('partner');
+                  if (typeof window !== 'undefined') {
+                    const target = techId
+                      ? `/delivery?role=technician&id=${encodeURIComponent(techId)}`
+                      : '/delivery';
+                    window.history.pushState(null, '', target);
+                  }
+                }}
+                onBackToHome={() => setView('customer')}
+                onNotify={showToast}
               />
             )}
 
@@ -1825,6 +2513,7 @@ export function App() {
                 onAddAddress={handleAddAddress}
                 onRemoveAddress={handleRemoveAddress}
                 onSwitchToAdmin={() => setView('admin')}
+                onSwitchToPartner={() => setView('partner')}
                 onOpenLogin={() => setView('login')}
                 onLogout={handleCustomerLogout}
               />
@@ -1846,6 +2535,7 @@ export function App() {
                 lang={lang}
                 bookings={syncedBookings}
                 partners={partners}
+                technicians={technicians}
                 customers={customers}
                 isCareAuthenticated={isCareAuthenticated}
                 isRinging={isRinging}
@@ -1858,6 +2548,8 @@ export function App() {
                 onStopRingtone={handleStopRingtone}
                 onUpdateStatus={(id, status, docId) => void handleUpdateStatus(id, status, docId)}
                 onUpdatePartnerStatus={(uid, status) => void handleUpdatePartnerStatus(uid, status)}
+                onUpdateTechnicianStatus={(uid, status) => void handleUpdateTechnicianStatus(uid, status)}
+                onOpenTechRegister={() => setView('tech-register')}
                 onCopyPhone={handleCopyPhone}
                 onBackToCustomer={() => setView('customer')}
               />
@@ -1884,19 +2576,29 @@ export function App() {
               <span>{CARE_PHONE}</span>
             </a>
             {!isDeliveryPortal && (
-              <button
-                type="button"
-                onClick={() => setShowAppInfoRates(true)}
-                className="font-semibold text-[#2563EB] hover:underline cursor-pointer"
-              >
-                App Info &amp; Rates
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowPartnerPortalChooser(true)}
+                  className="font-bold text-emerald-700 hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Bike className="w-3.5 h-3.5" />
+                  <span>Partner Portal</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAppInfoRates(true)}
+                  className="font-semibold text-[#2563EB] hover:underline cursor-pointer"
+                >
+                  App Info &amp; Rates
+                </button>
+              </>
             )}
           </div>
         </div>
       </footer>
 
-      {!isDeliveryPortal && view !== 'admin' && view !== 'partner' && !anyModalOpen && (
+      {!isDeliveryPortal && view !== 'admin' && !anyModalOpen && (
         <button
           type="button"
           onClick={() => setShowMenuModal(true)}
@@ -1911,26 +2613,26 @@ export function App() {
       {!isDeliveryPortal && (
         <nav
           aria-label="Mobile bottom navigation"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1.5 grid grid-cols-5 items-end gap-1 shadow-[0_-8px_28px_-12px_rgba(15,23,42,0.18)]"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1.5 flex items-end justify-around gap-0.5 shadow-[0_-8px_28px_-12px_rgba(15,23,42,0.18)]"
         >
           <button
             type="button"
             onClick={() => setView('customer')}
-            className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
+            className={`min-h-[44px] px-1.5 flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
               view === 'customer' ? 'text-[#2563EB]' : 'text-slate-500'
             }`}
           >
             <Home className="w-4 h-4 mb-0.5" />
-            <span className="truncate max-w-full">{t.navHome}</span>
+            <span className="whitespace-nowrap">{t.navHome}</span>
           </button>
 
           <a
             href="https://play.google.com/store/apps/details?id=com.ridego.passenger"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex flex-col items-center justify-center -mt-4 text-[10px] font-extrabold text-amber-800"
+            className="flex flex-col items-center justify-center -mt-4 px-1 text-[10px] font-extrabold text-amber-800 shrink-0"
           >
-            <div className="w-11 h-11 rounded-full bg-white border-2 border-[#facc15] shadow-md overflow-hidden flex items-center justify-center mb-0.5">
+            <div className="w-10 h-10 rounded-full bg-white border-2 border-[#facc15] shadow-md overflow-hidden flex items-center justify-center mb-0.5">
               <img
                 src={RIDEGO_LOGO_URL}
                 alt="RideGo"
@@ -1938,35 +2640,48 @@ export function App() {
                 className="w-full h-full object-cover"
               />
             </div>
-            <span>RideGo</span>
+            <span className="whitespace-nowrap">RideGo</span>
           </a>
 
           <button
             type="button"
             onClick={() => setView('technicians')}
-            className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
+            className={`min-h-[44px] px-1.5 flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
               view === 'technicians' ? 'text-[#2563EB]' : 'text-slate-500'
             }`}
           >
             <Wrench className="w-4 h-4 mb-0.5" />
-            <span className="truncate max-w-full">{lang === 'te' ? 'టెక్నీషియన్' : 'Tech'}</span>
+            <span className="whitespace-nowrap">{lang === 'te' ? 'టెక్' : 'Tech'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowPartnerPortalChooser(true)}
+            className={`min-h-[44px] px-2 flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-extrabold cursor-pointer ${
+              showPartnerPortalChooser || view === 'tech-register'
+                ? 'text-emerald-700 bg-emerald-50'
+                : 'text-emerald-700 hover:bg-emerald-50/70'
+            }`}
+          >
+            <Bike className="w-4 h-4 mb-0.5" />
+            <span className="whitespace-nowrap">Partner Portal</span>
           </button>
 
           <button
             type="button"
             onClick={() => setView('admin')}
-            className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
+            className={`min-h-[44px] px-1.5 flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
               view === 'admin' ? 'text-[#2563EB]' : 'text-slate-500'
             }`}
           >
             <Headphones className="w-4 h-4 mb-0.5" />
-            <span className="truncate max-w-full">{lang === 'te' ? 'కేర్' : 'Care'}</span>
+            <span className="whitespace-nowrap">{lang === 'te' ? 'కేర్' : 'Care'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setView(loggedInPhone ? 'my-bookings' : 'login')}
-            className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
+            className={`min-h-[44px] px-1.5 flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
               view === 'login' || view === 'my-bookings' || view === 'profile'
                 ? 'text-[#2563EB]'
                 : 'text-slate-500'
@@ -1977,7 +2692,7 @@ export function App() {
             ) : (
               <ShieldCheck className="w-4 h-4 mb-0.5" />
             )}
-            <span className="truncate max-w-full">
+            <span className="whitespace-nowrap">
               {loggedInPhone ? (lang === 'te' ? 'ఆర్డర్లు' : 'Orders') : t.navLogin}
             </span>
           </button>
@@ -1986,6 +2701,26 @@ export function App() {
 
       {!isDeliveryPortal && (
         <>
+          <PartnerPortalChooserModal
+            isOpen={showPartnerPortalChooser}
+            lang={lang}
+            onClose={() => setShowPartnerPortalChooser(false)}
+            onSelectDeliveryRegistration={() => {
+              setShowPartnerPortalChooser(false);
+              setPartnerAuthTabRequest({tab: 'register', nonce: Date.now()});
+              setView('partner');
+            }}
+            onSelectTechnicianRegistration={() => {
+              setShowPartnerPortalChooser(false);
+              setView('tech-register');
+            }}
+            onSelectPartnerLogin={() => {
+              setShowPartnerPortalChooser(false);
+              setPartnerAuthTabRequest({tab: 'login', nonce: Date.now()});
+              setView('partner');
+            }}
+          />
+
           <SpotCourierModal
             isOpen={showSpotCourierModal}
             lang={lang}

@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import {
+  Bike,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -27,6 +28,7 @@ interface ProfileViewProps {
   onAddAddress: (addr: {label: string; locality: string; fullAddress: string}) => void;
   onRemoveAddress: (id: string) => void;
   onSwitchToAdmin: () => void;
+  onSwitchToPartner?: () => void;
   onOpenLogin: () => void;
   onLogout: () => void;
 }
@@ -40,6 +42,7 @@ export function ProfileView({
   onAddAddress,
   onRemoveAddress,
   onSwitchToAdmin,
+  onSwitchToPartner,
   onOpenLogin,
   onLogout,
 }: ProfileViewProps) {
@@ -226,10 +229,31 @@ export function ProfileView({
           </div>
         </section>
 
+        {onSwitchToPartner && (
+          <button
+            type="button"
+            onClick={onSwitchToPartner}
+            className="w-full text-left bg-gradient-to-br from-[#064E3B] via-[#065F46] to-[#047857] hover:from-[#047857] hover:to-[#059669] text-white rounded-3xl p-6 shadow-[0_14px_30px_-12px_rgba(5,150,105,0.45)] transition-all flex items-center justify-between gap-4 tap-spring cursor-pointer"
+          >
+            <div className="flex items-start gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-md flex items-center justify-center shrink-0">
+                <Bike className="w-5 h-5 text-emerald-200" />
+              </div>
+              <div>
+                <h2 className="text-sm sm:text-base font-bold">{t.partnerPortalTitle}</h2>
+                <p className="text-xs text-emerald-100 mt-1 leading-relaxed">
+                  {t.partnerPortalSwitcherDesc}
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-emerald-200 shrink-0" />
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onSwitchToAdmin}
-          className="w-full text-left bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#1E293B] hover:from-[#0F172A] hover:to-[#334155] text-white rounded-3xl p-6 shadow-[0_14px_30px_-12px_rgba(15,23,42,0.45)] transition-all flex items-center justify-between gap-4 tap-spring"
+          className="w-full text-left bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#1E293B] hover:from-[#0F172A] hover:to-[#334155] text-white rounded-3xl p-6 shadow-[0_14px_30px_-12px_rgba(15,23,42,0.45)] transition-all flex items-center justify-between gap-4 tap-spring cursor-pointer"
         >
           <div className="flex items-start gap-3.5">
             <div className="w-11 h-11 rounded-2xl bg-white/10 backdrop-blur-md flex items-center justify-center shrink-0">

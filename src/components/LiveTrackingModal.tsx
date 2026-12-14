@@ -253,7 +253,13 @@ export function LiveTrackingModal({booking, lang, onClose}: LiveTrackingModalPro
             <div className="min-w-0">
               <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white/20 text-[11px] font-bold">
                 <span className="w-2 h-2 rounded-full bg-lime-300 animate-pulse" />
-                {t.trackingRiderOnWayBadge}
+                {booking.status === 'delivered' || booking.status === 'completed'
+                  ? t.statusDelivered
+                  : booking.status === 'out_for_delivery'
+                    ? t.statusOutForDelivery
+                    : booking.status === 'picked_up'
+                      ? t.statusPickedUp
+                      : t.trackingRiderOnWayBadge}
               </span>
               <h2
                 id="customer-tracking-modal-title"
@@ -276,6 +282,51 @@ export function LiveTrackingModal({booking, lang, onClose}: LiveTrackingModalPro
         </div>
 
         <div className="overflow-y-auto p-5 space-y-4">
+          <div className="grid grid-cols-4 gap-1.5 text-[11px] font-bold text-center">
+            {(
+              [
+                {
+                  key: 'accepted',
+                  label: t.statusAccepted,
+                  done: true,
+                },
+                {
+                  key: 'picked_up',
+                  label: t.statusPickedUp,
+                  done:
+                    booking.status === 'picked_up' ||
+                    booking.status === 'out_for_delivery' ||
+                    booking.status === 'delivered' ||
+                    booking.status === 'completed',
+                },
+                {
+                  key: 'out_for_delivery',
+                  label: t.statusOutForDelivery,
+                  done:
+                    booking.status === 'out_for_delivery' ||
+                    booking.status === 'delivered' ||
+                    booking.status === 'completed',
+                },
+                {
+                  key: 'delivered',
+                  label: t.statusDelivered,
+                  done: booking.status === 'delivered' || booking.status === 'completed',
+                },
+              ] as const
+            ).map((step) => (
+              <div
+                key={step.key}
+                className={`px-1.5 py-1.5 rounded-xl border leading-tight ${
+                  step.done
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                    : 'bg-slate-50 text-slate-500 border-slate-200'
+                }`}
+              >
+                {step.label}
+              </div>
+            ))}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
             <div className="sm:col-span-7 p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
               <div className="flex items-center justify-between gap-2">

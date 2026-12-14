@@ -10,6 +10,12 @@ import {
   Clock,
   Cloud,
   Copy,
+  ExternalLink,
+  Eye,
+  FileBadge,
+  FileText,
+  Home,
+  IdCard,
   KeyRound,
   Lock,
   LogOut,
@@ -17,18 +23,23 @@ import {
   MapPin,
   MessageCircle,
   Phone,
+  Power,
   Search,
+  Share2,
   Star,
   User,
   UserCheck,
   Users,
   VolumeX,
+  Wrench,
   X,
   XCircle,
 } from 'lucide-react';
 import {CARE_PHONE} from '../constants';
 import {translations} from '../i18n';
 import type {Booking, BookingStatus, CustomerRecord, Lang, PartnerProfile} from '../types';
+import {isPdfDocUrl, isSafeDocumentUrl} from '../utils/imageCompress';
+import {getPartnerPortalShareUrl, getTechnicianRegistrationShareUrl} from '../utils/routing';
 import {BrandLogo} from './BrandLogo';
 import {ServiceIcon} from './ServiceIcon';
 
@@ -36,6 +47,7 @@ interface CareAdminViewProps {
   lang: Lang;
   bookings: Booking[];
   partners: PartnerProfile[];
+  technicians: PartnerProfile[];
   customers: CustomerRecord[];
   isCareAuthenticated: boolean;
   isRinging: boolean;
@@ -48,6 +60,8 @@ interface CareAdminViewProps {
   onStopRingtone: () => void;
   onUpdateStatus: (bookingId: number, status: BookingStatus, docId?: string) => void;
   onUpdatePartnerStatus: (uid: string, status: 'approved' | 'rejected') => void;
+  onUpdateTechnicianStatus: (uid: string, status: 'approved' | 'rejected') => void;
+  onOpenTechRegister?: () => void;
   onCopyPhone: (phone: string) => void;
   onBackToCustomer: () => void;
 }
@@ -56,6 +70,7 @@ export function CareAdminView({
   lang,
   bookings,
   partners,
+  technicians,
   customers,
   isCareAuthenticated,
   isRinging,
@@ -68,6 +83,8 @@ export function CareAdminView({
   onStopRingtone,
   onUpdateStatus,
   onUpdatePartnerStatus,
+  onUpdateTechnicianStatus,
+  onOpenTechRegister,
   onCopyPhone,
   onBackToCustomer,
 }: CareAdminViewProps) {
@@ -75,6 +92,12 @@ export function CareAdminView({
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'accepted' | 'completed'>('all');
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [copiedTechShare, setCopiedTechShare] = useState(false);
+  const [copiedTechPortalId, setCopiedTechPortalId] = useState<string | null>(null);
+  const [inspectedDocModal, setInspectedDocModal] = useState<{
+    profile: PartnerProfile;
+    kind: 'aadhaar' | 'license' | 'both';
+  } | null>(null);
   const [phoneInput, setPhoneInput] = useState('');
   const [otpStep, setOtpStep] = useState(false);
   const [generatedOtp, setGeneratedOtp] = useState('');
@@ -364,13 +387,25 @@ export function CareAdminView({
     );
   }
 
-  const pendingCount = bookings.filter((b) => b.status === 'pending').length;
-  const acceptedCount = bookings.filter((b) => b.status === 'accepted').length;
-  const completedCount = bookings.filter((b) => b.status === 'completed').length;
+  const isPendingStatus = (s: BookingStatus) =>
+    s === 'pending' || s === 'available' || s === 'searching_rider';
+  const isAcceptedStatus = (s: BookingStatus) =>
+    s === 'accepted' || s === 'picked_up' || s === 'out_for_delivery';
+  const isCompletedStatus = (s: BookingStatus) => s === 'delivered' || s === 'completed';
+
+  const pendingCount = bookings.filter((b) => isPendingStatus(b.status)).length;
+  const acceptedCount = bookings.filter((b) => isAcceptedStatus(b.status)).length;
+  const completedCount = bookings.filter((b) => isCompletedStatus(b.status)).length;
   const pendingPartnersCount = partners.filter((p) => p.status === 'pending').length;
+  const pendingTechsCount = technicians.filter((tech) => tech.status === 'pending').length;
+  const techRegistrationUrl = getTechnicianRegistrationShareUrl();
 
   const filteredBookings = bookings.filter((b) => {
-    const matchesStatus = statusFilter === 'all' || b.status === statusFilter;
+    const matchesStatus =
+      statusFilter === 'all' ||
+      (statusFilter === 'pending' && isPendingStatus(b.status)) ||
+      (statusFilter === 'accepted' && isAcceptedStatus(b.status)) ||
+      (statusFilter === 'completed' && isCompletedStatus(b.status));
     const q = searchTerm.trim().toLowerCase();
     const matchesQuery =
       !q ||
@@ -386,6 +421,19 @@ export function CareAdminView({
     onCopyPhone(phone);
     setCopiedId(id);
     window.setTimeout(() => setCopiedId(null), 1500);
+  };
+
+  const handleCopyTechLink = (url: string, techKey?: string) => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(url);
+    }
+    if (techKey) {
+      setCopiedTechPortalId(techKey);
+      window.setTimeout(() => setCopiedTechPortalId(null), 1600);
+    } else {
+      setCopiedTechShare(true);
+      window.setTimeout(() => setCopiedTechShare(false), 1600);
+    }
   };
 
   return (
@@ -812,98 +860,539 @@ export function CareAdminView({
                         : p.status === 'approved'
                           ? 'border-emerald-200 bg-emerald-50/25'
                           : 'border-rose-200 bg-rose-50/30';
+                    const hasAadhaar = isSafeDocumentUrl(p.aadhaarDoc);
+                    const hasLicense = isSafeDocumentUrl(p.licenseDoc);
+                    const isAadhaarPdf = hasAadhaar && isPdfDocUrl(p.aadhaarDoc, p.aadhaarDocType);
+                    const isLicensePdf = hasLicense && isPdfDocUrl(p.licenseDoc, p.licenseDocType);
                     return (
                       <article
                         key={p.uid}
                         className={`rounded-xl border p-4 flex flex-col justify-between gap-3 ${cardTone}`}
                       >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="text-sm font-bold text-slate-900 truncate">{p.name}</p>
-                            <p className="text-xs font-mono text-[#1D6FB8] font-semibold mt-0.5 flex items-center gap-1.5 flex-wrap">
-                              <span>{p.partnerId}</span>
-                              <span className="text-slate-300" aria-hidden="true">
-                                ·
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                <Bike className="w-3.5 h-3.5 shrink-0" />
-                                <span>{p.bikeNumber}</span>
-                              </span>
-                            </p>
-                            <p className="text-xs text-slate-600 mt-1 flex items-center gap-2 flex-wrap">
-                              <span className="inline-flex items-center gap-1">
-                                <MapPin className="w-3.5 h-3.5 text-[#EA580C] shrink-0" />
-                                <span>{p.area}</span>
-                              </span>
-                              <span className="text-slate-300" aria-hidden="true">
-                                ·
-                              </span>
-                              <a
-                                href={`tel:${p.phone}`}
-                                className="font-mono font-semibold tabular-nums text-slate-800 underline inline-flex items-center gap-1"
+                        <div className="space-y-2.5">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-slate-900 truncate">{p.name}</p>
+                              <p className="text-xs font-mono text-[#1D6FB8] font-semibold mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                <span>{p.partnerId}</span>
+                                <span className="text-slate-300" aria-hidden="true">
+                                  ·
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                  <Bike className="w-3.5 h-3.5 shrink-0" />
+                                  <span>{p.bikeNumber}</span>
+                                </span>
+                              </p>
+                              <p className="text-xs text-slate-600 mt-1 flex items-center gap-2 flex-wrap">
+                                <span className="inline-flex items-center gap-1">
+                                  <MapPin className="w-3.5 h-3.5 text-[#EA580C] shrink-0" />
+                                  <span>{p.area}</span>
+                                </span>
+                                <span className="text-slate-300" aria-hidden="true">
+                                  ·
+                                </span>
+                                <a
+                                  href={`tel:${p.phone}`}
+                                  className="font-mono font-semibold tabular-nums text-slate-800 underline inline-flex items-center gap-1"
+                                >
+                                  <Phone className="w-3 h-3 shrink-0" />
+                                  <span>{p.phone}</span>
+                                </a>
+                              </p>
+                            </div>
+
+                            <div className="flex flex-col items-end gap-1.5 shrink-0">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                                  p.status === 'approved'
+                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                    : p.status === 'rejected'
+                                      ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                      : 'bg-amber-100 text-amber-900 border-amber-300'
+                                }`}
                               >
-                                <Phone className="w-3 h-3 shrink-0" />
-                                <span>{p.phone}</span>
-                              </a>
-                            </p>
+                                {p.status === 'approved' ? (
+                                  <>
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    <span>{t.partnerStatusApproved}</span>
+                                  </>
+                                ) : p.status === 'rejected' ? (
+                                  <>
+                                    <XCircle className="w-3.5 h-3.5" />
+                                    <span>{t.partnerStatusRejected}</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Clock className="w-3.5 h-3.5" />
+                                    <span>{t.partnerStatusPending}</span>
+                                  </>
+                                )}
+                              </span>
+
+                              {p.status === 'approved' && (
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                    p.isOnline
+                                      ? 'bg-emerald-600 text-white border-emerald-700'
+                                      : 'bg-slate-100 text-slate-600 border-slate-200'
+                                  }`}
+                                >
+                                  <Power className="w-3 h-3" />
+                                  <span>{p.isOnline ? t.partnerDutyOnLabel : t.partnerDutyOffLabel}</span>
+                                </span>
+                              )}
+                            </div>
                           </div>
 
-                          <span
-                            className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
-                              p.status === 'approved'
-                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                : p.status === 'rejected'
-                                  ? 'bg-rose-50 text-rose-800 border-rose-200'
-                                  : 'bg-amber-100 text-amber-900 border-amber-300'
-                            }`}
-                          >
-                            {p.status === 'approved' ? (
-                              <>
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>{t.partnerStatusApproved}</span>
-                              </>
-                            ) : p.status === 'rejected' ? (
-                              <>
-                                <XCircle className="w-3.5 h-3.5" />
-                                <span>{t.partnerStatusRejected}</span>
-                              </>
-                            ) : (
-                              <>
-                                <Clock className="w-3.5 h-3.5" />
-                                <span>{t.partnerStatusPending}</span>
-                              </>
-                            )}
-                          </span>
+                          {p.houseAddress && (
+                            <div className="rounded-lg bg-white/90 border border-slate-200 p-2.5 text-xs text-slate-700 flex items-start gap-2">
+                              <Home className="w-3.5 h-3.5 text-[#1D6FB8] shrink-0 mt-0.5" />
+                              <div className="min-w-0">
+                                <span className="font-bold text-slate-900 block">
+                                  {t.careHouseAddressLabel}:
+                                </span>
+                                <span className="break-words">{p.houseAddress}</span>
+                              </div>
+                            </div>
+                          )}
+
+                          {(hasAadhaar || hasLicense) && (
+                            <div className="grid grid-cols-2 gap-2">
+                              {hasAadhaar && (
+                                <button
+                                  type="button"
+                                  onClick={() => setInspectedDocModal({profile: p, kind: 'aadhaar'})}
+                                  className="text-left rounded-lg border border-slate-200 bg-white overflow-hidden hover:border-[#1D6FB8] transition-colors cursor-pointer"
+                                >
+                                  {isAadhaarPdf ? (
+                                    <div className="w-full h-20 bg-blue-50/70 flex flex-col items-center justify-center gap-1 text-[#1D6FB8]">
+                                      <FileText className="w-6 h-6" />
+                                      <span className="text-[10px] font-extrabold uppercase tracking-wider">
+                                        PDF
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <img
+                                      src={p.aadhaarDoc}
+                                      alt={t.careAadhaarLabel}
+                                      className="w-full h-20 object-cover"
+                                    />
+                                  )}
+                                  <p className="px-2 py-1 text-[10px] font-bold text-slate-700 truncate flex items-center gap-1">
+                                    <IdCard className="w-3 h-3 text-[#1D6FB8] shrink-0" />
+                                    <span className="truncate">{t.careAadhaarLabel}</span>
+                                  </p>
+                                </button>
+                              )}
+                              {hasLicense && (
+                                <button
+                                  type="button"
+                                  onClick={() => setInspectedDocModal({profile: p, kind: 'license'})}
+                                  className="text-left rounded-lg border border-slate-200 bg-white overflow-hidden hover:border-[#EA580C] transition-colors cursor-pointer"
+                                >
+                                  {isLicensePdf ? (
+                                    <div className="w-full h-20 bg-orange-50/70 flex flex-col items-center justify-center gap-1 text-[#EA580C]">
+                                      <FileText className="w-6 h-6" />
+                                      <span className="text-[10px] font-extrabold uppercase tracking-wider">
+                                        PDF
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <img
+                                      src={p.licenseDoc}
+                                      alt={t.careLicenseLabel}
+                                      className="w-full h-20 object-cover"
+                                    />
+                                  )}
+                                  <p className="px-2 py-1 text-[10px] font-bold text-slate-700 truncate flex items-center gap-1">
+                                    <FileBadge className="w-3 h-3 text-[#EA580C] shrink-0" />
+                                    <span className="truncate">{t.careLicenseLabel}</span>
+                                  </p>
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/70">
+                          <button
+                            type="button"
+                            disabled={!hasAadhaar}
+                            onClick={() => setInspectedDocModal({profile: p, kind: 'aadhaar'})}
+                            className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${
+                              hasAadhaar
+                                ? 'bg-white border-blue-200 hover:bg-blue-50 text-[#1D6FB8] cursor-pointer'
+                                : 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
+                            }`}
+                            title={hasAadhaar ? t.careViewAadhaarBtn : t.careMissingDocLabel}
+                          >
+                            <IdCard className="w-3.5 h-3.5" />
+                            <span>{t.careViewAadhaarBtn}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!hasLicense}
+                            onClick={() => setInspectedDocModal({profile: p, kind: 'license'})}
+                            className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${
+                              hasLicense
+                                ? 'bg-white border-orange-200 hover:bg-orange-50 text-[#EA580C] cursor-pointer'
+                                : 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
+                            }`}
+                            title={hasLicense ? t.careViewLicenseBtn : t.careMissingDocLabel}
+                          >
+                            <FileBadge className="w-3.5 h-3.5" />
+                            <span>{t.careViewLicenseBtn}</span>
+                          </button>
                           {p.status !== 'approved' && (
                             <button
                               type="button"
                               onClick={() => onUpdatePartnerStatus(p.uid, 'approved')}
-                              className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
                             >
                               <UserCheck className="w-3.5 h-3.5" />
-                              <span>{t.careApprovePartnerBtn}</span>
+                              <span>{t.careCourierApproveBtn}</span>
                             </button>
                           )}
                           {p.status !== 'rejected' && (
                             <button
                               type="button"
                               onClick={() => onUpdatePartnerStatus(p.uid, 'rejected')}
-                              className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
                             >
                               <XCircle className="w-3.5 h-3.5" />
-                              <span>{t.careRejectPartnerBtn}</span>
+                              <span>{t.careCourierRejectBtn}</span>
                             </button>
                           )}
                           <a
                             href={`tel:${p.phone}`}
-                            className="min-h-[40px] px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                            className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
                           >
                             <Phone className="w-3.5 h-3.5" />
                             <span>{t.callBtn}</span>
                           </a>
+                        </div>
+                      </article>
+                    );
+                  })}
+              </div>
+            )}
+          </section>
+
+          <section aria-labelledby="tech-approvals-heading" className="bento-card p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-200 text-[#EA580C] flex items-center justify-center shrink-0">
+                  <Wrench className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 id="tech-approvals-heading" className="text-base font-bold text-slate-900">
+                    {t.careTechApprovalsTitle} ({technicians.length})
+                  </h2>
+                  <p className="text-xs text-slate-600 mt-0.5">{t.careTechApprovalsSub}</p>
+                </div>
+              </div>
+
+              {pendingTechsCount > 0 && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-50 border border-amber-300 text-amber-800 text-xs font-bold self-start sm:self-auto whitespace-nowrap">
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>
+                    {pendingTechsCount} {t.partnerStatusPending}
+                  </span>
+                </span>
+              )}
+            </div>
+
+            <div className="rounded-xl bg-blue-50/75 border border-blue-200 p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <p className="text-xs font-extrabold text-blue-950 flex items-center gap-1.5">
+                  <Share2 className="w-3.5 h-3.5 text-[#1D6FB8] shrink-0" />
+                  <span>{t.techShareLinkTitle}</span>
+                </p>
+                <p className="font-mono text-xs text-[#1D6FB8] bg-white border border-blue-200 rounded-lg px-2.5 py-1.5 truncate">
+                  {techRegistrationUrl}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleCopyTechLink(techRegistrationUrl)}
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white hover:bg-blue-100 border border-blue-200 text-[#1D6FB8] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copiedTechShare ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span>{copiedTechShare ? t.upiCopiedToast : t.techCopyLinkBtn}</span>
+                </button>
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(
+                    `🛠️ S Spot Courier Technician Registration Form:\n${techRegistrationUrl}`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>{t.techShareWhatsappBtn}</span>
+                </a>
+                {onOpenTechRegister && (
+                  <button
+                    type="button"
+                    onClick={onOpenTechRegister}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#EA580C] hover:bg-[#c2410c] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>{t.techOpenRegisterBtn}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {technicians.length === 0 ? (
+              <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center text-xs sm:text-sm text-slate-500">
+                {t.careTechEmpty}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {[...technicians]
+                  .sort((a, b) => {
+                    const rank: Record<PartnerProfile['status'], number> = {
+                      pending: 0,
+                      approved: 1,
+                      rejected: 2,
+                    };
+                    return rank[a.status] - rank[b.status];
+                  })
+                  .map((tech) => {
+                    const cardTone =
+                      tech.status === 'pending'
+                        ? 'border-amber-300 bg-amber-50/40'
+                        : tech.status === 'approved'
+                          ? 'border-emerald-200 bg-emerald-50/25'
+                          : 'border-rose-200 bg-rose-50/30';
+                    const portalLink = getPartnerPortalShareUrl('technician', tech.partnerId);
+                    const hasAadhaar = isSafeDocumentUrl(tech.aadhaarDoc);
+                    const hasLicense = isSafeDocumentUrl(tech.licenseDoc);
+                    const isAadhaarPdf = hasAadhaar && isPdfDocUrl(tech.aadhaarDoc, tech.aadhaarDocType);
+                    const isLicensePdf = hasLicense && isPdfDocUrl(tech.licenseDoc, tech.licenseDocType);
+                    return (
+                      <article
+                        key={tech.uid}
+                        className={`rounded-xl border p-4 flex flex-col justify-between gap-3 ${cardTone}`}
+                      >
+                        <div className="space-y-2.5">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-slate-900 truncate">{tech.name}</p>
+                              <p className="text-xs font-bold text-[#EA580C] mt-0.5 truncate">
+                                {lang === 'te' ? tech.specialtyTe || tech.specialty : tech.specialty}
+                              </p>
+                              <p className="text-xs font-mono text-[#1D6FB8] font-semibold mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                <span>{tech.partnerId}</span>
+                                <span className="text-slate-300" aria-hidden="true">
+                                  ·
+                                </span>
+                                <span className="inline-flex items-center gap-1 text-slate-700 font-sans">
+                                  <MapPin className="w-3.5 h-3.5 text-[#EA580C] shrink-0" />
+                                  <span>{tech.area}</span>
+                                </span>
+                              </p>
+                              <p className="text-xs text-slate-600 mt-1 flex items-center gap-2 flex-wrap">
+                                <a
+                                  href={`tel:${tech.phone}`}
+                                  className="font-mono font-semibold tabular-nums text-slate-800 underline inline-flex items-center gap-1"
+                                >
+                                  <Phone className="w-3 h-3 shrink-0" />
+                                  <span>{tech.phone}</span>
+                                </a>
+                              </p>
+                            </div>
+
+                            <div className="flex flex-col items-end gap-1.5 shrink-0">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                                  tech.status === 'approved'
+                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                    : tech.status === 'rejected'
+                                      ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                      : 'bg-amber-100 text-amber-900 border-amber-300'
+                                }`}
+                              >
+                                {tech.status === 'approved' ? (
+                                  <>
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    <span>{t.partnerStatusApproved}</span>
+                                  </>
+                                ) : tech.status === 'rejected' ? (
+                                  <>
+                                    <XCircle className="w-3.5 h-3.5" />
+                                    <span>{t.partnerStatusRejected}</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Clock className="w-3.5 h-3.5" />
+                                    <span>{t.partnerStatusPending}</span>
+                                  </>
+                                )}
+                              </span>
+
+                              {tech.status === 'approved' && (
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                    tech.isOnline
+                                      ? 'bg-emerald-600 text-white border-emerald-700'
+                                      : 'bg-slate-100 text-slate-600 border-slate-200'
+                                  }`}
+                                >
+                                  <Power className="w-3 h-3" />
+                                  <span>
+                                    {tech.isOnline ? t.partnerDutyOnLabel : t.partnerDutyOffLabel}
+                                  </span>
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {tech.houseAddress && (
+                            <div className="rounded-lg bg-white/90 border border-slate-200 p-2.5 text-xs text-slate-700 flex items-start gap-2">
+                              <Home className="w-3.5 h-3.5 text-[#1D6FB8] shrink-0 mt-0.5" />
+                              <div className="min-w-0">
+                                <span className="font-bold text-slate-900 block">
+                                  {t.careHouseAddressLabel}:
+                                </span>
+                                <span className="break-words">{tech.houseAddress}</span>
+                              </div>
+                            </div>
+                          )}
+
+                          {(hasAadhaar || hasLicense) && (
+                            <div className="grid grid-cols-2 gap-2">
+                              {hasAadhaar && (
+                                <button
+                                  type="button"
+                                  onClick={() => setInspectedDocModal({profile: tech, kind: 'aadhaar'})}
+                                  className="text-left rounded-lg border border-slate-200 bg-white overflow-hidden hover:border-[#1D6FB8] transition-colors cursor-pointer"
+                                >
+                                  {isAadhaarPdf ? (
+                                    <div className="w-full h-20 bg-blue-50/70 flex flex-col items-center justify-center gap-1 text-[#1D6FB8]">
+                                      <FileText className="w-6 h-6" />
+                                      <span className="text-[10px] font-extrabold uppercase tracking-wider">
+                                        PDF
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <img
+                                      src={tech.aadhaarDoc}
+                                      alt={t.careAadhaarLabel}
+                                      className="w-full h-20 object-cover"
+                                    />
+                                  )}
+                                  <p className="px-2 py-1 text-[10px] font-bold text-slate-700 truncate flex items-center gap-1">
+                                    <IdCard className="w-3 h-3 text-[#1D6FB8] shrink-0" />
+                                    <span className="truncate">{t.careAadhaarLabel}</span>
+                                  </p>
+                                </button>
+                              )}
+                              {hasLicense && (
+                                <button
+                                  type="button"
+                                  onClick={() => setInspectedDocModal({profile: tech, kind: 'license'})}
+                                  className="text-left rounded-lg border border-slate-200 bg-white overflow-hidden hover:border-[#EA580C] transition-colors cursor-pointer"
+                                >
+                                  {isLicensePdf ? (
+                                    <div className="w-full h-20 bg-orange-50/70 flex flex-col items-center justify-center gap-1 text-[#EA580C]">
+                                      <FileText className="w-6 h-6" />
+                                      <span className="text-[10px] font-extrabold uppercase tracking-wider">
+                                        PDF
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <img
+                                      src={tech.licenseDoc}
+                                      alt={t.careLicenseLabel}
+                                      className="w-full h-20 object-cover"
+                                    />
+                                  )}
+                                  <p className="px-2 py-1 text-[10px] font-bold text-slate-700 truncate flex items-center gap-1">
+                                    <FileBadge className="w-3 h-3 text-[#EA580C] shrink-0" />
+                                    <span className="truncate">{t.careLicenseLabel}</span>
+                                  </p>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/70">
+                          <button
+                            type="button"
+                            disabled={!hasAadhaar}
+                            onClick={() => setInspectedDocModal({profile: tech, kind: 'aadhaar'})}
+                            className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${
+                              hasAadhaar
+                                ? 'bg-white border-blue-200 hover:bg-blue-50 text-[#1D6FB8] cursor-pointer'
+                                : 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
+                            }`}
+                            title={hasAadhaar ? t.careViewAadhaarBtn : t.careMissingDocLabel}
+                          >
+                            <IdCard className="w-3.5 h-3.5" />
+                            <span>{t.careViewAadhaarBtn}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!hasLicense}
+                            onClick={() => setInspectedDocModal({profile: tech, kind: 'license'})}
+                            className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${
+                              hasLicense
+                                ? 'bg-white border-orange-200 hover:bg-orange-50 text-[#EA580C] cursor-pointer'
+                                : 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
+                            }`}
+                            title={hasLicense ? t.careViewLicenseBtn : t.careMissingDocLabel}
+                          >
+                            <FileBadge className="w-3.5 h-3.5" />
+                            <span>{t.careViewLicenseBtn}</span>
+                          </button>
+                          {tech.status !== 'approved' && (
+                            <button
+                              type="button"
+                              onClick={() => onUpdateTechnicianStatus(tech.uid, 'approved')}
+                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                            >
+                              <UserCheck className="w-3.5 h-3.5" />
+                              <span>{t.careApproveTechBtn}</span>
+                            </button>
+                          )}
+                          {tech.status !== 'rejected' && (
+                            <button
+                              type="button"
+                              onClick={() => onUpdateTechnicianStatus(tech.uid, 'rejected')}
+                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                            >
+                              <XCircle className="w-3.5 h-3.5" />
+                              <span>{t.careRejectTechBtn}</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setInspectedDocModal({profile: tech, kind: 'both'})}
+                            className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>{t.careViewDocsBtn}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyTechLink(portalLink, tech.uid)}
+                            className="min-h-[38px] px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#1D6FB8] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                          >
+                            {copiedTechPortalId === tech.uid ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                            <span>{t.techCopyLinkBtn}</span>
+                          </button>
                         </div>
                       </article>
                     );
@@ -962,14 +1451,13 @@ export function CareAdminView({
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 {filteredBookings.map((booking) => {
                   const isCourier = booking.type === 'courier';
-                  const toneClass =
-                    booking.status === 'pending'
-                      ? 'bg-amber-50/50 border-amber-300'
-                      : booking.status === 'accepted'
-                        ? 'bg-blue-50/30 border-blue-200'
-                        : booking.status === 'completed'
-                          ? 'bg-emerald-50/40 border-emerald-300'
-                          : 'bg-white border-slate-200';
+                  const toneClass = isPendingStatus(booking.status)
+                    ? 'bg-amber-50/50 border-amber-300'
+                    : isAcceptedStatus(booking.status)
+                      ? 'bg-blue-50/30 border-blue-200'
+                      : isCompletedStatus(booking.status)
+                        ? 'bg-emerald-50/40 border-emerald-300'
+                        : 'bg-white border-slate-200';
                   return (
                     <article
                       key={booking.id}
@@ -1010,20 +1498,36 @@ export function CareAdminView({
                           </div>
 
                           <div className="shrink-0">
-                            {booking.status === 'pending' ? (
+                            {isPendingStatus(booking.status) ? (
                               <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700">
                                 <Clock className="w-3.5 h-3.5" />
-                                <span>{t.careStatusNew}</span>
+                                <span>
+                                  {booking.status === 'available' ? t.statusAvailable : t.careStatusNew}
+                                </span>
                               </span>
-                            ) : booking.status === 'accepted' ? (
+                            ) : booking.status === 'picked_up' ? (
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700">
+                                <Bike className="w-3.5 h-3.5" />
+                                <span>{t.statusPickedUp}</span>
+                              </span>
+                            ) : booking.status === 'out_for_delivery' ? (
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-orange-700">
+                                <Bike className="w-3.5 h-3.5" />
+                                <span>{t.statusOutForDelivery}</span>
+                              </span>
+                            ) : isAcceptedStatus(booking.status) ? (
                               <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D6FB8]">
                                 <CheckCircle2 className="w-3.5 h-3.5" />
                                 <span>{t.careStatusAccepted}</span>
                               </span>
-                            ) : booking.status === 'completed' ? (
+                            ) : isCompletedStatus(booking.status) ? (
                               <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
                                 <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>{t.careStatusCompleted}</span>
+                                <span>
+                                  {booking.status === 'delivered'
+                                    ? t.statusDelivered
+                                    : t.careStatusCompleted}
+                                </span>
                               </span>
                             ) : (
                               <span className="text-xs font-semibold text-slate-500">
@@ -1082,7 +1586,7 @@ export function CareAdminView({
                       </div>
 
                       <div className="pt-3.5 border-t border-slate-100 flex flex-wrap items-center gap-2">
-                        {booking.status === 'pending' && (
+                        {isPendingStatus(booking.status) && (
                           <button
                             type="button"
                             onClick={() => onUpdateStatus(booking.id, 'accepted', booking.docId)}
@@ -1091,7 +1595,7 @@ export function CareAdminView({
                             {t.acceptBtn}
                           </button>
                         )}
-                        {(booking.status === 'pending' || booking.status === 'accepted') && (
+                        {(isPendingStatus(booking.status) || isAcceptedStatus(booking.status)) && (
                           <button
                             type="button"
                             onClick={() => onUpdateStatus(booking.id, 'completed', booking.docId)}
@@ -1101,7 +1605,7 @@ export function CareAdminView({
                             <span>{t.careMarkCompletedBtn}</span>
                           </button>
                         )}
-                        {booking.status === 'completed' && (
+                        {isCompletedStatus(booking.status) && (
                           <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 px-1 py-1.5">
                             <CheckCircle2 className="w-4 h-4" />
                             <span>{t.careStatusCompleted}</span>
@@ -1135,6 +1639,233 @@ export function CareAdminView({
           </section>
         </>
       )}
+
+      {inspectedDocModal &&
+        (() => {
+          const {profile, kind} = inspectedDocModal;
+          const isTech = profile.role === 'technician' || profile.partnerId.startsWith('TECH-');
+          const handleStatusAction = (nextStatus: 'approved' | 'rejected') => {
+            if (isTech) {
+              onUpdateTechnicianStatus(profile.uid, nextStatus);
+            } else {
+              onUpdatePartnerStatus(profile.uid, nextStatus);
+            }
+            setInspectedDocModal(null);
+          };
+
+          const renderDocumentPane = (
+            label: string,
+            rawUrl: string | undefined,
+            docType: 'image' | 'pdf' | undefined,
+            accentClass: string
+          ) => {
+            const safe = isSafeDocumentUrl(rawUrl);
+            const isPdf = safe && isPdfDocUrl(rawUrl, docType);
+            return (
+              <div className="flex flex-col gap-2.5 h-full">
+                <div className="flex items-center justify-between gap-2">
+                  <p className={`text-xs sm:text-sm font-bold flex items-center gap-1.5 ${accentClass}`}>
+                    {isPdf ? <FileText className="w-4 h-4 shrink-0" /> : <IdCard className="w-4 h-4 shrink-0" />}
+                    <span>{label}</span>
+                  </p>
+                  {safe && (
+                    <a
+                      href={rawUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      download={isPdf ? `${profile.partnerId}_${label.replace(/\s+/g, '_')}.pdf` : undefined}
+                      className="min-h-[34px] px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>{isPdf ? t.careOpenPdfTabBtn : t.careViewDocsBtn}</span>
+                    </a>
+                  )}
+                </div>
+
+                {!safe || !rawUrl ? (
+                  <div className="flex-1 min-h-[260px] rounded-2xl border border-dashed border-slate-700 bg-slate-900/60 flex items-center justify-center p-6 text-center text-sm text-slate-400">
+                    {t.careMissingDocLabel}
+                  </div>
+                ) : isPdf ? (
+                  <iframe
+                    title={`${profile.name} - ${label}`}
+                    src={rawUrl}
+                    className="w-full h-[64vh] min-h-[420px] rounded-2xl border border-slate-700 bg-white"
+                  />
+                ) : (
+                  <div className="flex-1 rounded-2xl border border-slate-700 bg-slate-900/80 p-2 sm:p-4 flex items-center justify-center overflow-auto">
+                    <img
+                      src={rawUrl}
+                      alt={`${profile.name} - ${label}`}
+                      className="max-w-full max-h-[68vh] w-auto object-contain rounded-xl shadow-lg"
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          };
+
+          return (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={t.careDocModalFullscreenTitle}
+              onClick={() => setInspectedDocModal(null)}
+              className="fixed inset-0 z-[120] bg-slate-950/92 backdrop-blur-xs flex flex-col"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="flex flex-col h-full w-full max-w-6xl mx-auto p-3 sm:p-5 gap-3"
+              >
+                <header className="flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-slate-700/80 rounded-2xl px-4 py-3 text-white shrink-0">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-mono font-bold text-sky-300 flex items-center gap-2 flex-wrap">
+                      <span>{t.careDocModalFullscreenTitle}</span>
+                      <span className="text-slate-500" aria-hidden="true">
+                        ·
+                      </span>
+                      <span>{profile.partnerId}</span>
+                      <span className="text-slate-500" aria-hidden="true">
+                        ·
+                      </span>
+                      <a href={`tel:${profile.phone}`} className="underline text-amber-300">
+                        {profile.phone}
+                      </a>
+                    </p>
+                    <h3 className="text-base sm:text-lg font-extrabold text-white truncate mt-0.5">
+                      {profile.name}{' '}
+                      <span className="text-xs font-semibold text-orange-300">
+                        {isTech
+                          ? `(${lang === 'te' ? profile.specialtyTe || profile.specialty : profile.specialty})`
+                          : `(${profile.bikeNumber})`}
+                      </span>
+                    </h3>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-800 border border-slate-700">
+                      <button
+                        type="button"
+                        onClick={() => setInspectedDocModal({profile, kind: 'aadhaar'})}
+                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                          kind === 'aadhaar'
+                            ? 'bg-[#1D6FB8] text-white'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        {t.careAadhaarLabel}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setInspectedDocModal({profile, kind: 'license'})}
+                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                          kind === 'license'
+                            ? 'bg-[#EA580C] text-white'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        {t.careLicenseLabel}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setInspectedDocModal({profile, kind: 'both'})}
+                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer hidden sm:inline-flex items-center ${
+                          kind === 'both'
+                            ? 'bg-emerald-600 text-white'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        {t.careSideBySideBtn}
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setInspectedDocModal(null)}
+                      aria-label="Close"
+                      className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white flex items-center justify-center cursor-pointer"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+                </header>
+
+                {profile.houseAddress && (
+                  <div className="rounded-xl bg-slate-900/90 border border-slate-700/80 px-4 py-2.5 text-xs sm:text-sm text-slate-200 flex items-start gap-2 shrink-0">
+                    <Home className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <span className="font-bold text-white mr-1.5">{t.careHouseAddressLabel}:</span>
+                      <span className="break-words">{profile.houseAddress}</span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex-1 overflow-y-auto min-h-0">
+                  {kind === 'both' ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 h-full">
+                      {renderDocumentPane(
+                        t.careAadhaarLabel,
+                        profile.aadhaarDoc,
+                        profile.aadhaarDocType,
+                        'text-sky-300'
+                      )}
+                      {renderDocumentPane(
+                        t.careLicenseLabel,
+                        profile.licenseDoc,
+                        profile.licenseDocType,
+                        'text-orange-300'
+                      )}
+                    </div>
+                  ) : kind === 'aadhaar' ? (
+                    renderDocumentPane(
+                      t.careAadhaarLabel,
+                      profile.aadhaarDoc,
+                      profile.aadhaarDocType,
+                      'text-sky-300'
+                    )
+                  ) : (
+                    renderDocumentPane(
+                      t.careLicenseLabel,
+                      profile.licenseDoc,
+                      profile.licenseDocType,
+                      'text-orange-300'
+                    )
+                  )}
+                </div>
+
+                <footer className="flex flex-wrap items-center justify-end gap-2.5 bg-slate-900 border border-slate-700/80 rounded-2xl px-4 py-3 shrink-0">
+                  {profile.status !== 'approved' && (
+                    <button
+                      type="button"
+                      onClick={() => handleStatusAction('approved')}
+                      className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <UserCheck className="w-4 h-4" />
+                      <span>{isTech ? t.careApproveTechBtn : t.careCourierApproveBtn}</span>
+                    </button>
+                  )}
+                  {profile.status !== 'rejected' && (
+                    <button
+                      type="button"
+                      onClick={() => handleStatusAction('rejected')}
+                      className="min-h-[42px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <XCircle className="w-4 h-4" />
+                      <span>{isTech ? t.careRejectTechBtn : t.careCourierRejectBtn}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setInspectedDocModal(null)}
+                    className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-600 bg-slate-800 hover:bg-slate-700 text-white text-xs sm:text-sm font-bold cursor-pointer"
+                  >
+                    {t.cancelBtn}
+                  </button>
+                </footer>
+              </div>
+            </div>
+          );
+        })()}
     </div>
   );
 }

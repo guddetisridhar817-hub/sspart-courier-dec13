@@ -6,6 +6,7 @@ import {
   haversineKm,
   resolveLocalityCoord,
   TIME_SLOTS,
+  tryResolveLocalityCoord,
 } from '../constants';
 import {FIELD_LIMITS} from '../firebase';
 import {translations} from '../i18n';
@@ -120,10 +121,9 @@ export function BookingModal({
   useEffect(() => {
     if (!service || service.type !== 'courier' || hasManualDistance) return;
     if (!pickupLocality.trim() || !dropLocality.trim()) return;
-    const c1 = resolveLocalityCoord(pickupLocality);
-    const c2 = resolveLocalityCoord(dropLocality);
-    const isDefault = (c: Coord) => c.lat === DEFAULT_HYD_COORD.lat && c.lng === DEFAULT_HYD_COORD.lng;
-    if ((!isDefault(c1) || !isDefault(c2)) && (c1.lat !== c2.lat || c1.lng !== c2.lng)) {
+    const c1 = tryResolveLocalityCoord(pickupLocality);
+    const c2 = tryResolveLocalityCoord(dropLocality);
+    if (c1 && c2 && (c1.lat !== c2.lat || c1.lng !== c2.lng)) {
       const straight = haversineKm(c1.lat, c1.lng, c2.lat, c2.lng);
       const estRoad = Math.max(1, Math.min(200, Math.round(straight * 1.25 * 10) / 10));
       setDistanceInput(String(estRoad));
@@ -165,14 +165,25 @@ export function BookingModal({
 
     const cleanPickup = pickupLocality.trim();
     const cleanDrop = dropLocality.trim();
+    const basePickupLabel = (initialPickupLabel || '').trim();
+    const baseDropLabel = (initialDropLabel || '').trim();
+    const matchedPickupCoord = tryResolveLocalityCoord(cleanPickup);
+    const matchedDropCoord = tryResolveLocalityCoord(cleanDrop);
     const pickupCoord =
-      isCourier && initialPickupCoord && cleanPickup === (initialPickupLabel || '').trim()
+      isCourier &&
+      initialPickupCoord &&
+      basePickupLabel &&
+      (cleanPickup === basePickupLabel || cleanPickup.includes(basePickupLabel) || !matchedPickupCoord)
         ? initialPickupCoord
-        : resolveLocalityCoord(cleanPickup);
+        : matchedPickupCoord ?? resolveLocalityCoord(cleanPickup);
     const dropCoord =
-      isCourier && initialDropCoord && cleanDrop === (initialDropLabel || '').trim()
+      isCourier &&
+      initialDropCoord &&
+      baseDropLabel &&
+      (cleanDrop === baseDropLabel || cleanDrop.includes(baseDropLabel) || !matchedDropCoord)
         ? initialDropCoord
-        : resolveLocalityCoord(cleanDrop);
+        : matchedDropCoord ?? resolveLocalityCoord(cleanDrop);
+    const serviceCoord = !isCourier ? tryResolveLocalityCoord(cleanDrop) : null;
     const formattedAddress = isCourier ? `${cleanPickup} → ${cleanDrop} (${effectiveDistKm} km)` : cleanDrop;
     const payTag = isCourier
       ? courierPayMethod === 'online_card'
@@ -195,10 +206,12 @@ export function BookingModal({
           customer: customerName.trim().slice(0, FIELD_LIMITS.customerMax),
           phone: digits.slice(-10),
           address: formattedAddress.slice(0, FIELD_LIMITS.addressMax),
-          pickupLocality: isCourier ? cleanPickup.slice(0, FIELD_LIMITS.localityMax) : undefined,
+          pickupLocality: isCourier
+            ? cleanPickup.slice(0, FIELD_LIMITS.localityMax)
+            : cleanDrop.slice(0, FIELD_LIMITS.localityMax),
           dropLocality: isCourier ? cleanDrop.slice(0, FIELD_LIMITS.localityMax) : undefined,
-          pickupLat: isCourier ? pickupCoord.lat : undefined,
-          pickupLng: isCourier ? pickupCoord.lng : undefined,
+          pickupLat: isCourier ? pickupCoord.lat : serviceCoord?.lat,
+          pickupLng: isCourier ? pickupCoord.lng : serviceCoord?.lng,
           dropLat: isCourier ? dropCoord.lat : undefined,
           dropLng: isCourier ? dropCoord.lng : undefined,
           courierMode: isCourier ? courierMode : undefined,
