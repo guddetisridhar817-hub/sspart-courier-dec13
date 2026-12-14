@@ -32,6 +32,7 @@ interface PartnerRouteMapProps {
   pickupLabel: string;
   dropLabel: string;
   riderCoord?: Coord | null;
+  dropLocked?: boolean;
   lang: Lang;
   mapKey: string;
 }
@@ -42,6 +43,7 @@ export function PartnerRouteMap({
   pickupLabel,
   dropLabel,
   riderCoord,
+  dropLocked = false,
   lang,
   mapKey,
 }: PartnerRouteMapProps) {
@@ -115,7 +117,12 @@ export function PartnerRouteMap({
         .addTo(map);
     }
 
-    if (dropMarkerRef.current) {
+    if (dropLocked) {
+      if (dropMarkerRef.current) {
+        dropMarkerRef.current.remove();
+        dropMarkerRef.current = null;
+      }
+    } else if (dropMarkerRef.current) {
       dropMarkerRef.current
         .setLatLng([dropCoord.lat, dropCoord.lng])
         .setPopupContent(buildPopupEl(dTitle, dropLabel));
@@ -148,44 +155,67 @@ export function PartnerRouteMap({
       polylineRef.current = null;
     }
 
-    const pts: [number, number][] = [
-      ...(riderCoord ? ([[riderCoord.lat, riderCoord.lng]] as [number, number][]) : []),
-      [pickupCoord.lat, pickupCoord.lng],
-      [dropCoord.lat, dropCoord.lng],
-    ];
-    polylineRef.current = L.polyline(pts, {
-      color: '#1D6FB8',
-      weight: 4,
-      opacity: 0.85,
-      dashArray: '6 6',
-    }).addTo(map);
+    const pts: [number, number][] = dropLocked
+      ? [
+          ...(riderCoord ? ([[riderCoord.lat, riderCoord.lng]] as [number, number][]) : []),
+          [pickupCoord.lat, pickupCoord.lng],
+        ]
+      : [
+          ...(riderCoord ? ([[riderCoord.lat, riderCoord.lng]] as [number, number][]) : []),
+          [pickupCoord.lat, pickupCoord.lng],
+          [dropCoord.lat, dropCoord.lng],
+        ];
+    if (pts.length >= 2) {
+      polylineRef.current = L.polyline(pts, {
+        color: '#1D6FB8',
+        weight: 4,
+        opacity: 0.85,
+        dashArray: '6 6',
+      }).addTo(map);
+    }
     map.invalidateSize();
     const bounds = L.latLngBounds(pts);
     if (bounds.isValid()) {
       map.fitBounds(bounds, {padding: [36, 36], maxZoom: 15});
     }
-  }, [pickupCoord, dropCoord, pickupLabel, dropLabel, riderCoord, lang]);
+  }, [pickupCoord, dropCoord, pickupLabel, dropLabel, riderCoord, dropLocked, lang]);
 
-  const navUrl = riderCoord
-    ? buildDirectionsUrl(riderCoord, dropCoord, [pickupCoord])
-    : buildDirectionsUrl(pickupCoord, dropCoord);
+  const navUrl = dropLocked
+    ? buildDirectionsUrl(riderCoord ?? undefined, pickupCoord)
+    : riderCoord
+      ? buildDirectionsUrl(riderCoord, dropCoord, [pickupCoord])
+      : buildDirectionsUrl(pickupCoord, dropCoord);
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
       <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <span className="font-bold text-slate-800 inline-flex items-center gap-1.5">
           <Navigation className="w-3.5 h-3.5 text-[#1D6FB8]" />
-          <span>{lang === 'te' ? 'పికప్ & డ్రాప్ రూట్ మ్యాప్' : 'Pickup & Drop Route Map'}</span>
+          <span>
+            {dropLocked
+              ? lang === 'te'
+                ? 'పికప్ & లైవ్ లొకేషన్ మ్యాప్'
+                : 'Pickup & Live Location Map'
+              : lang === 'te'
+                ? 'పికప్ & డ్రాప్ రూట్ మ్యాప్'
+                : 'Pickup & Drop Route Map'}
+          </span>
         </span>
         <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-semibold text-slate-600">
           <span className="inline-flex items-center gap-1">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block" />
             {lang === 'te' ? 'పికప్' : 'Pickup'}
           </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-600 inline-block" />
-            {lang === 'te' ? 'డ్రాప్' : 'Drop'}
-          </span>
+          {!dropLocked ? (
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-rose-600 inline-block" />
+              {lang === 'te' ? 'డ్రాప్' : 'Drop'}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-amber-700 font-bold">
+              {lang === 'te' ? '🔒 డ్రాప్ లాక్ (ఐటెం తర్వాత)' : '🔒 Drop unlocks at pickup'}
+            </span>
+          )}
           {riderCoord && (
             <span className="inline-flex items-center gap-1 text-[#2563EB]">
               <MapPin className="w-3 h-3" />
@@ -205,7 +235,13 @@ export function PartnerRouteMap({
             className="pointer-events-auto min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-[0_8px_20px_-4px_rgba(29,111,184,0.7)] ring-2 ring-white/90 transition-all cursor-pointer tap-spring whitespace-nowrap"
           >
             <span aria-hidden="true">🧭</span>
-            <span>Navigate in Google Maps</span>
+            <span>
+              {dropLocked
+                ? lang === 'te'
+                  ? 'పికప్‌కు నావిగేట్ చేయి'
+                  : 'Navigate to Pickup'
+                : 'Navigate in Google Maps'}
+            </span>
           </a>
         </div>
       </div>

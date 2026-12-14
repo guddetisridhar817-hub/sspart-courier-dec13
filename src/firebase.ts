@@ -33,7 +33,7 @@ export const SSPART_PARTNERS_COLLECTION = 'sspart_partners';
 export const SSPART_TECHNICIANS_COLLECTION = 'sspart_technicians';
 export const SSPART_COURIER_DISPATCH_COLLECTION = 'sspart_courier_dispatch';
 export const CUSTOMERS_COLLECTION = 'customers';
-export const BOOKING_EPOCH = 2;
+export const BOOKING_EPOCH = 3;
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 

@@ -72,7 +72,6 @@ import {
   mapPartnerDoc,
   onSnapshot,
   OperationType,
-  orderBy,
   query,
   serverTimestamp,
   SSPART_BOOKINGS_COLLECTION,
@@ -146,6 +145,7 @@ const VALID_BOOKING_STATUSES: BookingStatus[] = [
 ];
 
 const VALID_PARTNER_STATUSES: PartnerProfile['status'][] = ['pending', 'approved', 'rejected'];
+const VALID_CUSTOMER_SOURCES = ['app_open', 'gps', 'login', 'profile', 'booking'];
 
 export function App() {
   const [lang, setLang] = useState<Lang>(() => loadFromStorage<Lang>(STORAGE_KEYS.lang, 'te'));
@@ -191,7 +191,9 @@ export function App() {
   const [clientId] = useState<string>(() => getOrCreateClientId());
 
   const [bookings, setBookings] = useState<Booking[]>(() =>
-    loadFromStorage<Booking[]>(STORAGE_KEYS.bookings, [])
+    loadFromStorage<Booking[]>(STORAGE_KEYS.bookings, []).filter(
+      (b) => (b.bookingEpoch ?? 0) >= BOOKING_EPOCH
+    )
   );
   const [legacyBookings, setLegacyBookings] = useState<Booking[]>([]);
   const [partners, setPartners] = useState<PartnerProfile[]>(() =>
@@ -362,7 +364,7 @@ export function App() {
       (snap) => {
         const mapped = snap.docs
           .map((d) => mapBookingDoc(d))
-          .filter((b) => b.bookingEpoch === undefined || b.bookingEpoch >= BOOKING_EPOCH)
+          .filter((b) => (b.bookingEpoch ?? 0) >= BOOKING_EPOCH)
           .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
         setBookings(mapped);
 
@@ -414,6 +416,7 @@ export function App() {
       (snap) => {
         const mapped = snap.docs
           .map((d) => mapBookingDoc(d))
+          .filter((b) => (b.bookingEpoch ?? 0) >= BOOKING_EPOCH)
           .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
         setLegacyBookings(mapped);
       },
@@ -525,7 +528,7 @@ export function App() {
       (snap) => {
         const mapped = snap.docs
           .map((d) => mapDispatchDoc(d))
-          .filter((d) => d.bookingEpoch === undefined || d.bookingEpoch >= BOOKING_EPOCH)
+          .filter((d) => (d.bookingEpoch ?? 0) >= BOOKING_EPOCH)
           .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
         setDispatches(mapped);
       },
@@ -562,6 +565,7 @@ export function App() {
         setBookingsListenerError(null);
         const mapped = snap.docs
           .map((d) => mapDispatchDoc(d))
+          .filter((d) => (d.bookingEpoch ?? 0) >= BOOKING_EPOCH)
           .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
         setLivePendingBookingsDispatches(mapped);
       },
@@ -583,8 +587,9 @@ export function App() {
           .map((d) => mapDispatchDoc(d))
           .filter(
             (d) =>
-              d.acceptedByUid === partnerSessionUid ||
-              (partnerSessionIdCode && d.acceptedByPartnerId === partnerSessionIdCode)
+              (d.bookingEpoch ?? 0) >= BOOKING_EPOCH &&
+              (d.acceptedByUid === partnerSessionUid ||
+                (partnerSessionIdCode && d.acceptedByPartnerId === partnerSessionIdCode))
           )
           .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
         setLiveMyLegacyDispatches(mapped);
@@ -607,10 +612,10 @@ export function App() {
   ]);
 
   useEffect(() => {
-    if (!isCareAuthenticated) return;
+    if (!isCareAuthenticated || view !== 'admin') return;
     const qCustomers = query(
       collection(db, CUSTOMERS_COLLECTION),
-      orderBy('lastActive', 'desc'),
+      where('source', 'in', VALID_CUSTOMER_SOURCES),
       limit(200)
     );
     const unsub = onSnapshot(
@@ -618,7 +623,8 @@ export function App() {
       (snap) => {
         const list = snap.docs
           .map((d) => mapCustomerDoc(d))
-          .filter((c): c is CustomerRecord => Boolean(c));
+          .filter((c): c is CustomerRecord => Boolean(c))
+          .sort((a, b) => (b.lastActiveMs ?? 0) - (a.lastActiveMs ?? 0));
         setCustomers(list);
       },
       (err) => {
@@ -627,7 +633,7 @@ export function App() {
       }
     );
     return () => unsub();
-  }, [isCareAuthenticated]);
+  }, [isCareAuthenticated, view]);
 
   useEffect(() => {
     if (!isDeliveryPortal || !partnerSessionDocId || partnerSessionStatus !== 'approved' || partnerSessionIsOnline === false) {
