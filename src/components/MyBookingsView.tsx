@@ -229,6 +229,20 @@ export function MyBookingsView({
               <p className="text-xs font-medium text-emerald-800 leading-relaxed">
                 {t.bookingDispatchedNote}
               </p>
+              {lastConfirmedBooking.pickupOtp && (
+                <div className="mt-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-100/90 border border-amber-300 text-xs font-extrabold text-amber-950">
+                  <KeyRound className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                  <span>
+                    {lang === 'te' ? 'కస్టమర్ OTP' : 'Customer OTP'}:{' '}
+                    <span className="font-mono tracking-widest">{lastConfirmedBooking.pickupOtp}</span>{' '}
+                    <span className="font-semibold text-amber-900">
+                      ({lang === 'te'
+                        ? 'డెలివరీ అబ్బాయి ఐటెం రిసీవ్ చేసుకున్నప్పుడు చెప్పండి'
+                        : 'Share when rider receives item'})
+                    </span>
+                  </span>
+                </div>
+              )}
             </div>
           </div>
           {onDismissConfirmedBanner && (
@@ -443,19 +457,57 @@ export function MyBookingsView({
                           )
                         )}
 
-                        {booking.pickupOtp && isAcceptedLike(booking.status) && (
-                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg w-fit">
-                            <KeyRound className="w-3.5 h-3.5 text-amber-700" />
-                            <span>
-                              {t.trackingPickupOtpLabel}:{' '}
-                              <span className="font-mono tabular-nums tracking-wider">
-                                {booking.pickupOtp}
+                        {booking.pickupOtp &&
+                          !isCompletedLike(booking.status) &&
+                          booking.status !== 'cancelled' &&
+                          booking.status !== 'picked_up' &&
+                          booking.status !== 'out_for_delivery' && (
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-lg w-fit">
+                              <KeyRound className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                              <span>
+                                {lang === 'te' ? 'కస్టమర్ OTP' : t.trackingPickupOtpLabel}:{' '}
+                                <span className="font-mono tabular-nums tracking-wider text-amber-950">
+                                  {booking.pickupOtp}
+                                </span>
+                                <span className="font-medium text-amber-800 ml-1">
+                                  (
+                                  {lang === 'te'
+                                    ? 'డెలివరీ అబ్బాయి ఐటెం రిసీవ్ చేసుకున్నప్పుడు ఈ OTP చెప్పండి'
+                                    : 'Share with rider after item pickup'}
+                                  )
+                                </span>
                               </span>
-                            </span>
-                          </div>
-                        )}
+                            </div>
+                          )}
                       </div>
                     )}
+
+                    {booking.pickupOtp &&
+                      !isAcceptedLike(booking.status) &&
+                      !isCompletedLike(booking.status) &&
+                      booking.status !== 'cancelled' &&
+                      !(
+                        booking.acceptedByPartnerId ||
+                        booking.acceptedByName ||
+                        booking.acceptedByPhone
+                      ) && (
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl w-fit">
+                          <KeyRound className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                          <span>
+                            {lang === 'te' ? 'కస్టమర్ OTP' : t.trackingPickupOtpLabel}:{' '}
+                            <span className="font-mono tabular-nums tracking-wider text-amber-950">
+                              {booking.pickupOtp}
+                            </span>
+                            <span className="font-medium text-amber-800 ml-1">
+                              (
+                              {lang === 'te'
+                                ? 'డెలివరీ అబ్బాయి ఐటెం రిసీవ్ చేసుకున్నప్పుడు ఈ OTP చెప్పండి'
+                                : 'Share with rider after item pickup'}
+                              )
+                            </span>
+                          </span>
+                        </div>
+                      )}
 
                     {booking.rating && (
                       <div className="mt-2 p-3 rounded-2xl bg-amber-50/80 border border-amber-200/80 space-y-1">

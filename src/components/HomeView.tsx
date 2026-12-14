@@ -4,6 +4,7 @@ import {
   CreditCard,
   Headphones,
   Info,
+  LayoutGrid,
   MapPin,
   Navigation,
   Package,
@@ -34,6 +35,7 @@ interface HomeViewProps {
   onOpenCourierFlow: () => void;
   onOpenTechnicians: () => void;
   onOpenAppInfoRates: () => void;
+  onOpenMenuModal?: () => void;
   onNotify?: (message: string) => void;
   onOpenMyBookings?: () => void;
 }
@@ -44,6 +46,7 @@ export function HomeView({
   onOpenCourierFlow,
   onOpenTechnicians,
   onOpenAppInfoRates,
+  onOpenMenuModal,
   onNotify,
   onOpenMyBookings,
 }: HomeViewProps) {
@@ -69,7 +72,7 @@ export function HomeView({
   return (
     <div className="space-y-8 sm:space-y-10">
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
-        <div className="lg:col-span-7 relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] text-white p-6 sm:p-8 flex flex-col justify-between shadow-[0_24px_54px_-18px_rgba(11,17,32,0.55)] border border-slate-800/80">
+        <div className="lg:col-span-7 relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] text-white p-5 sm:p-8 flex flex-col justify-between gap-6 shadow-[0_24px_54px_-18px_rgba(11,17,32,0.55)] border border-slate-800/80">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-blue-500/20 blur-3xl"
@@ -79,8 +82,65 @@ export function HomeView({
             className="pointer-events-none absolute -bottom-24 -left-20 w-64 h-64 rounded-full bg-emerald-500/15 blur-3xl"
           />
 
+          {/* 1. Top Customer Care Number (9491954341), Booking Options & All Services */}
+          <div className="relative z-10 p-4 sm:p-5 bg-white/[0.08] backdrop-blur-xl border border-white/15 rounded-2xl flex flex-col gap-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/20 text-sky-300 flex items-center justify-center shrink-0">
+                  <Headphones className="w-5 h-5" strokeWidth={2.1} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs text-slate-300 font-medium leading-snug">{t.heroCareSub}</p>
+                  <p className="text-sm sm:text-base font-bold text-white leading-snug">
+                    {t.heroCareTitle}
+                  </p>
+                </div>
+              </div>
+              <a
+                href={`tel:${CARE_PHONE}`}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold font-mono tabular-nums text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-[0_8px_22px_-6px_rgba(16,185,129,0.55)] tap-spring"
+              >
+                <Phone className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+                <span>{CARE_PHONE}</span>
+              </a>
+            </div>
+
+            <div className="flex flex-col gap-2.5 w-full">
+              <button
+                type="button"
+                onClick={() => handleAction('Courier')}
+                className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center sm:justify-start gap-2 text-left cursor-pointer shadow-[0_8px_22px_-6px_rgba(244,63,94,0.5)] tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+              >
+                <Package className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+                <span>{t.heroCourierBookBtn}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAction('AllTechnicians')}
+                className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-[#EA580C] hover:bg-[#f97316] text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center sm:justify-start gap-2 text-left cursor-pointer shadow-[0_8px_22px_-6px_rgba(234,88,12,0.5)] tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+              >
+                <Wrench className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+                <span>{t.heroTechnicianBookBtn}</span>
+              </button>
+            </div>
+
+            {onOpenMenuModal && (
+              <div className="flex justify-end pt-0.5">
+                <button
+                  type="button"
+                  onClick={onOpenMenuModal}
+                  className="min-h-[38px] px-4 py-1.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-[0_8px_20px_-6px_rgba(37,99,235,0.6)] cursor-pointer tap-spring"
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span>{lang === 'te' ? 'అన్ని సేవలు' : 'All Services'}</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* 2. Hero Brand & Description Matter Moved Below */}
           <div className="relative z-10">
-            <div className="flex items-center gap-3.5 mb-5">
+            <div className="flex items-center gap-3.5 mb-4">
               <BrandLogo className="w-12 h-12 sm:w-14 sm:h-14 ring-2 ring-white/85 shadow-lg" />
               <div className="min-w-0">
                 <p className="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">
@@ -97,10 +157,10 @@ export function HomeView({
               </div>
             </div>
 
-            <h1 className="text-2xl sm:text-3xl lg:text-[2.35rem] font-extrabold tracking-tight text-white text-balance leading-[1.15]">
+            <h1 className="text-2xl sm:text-3xl lg:text-[2.25rem] font-extrabold tracking-tight text-white text-balance leading-[1.15]">
               {t.heroTitle}
             </h1>
-            <p className="mt-3 text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
+            <p className="mt-2.5 text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
               {t.heroDesc}
             </p>
             <p className="mt-2.5 text-xs sm:text-sm font-semibold text-sky-300">
@@ -130,52 +190,6 @@ export function HomeView({
                 </span>
                 <span>{lang === 'te' ? 'లైవ్ ట్రాకింగ్' : 'Live Tracking'}</span>
               </span>
-            </div>
-          </div>
-
-          <div className="relative z-10 mt-6 p-4 sm:p-5 bg-white/[0.08] backdrop-blur-xl border border-white/15 rounded-2xl flex flex-col gap-3.5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/20 text-sky-300 flex items-center justify-center shrink-0">
-                  <Headphones className="w-5 h-5" strokeWidth={2.1} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs text-slate-300 font-medium leading-snug">{t.heroCareSub}</p>
-                  <p className="text-sm font-bold text-white leading-snug">{t.heroCareTitle}</p>
-                </div>
-              </div>
-              <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300 whitespace-nowrap shrink-0">
-                <ShieldCheck className="w-4 h-4" strokeWidth={2.1} />
-                <span>{lang === 'te' ? 'వెరిఫైడ్' : 'Verified'}</span>
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-2.5 w-full">
-              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 w-full">
-                <a
-                  href={`tel:${CARE_PHONE}`}
-                  className="min-h-[46px] px-4 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold font-mono tabular-nums text-xs sm:text-sm inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 shadow-[0_8px_22px_-6px_rgba(16,185,129,0.55)] tap-spring"
-                >
-                  <Phone className="w-4 h-4 shrink-0" strokeWidth={2.2} />
-                  <span>{CARE_PHONE}</span>
-                </a>
-                <button
-                  type="button"
-                  onClick={() => handleAction('Courier')}
-                  className="min-h-[46px] px-4 py-2.5 rounded-2xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 text-center sm:flex-1 cursor-pointer shadow-[0_8px_22px_-6px_rgba(244,63,94,0.5)] tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
-                >
-                  <Package className="w-4 h-4 shrink-0" strokeWidth={2.2} />
-                  <span>{t.heroCourierBookBtn}</span>
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleAction('AllTechnicians')}
-                className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-[#EA580C] hover:bg-[#f97316] text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 text-center cursor-pointer shadow-[0_8px_22px_-6px_rgba(234,88,12,0.5)] tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
-              >
-                <Wrench className="w-4 h-4 shrink-0" strokeWidth={2.2} />
-                <span>{t.heroTechnicianBookBtn}</span>
-              </button>
             </div>
           </div>
         </div>

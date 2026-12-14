@@ -2530,6 +2530,7 @@ export function App() {
                 onOpenCourierFlow={() => setShowSpotCourierModal(true)}
                 onOpenTechnicians={() => setView('technicians')}
                 onOpenAppInfoRates={() => setShowAppInfoRates(true)}
+                onOpenMenuModal={() => setShowMenuModal(true)}
                 onNotify={showToast}
                 onOpenMyBookings={() => setView('my-bookings')}
               />
@@ -2671,26 +2672,26 @@ export function App() {
       {!isDeliveryPortal && (
         <nav
           aria-label="Mobile bottom navigation"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 glass-bottom-nav px-1.5 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 flex items-end justify-around gap-0.5"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 glass-bottom-nav px-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 grid grid-cols-6 items-end gap-0.5 w-full max-w-[100vw] box-border overflow-x-hidden"
         >
           <button
             type="button"
             onClick={() => setView('customer')}
-            className={`min-h-[44px] px-2 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
+            className={`w-full min-w-0 min-h-[44px] px-1 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
               view === 'customer' ? 'text-[#2563EB] bg-blue-50/75' : 'text-slate-500'
             }`}
           >
-            <Home className="w-4 h-4 mb-0.5" strokeWidth={view === 'customer' ? 2.4 : 2} />
-            <span className="whitespace-nowrap">{t.navHome}</span>
+            <Home className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={view === 'customer' ? 2.4 : 2} />
+            <span className="w-full truncate text-center">{t.navHome}</span>
           </button>
 
           <a
             href="https://play.google.com/store/apps/details?id=com.ridego.passenger"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex flex-col items-center justify-center -mt-3.5 px-1 text-[10px] font-extrabold text-amber-800 shrink-0 tap-spring"
+            className="w-full min-w-0 flex flex-col items-center justify-center -mt-3.5 px-0.5 text-[10px] font-extrabold text-amber-800 tap-spring"
           >
-            <div className="w-10 h-10 rounded-full bg-white border-2 border-[#facc15] shadow-md overflow-hidden flex items-center justify-center mb-0.5">
+            <div className="w-9 h-9 rounded-full bg-white border-2 border-[#facc15] shadow-md overflow-hidden flex items-center justify-center mb-0.5 shrink-0">
               <img
                 src={RIDEGO_LOGO_URL}
                 alt="RideGo"
@@ -2698,48 +2699,48 @@ export function App() {
                 className="w-full h-full object-cover"
               />
             </div>
-            <span className="whitespace-nowrap">RideGo</span>
+            <span className="w-full truncate text-center">RideGo</span>
           </a>
 
           <button
             type="button"
             onClick={() => setView('technicians')}
-            className={`min-h-[44px] px-2 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
+            className={`w-full min-w-0 min-h-[44px] px-1 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
               view === 'technicians' ? 'text-[#2563EB] bg-blue-50/75' : 'text-slate-500'
             }`}
           >
-            <Wrench className="w-4 h-4 mb-0.5" strokeWidth={view === 'technicians' ? 2.4 : 2} />
-            <span className="whitespace-nowrap">{lang === 'te' ? 'టెక్' : 'Tech'}</span>
+            <Wrench className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={view === 'technicians' ? 2.4 : 2} />
+            <span className="w-full truncate text-center">{lang === 'te' ? 'టెక్' : 'Tech'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowPartnerPortalChooser(true)}
-            className={`min-h-[44px] px-2 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-extrabold cursor-pointer tap-spring ${
+            className={`w-full min-w-0 min-h-[44px] px-1 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-extrabold cursor-pointer tap-spring ${
               showPartnerPortalChooser
                 ? 'text-emerald-700 bg-emerald-50/90'
                 : 'text-emerald-700 hover:bg-emerald-50/60'
             }`}
           >
-            <Bike className="w-4 h-4 mb-0.5" strokeWidth={2.3} />
-            <span className="whitespace-nowrap">Partner Portal</span>
+            <Bike className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={2.3} />
+            <span className="w-full truncate text-center">{lang === 'te' ? 'పార్టనర్' : 'Partner'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setView('admin')}
-            className={`min-h-[44px] px-2 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
+            className={`w-full min-w-0 min-h-[44px] px-1 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
               view === 'admin' ? 'text-[#2563EB] bg-blue-50/75' : 'text-slate-500'
             }`}
           >
-            <Headphones className="w-4 h-4 mb-0.5" strokeWidth={view === 'admin' ? 2.4 : 2} />
-            <span className="whitespace-nowrap">{lang === 'te' ? 'కేర్' : 'Care'}</span>
+            <Headphones className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={view === 'admin' ? 2.4 : 2} />
+            <span className="w-full truncate text-center">{lang === 'te' ? 'కేర్' : 'Care'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setView(loggedInPhone ? 'my-bookings' : 'login')}
-            className={`min-h-[44px] px-2 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
+            className={`w-full min-w-0 min-h-[44px] px-1 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
               view === 'login' || view === 'my-bookings' || view === 'profile'
                 ? 'text-[#2563EB] bg-blue-50/75'
                 : 'text-slate-500'
@@ -2747,16 +2748,16 @@ export function App() {
           >
             {loggedInPhone ? (
               <ClipboardList
-                className="w-4 h-4 mb-0.5"
+                className="w-4 h-4 mb-0.5 shrink-0"
                 strokeWidth={view === 'my-bookings' ? 2.4 : 2}
               />
             ) : (
               <ShieldCheck
-                className="w-4 h-4 mb-0.5"
+                className="w-4 h-4 mb-0.5 shrink-0"
                 strokeWidth={view === 'login' ? 2.4 : 2}
               />
             )}
-            <span className="whitespace-nowrap">
+            <span className="w-full truncate text-center">
               {loggedInPhone ? (lang === 'te' ? 'ఆర్డర్లు' : 'Orders') : t.navLogin}
             </span>
           </button>

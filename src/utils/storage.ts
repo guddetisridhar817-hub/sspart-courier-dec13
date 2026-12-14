@@ -13,6 +13,8 @@ export const STORAGE_KEYS = {
   authPhone: 'sspart_auth_phone_v1',
   customerUid: 'sspart_customer_uid_v1',
   celebrationDismissed: 'sspart_celebration_popup_dismissed_v1',
+  partnerLeaves: 'sspart_partner_leaves_v1',
+  partnerItemReceived: 'sspart_partner_item_received_v1',
 } as const;
 
 export function loadFromStorage<T>(key: string, fallback: T): T {

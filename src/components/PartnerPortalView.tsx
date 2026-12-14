@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   BellRing,
   Bike,
+  CalendarDays,
   CheckCircle2,
   CircleDot,
   ClipboardList,
@@ -27,6 +28,7 @@ import {
   Phone,
   Power,
   ShieldCheck,
+  Trash2,
   Upload,
   User,
   Wrench,
@@ -62,12 +64,25 @@ import {
   unlockAudioContext,
 } from '../utils/audio';
 import {prepareKycDocument, type PreparedKycDocument} from '../utils/imageCompress';
+import {loadFromStorage, STORAGE_KEYS} from '../utils/storage';
 import {BrandLogo} from './BrandLogo';
 import {PartnerRouteMap} from './PartnerRouteMap';
 import {ServiceIcon} from './ServiceIcon';
 import {TechnicianRegisterView} from './TechnicianRegisterView';
 
 export type PartnerAuthPortalTab = 'login' | 'register' | 'tech_register' | 'tech_login';
+type PartnerNavTab = 'bookings' | 'map' | 'earnings' | 'leaves';
+
+interface PartnerLeaveEntry {
+  id: string;
+  partnerUid: string;
+  leaveDate: string;
+  duration: 'full_day' | 'half_day' | 'multiple_days';
+  reason: string;
+  status: 'submitted';
+  createdAtLabel: string;
+  createdAtMs: number;
+}
 
 interface PartnerPortalViewProps {
   lang: Lang;
@@ -188,9 +203,20 @@ export function PartnerPortalView({
     }
     return 'login';
   });
+  const [partnerNavTab, setPartnerNavTab] = useState<PartnerNavTab>('bookings');
   const [workTab, setWorkTab] = useState<'mine' | 'available'>('available');
   const [bookingFilter, setBookingFilter] = useState<'all' | 'accepted' | 'completed'>('all');
   const [showPendingInfo, setShowPendingInfo] = useState(false);
+
+  const [leaveRequests, setLeaveRequests] = useState<PartnerLeaveEntry[]>(() =>
+    loadFromStorage<PartnerLeaveEntry[]>(STORAGE_KEYS.partnerLeaves, [])
+  );
+  const [leaveDate, setLeaveDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [leaveDuration, setLeaveDuration] = useState<'full_day' | 'half_day' | 'multiple_days'>(
+    'full_day'
+  );
+  const [leaveReason, setLeaveReason] = useState('');
+  const [leaveFeedback, setLeaveFeedback] = useState<{ok: boolean; msg: string} | null>(null);
 
   const [loginIdOrPhone, setLoginIdOrPhone] = useState(() => {
     if (typeof window === 'undefined') return '';
@@ -235,6 +261,12 @@ export function PartnerPortalView({
   const [authError, setAuthError] = useState('');
   const [newlyRegisteredPartner, setNewlyRegisteredPartner] = useState<PartnerProfile | null>(null);
   const [declinedBookingIds, setDeclinedBookingIds] = useState<string[]>([]);
+  const [acceptedLocalIds, setAcceptedLocalIds] = useState<string[]>([]);
+  const [itemReceivedIds, setItemReceivedIds] = useState<string[]>(() =>
+    loadFromStorage<string[]>(STORAGE_KEYS.partnerItemReceived, [])
+  );
+  const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
+  const [otpErrors, setOtpErrors] = useState<Record<string, string>>({});
   const [manualArea, setManualArea] = useState('');
   const [highlightedBookingId, setHighlightedBookingId] = useState<string | null>(null);
 
@@ -271,6 +303,23 @@ export function PartnerPortalView({
       ),
     [myDispatches]
   );
+  const todayEarnings = useMemo(() => {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const cutoff = startOfToday.getTime();
+    return myDispatches.reduce(
+      (sum, d) =>
+        (isAssignedActive(d.status) || isDeliveredDone(d.status)) &&
+        (d.createdAtMs ?? 0) >= cutoff
+          ? sum + (d.estimatedAmount || 0)
+          : sum,
+      0
+    );
+  }, [myDispatches]);
+  const myLeaveRequests = useMemo(() => {
+    if (!partnerProfile?.uid) return [];
+    return leaveRequests.filter((entry) => entry.partnerUid === partnerProfile.uid);
+  }, [leaveRequests, partnerProfile?.uid]);
   const filteredMyDispatches = useMemo(() => {
     if (bookingFilter === 'all') return myDispatches;
     if (bookingFilter === 'accepted') return myDispatches.filter((d) => isAssignedActive(d.status));
@@ -316,9 +365,13 @@ export function PartnerPortalView({
   const incomingAlertItem = useMemo(
     () =>
       isApprovedPartner && isDutyOnline
-        ? nearbyAvailable.find((item) => !declinedBookingIds.includes(item.order.bookingId)) ?? null
+        ? nearbyAvailable.find(
+            (item) =>
+              !declinedBookingIds.includes(item.order.bookingId) &&
+              !acceptedLocalIds.includes(item.order.bookingId)
+          ) ?? null
         : null,
-    [isApprovedPartner, isDutyOnline, nearbyAvailable, declinedBookingIds]
+    [isApprovedPartner, isDutyOnline, nearbyAvailable, declinedBookingIds, acceptedLocalIds]
   );
 
   useEffect(() => {
@@ -333,7 +386,7 @@ export function PartnerPortalView({
         : t.partnerIncomingModalTitle;
       const notifBody = isSvc
         ? `#ORD-${ord.orderNumber} · ${ord.serviceEn || ord.serviceTe || 'Service'} · ₹${ord.estimatedAmount} · ${ord.address || ord.pickupLocality}`
-        : `#ORD-${ord.orderNumber} · ${ord.pickupLocality} → ${ord.dropLocality} · ₹${ord.estimatedAmount}`;
+        : `#ORD-${ord.orderNumber} · ${ord.pickupLocality} → ₹${ord.estimatedAmount}`;
       showBrowserNotification(notifTitle, notifBody);
     } else {
       stopPartnerRingtone();
@@ -349,9 +402,11 @@ export function PartnerPortalView({
 
   const handleAcceptOrder = async (order: CourierDispatch) => {
     stopPartnerRingtone();
+    setAcceptedLocalIds((prev) => (prev.includes(order.bookingId) ? prev : [...prev, order.bookingId]));
     void requestAlertPermissions();
     const ok = await onAcceptDispatch(order);
     if (ok) {
+      setPartnerNavTab('bookings');
       setHighlightedBookingId(order.bookingId);
       setWorkTab('mine');
       setBookingFilter('accepted');
@@ -360,7 +415,104 @@ export function PartnerPortalView({
           .getElementById('partner-active-delivery-panel')
           ?.scrollIntoView({behavior: 'smooth', block: 'start'});
       }, 80);
+    } else {
+      setAcceptedLocalIds((prev) => prev.filter((id) => id !== order.bookingId));
     }
+  };
+
+  const handleMarkItemReceived = (bookingId: string) => {
+    setItemReceivedIds((prev) => {
+      if (prev.includes(bookingId)) return prev;
+      const next = [...prev, bookingId];
+      try {
+        localStorage.setItem(STORAGE_KEYS.partnerItemReceived, JSON.stringify(next));
+      } catch {
+        // ignore storage failure
+      }
+      return next;
+    });
+    setOtpErrors((prev) => ({...prev, [bookingId]: ''}));
+    playSoundEffect('notify');
+  };
+
+  const handleVerifyPickupOtp = async (dispatch: CourierDispatch, expectedOtp?: string) => {
+    const key = dispatch.bookingId;
+    const entered = (otpInputs[key] || '').trim();
+    const expected = (expectedOtp || dispatch.pickupOtp || '').trim();
+    const isValid = expected ? entered === expected : /^[0-9]{4,6}$/.test(entered);
+    if (!isValid) {
+      setOtpErrors((prev) => ({
+        ...prev,
+        [key]:
+          lang === 'te'
+            ? 'తప్పు OTP. కస్టమర్ చెప్పిన సరైన OTP ఎంటర్ చేయండి.'
+            : 'Invalid OTP. Please enter the correct customer OTP.',
+      }));
+      playSoundEffect('alert');
+      return;
+    }
+    setOtpErrors((prev) => ({...prev, [key]: ''}));
+    setOtpInputs((prev) => {
+      const copy = {...prev};
+      delete copy[key];
+      return copy;
+    });
+    if (onPickupDispatch) {
+      await onPickupDispatch(dispatch);
+    }
+  };
+
+  const saveLeaveRequests = (next: PartnerLeaveEntry[]) => {
+    setLeaveRequests(next);
+    try {
+      localStorage.setItem(STORAGE_KEYS.partnerLeaves, JSON.stringify(next));
+    } catch {
+      // ignore storage quota failure
+    }
+  };
+
+  const handleSubmitLeaveRequest = (e: FormEvent) => {
+    e.preventDefault();
+    if (!partnerProfile) return;
+    const cleanReason = leaveReason.trim();
+    if (!cleanReason) {
+      setLeaveFeedback({
+        ok: false,
+        msg: lang === 'te' ? 'సెలవు కారణం నమోదు చేయండి.' : 'Please enter your leave reason.',
+      });
+      return;
+    }
+    const entry: PartnerLeaveEntry = {
+      id: `LV-${Date.now().toString(36).toUpperCase()}`,
+      partnerUid: partnerProfile.uid,
+      leaveDate,
+      duration: leaveDuration,
+      reason: cleanReason,
+      status: 'submitted',
+      createdAtLabel: new Date().toLocaleString(lang === 'te' ? 'te-IN' : 'en-IN', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      createdAtMs: Date.now(),
+    };
+    saveLeaveRequests([entry, ...leaveRequests]);
+    setLeaveReason('');
+    setLeaveFeedback({
+      ok: true,
+      msg:
+        lang === 'te'
+          ? 'మీ లీవ్ రిక్వెస్ట్ పంపబడింది.'
+          : 'Your leave request has been submitted.',
+    });
+    onNotify?.(
+      lang === 'te' ? 'మీ లీవ్ రిక్వెస్ట్ పంపబడింది.' : 'Leave request submitted.'
+    );
+  };
+
+  const handleDeleteLeaveRequest = (id: string) => {
+    saveLeaveRequests(leaveRequests.filter((item) => item.id !== id));
   };
 
   useEffect(() => {
@@ -602,11 +754,15 @@ export function PartnerPortalView({
     const pickupNavUrl = buildDirectionsUrl(riderCoords ?? undefined, pickupTarget);
     const isClaimingThis =
       claimingDispatchId === dispatch.docId || claimingDispatchId === dispatch.bookingId;
-    const isItemReceived =
+    const isOtpVerified =
       isServiceOrder ||
       dispatch.status === 'picked_up' ||
       dispatch.status === 'out_for_delivery' ||
       isDeliveredDone(dispatch.status);
+    const isItemReceived = isOtpVerified || itemReceivedIds.includes(dispatch.bookingId);
+    const expectedPickupOtp = (matchedBooking?.pickupOtp || dispatch.pickupOtp || '').trim();
+    const enteredOtpValue = otpInputs[dispatch.bookingId] || '';
+    const otpErrorMsg = otpErrors[dispatch.bookingId] || '';
     const serviceLabel =
       (lang === 'te'
         ? matchedBooking?.serviceTe || dispatch.serviceTe || matchedBooking?.serviceEn || dispatch.serviceEn
@@ -749,24 +905,67 @@ export function PartnerPortalView({
                         <div className="p-3 rounded-xl bg-slate-900 text-slate-100 border border-dashed border-sky-400/50 space-y-2">
                           <p className="text-xs font-medium text-sky-200 leading-relaxed">
                             {lang === 'te'
-                              ? 'మ్యాప్ మోడ్: పికప్ లొకేషన్ + లైవ్ లొకేషన్ (ఐటెం రిసీవ్ చేసుకున్న తర్వాతే డ్రాపింగ్ లొకేషన్ కనిపిస్తుంది)'
-                              : 'Map Mode: Pickup + Live Location (Drop location unlocks only after you receive the parcel)'}
+                              ? 'ముందు పికప్ వద్ద ఐటెం రిసీవ్ చేసుకోండి. రిసీవ్ చేసుకున్న తర్వాత కస్టమర్ OTP ఎంటర్ చేయాలి.'
+                              : 'First receive the parcel at pickup. Then enter Customer OTP to unlock the drop location.'}
                           </p>
-                          {onPickupDispatch && (
+                          <button
+                            type="button"
+                            disabled={isClaimingThis}
+                            onClick={() => handleMarkItemReceived(dispatch.bookingId)}
+                            className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-600 text-white text-xs sm:text-sm font-extrabold transition-colors cursor-pointer tap-spring shadow-sm"
+                          >
+                            {lang === 'te'
+                              ? 'ఐటెం రిసీవ్ చేసుకున్నాను'
+                              : 'Item Received'}
+                          </button>
+                        </div>
+                      ) : !isOtpVerified ? (
+                        <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 space-y-2.5">
+                          <p className="text-xs font-bold text-amber-950 leading-relaxed flex items-start gap-1.5">
+                            <KeyRound className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                            <span>
+                              {lang === 'te'
+                                ? 'ఐటెం రిసీవ్ అయింది — కస్టమర్ చెప్పిన OTP ఎంటర్ చేస్తేనే డ్రాపింగ్ లొకేషన్ ఓపెన్ అవుతుంది:'
+                                : 'Item Received — Enter Customer OTP to unlock the drop location:'}
+                            </span>
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={6}
+                              value={enteredOtpValue}
+                              onChange={(e) => {
+                                const val = e.target.value.replace(/\D/g, '').slice(0, 6);
+                                setOtpInputs((prev) => ({...prev, [dispatch.bookingId]: val}));
+                                if (otpErrorMsg) {
+                                  setOtpErrors((prev) => ({...prev, [dispatch.bookingId]: ''}));
+                                }
+                              }}
+                              placeholder={lang === 'te' ? 'కస్టమర్ OTP' : 'Customer OTP'}
+                              className="flex-1 min-w-[120px] h-10 px-3 rounded-xl bg-white border border-amber-300 font-mono text-sm font-extrabold tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                            />
                             <button
                               type="button"
                               disabled={isClaimingThis}
-                              onClick={() => void onPickupDispatch(dispatch)}
-                              className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-600 text-white text-xs sm:text-sm font-extrabold transition-colors cursor-pointer tap-spring shadow-sm"
+                              onClick={() =>
+                                void handleVerifyPickupOtp(dispatch, expectedPickupOtp)
+                              }
+                              className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:bg-slate-400 text-white text-xs font-extrabold whitespace-nowrap cursor-pointer tap-spring"
                             >
                               {isClaimingThis
                                 ? lang === 'te'
-                                  ? 'అప్‌డేట్ అవుతోంది...'
-                                  : 'Updating...'
+                                  ? 'వెరిఫై అవుతోంది...'
+                                  : 'Verifying...'
                                 : lang === 'te'
-                                  ? 'ఐటెం రిసీవ్ చేసుకున్నాను (డ్రాప్ లొకేషన్ చూపించు)'
-                                  : 'Item Received (Unlock Drop Location)'}
+                                  ? 'OTP కన్ఫర్మ్'
+                                  : 'Confirm OTP'}
                             </button>
+                          </div>
+                          {otpErrorMsg && (
+                            <p role="alert" className="text-xs font-bold text-rose-700">
+                              {otpErrorMsg}
+                            </p>
                           )}
                         </div>
                       ) : (
@@ -775,8 +974,8 @@ export function PartnerPortalView({
                             <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" strokeWidth={2.3} />
                             <span>
                               {lang === 'te'
-                                ? 'ఐటెం రిసీవ్ అయింది — డ్రాపింగ్ లొకేషన్:'
-                                : 'Item Received — Drop Location:'}{' '}
+                                ? 'OTP వెరిఫై అయింది — డ్రాపింగ్ లొకేషన్:'
+                                : 'OTP Verified — Drop Location:'}{' '}
                               {dropLabel}
                             </span>
                           </p>
@@ -800,13 +999,6 @@ export function PartnerPortalView({
                         </p>
                       )}
                     </div>
-
-                    {isAssignedActive(dispatch.status) && !isItemReceived && (
-                      <p className="flex items-center gap-1.5 text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 font-semibold">
-                        <KeyRound className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                        <span>{t.partnerPickupOtpAskLabel}</span>
-                      </p>
-                    )}
                   </>
                 )}
               </div>
@@ -824,24 +1016,62 @@ export function PartnerPortalView({
                     <div className="p-3 rounded-xl bg-slate-900 text-slate-100 border border-dashed border-sky-400/50 space-y-2">
                       <p className="text-xs font-medium text-sky-200 leading-relaxed">
                         {lang === 'te'
-                          ? 'మ్యాప్ మోడ్: పికప్ లొకేషన్ + లైవ్ లొకేషన్ (ఐటెం రిసీవ్ చేసుకున్న తర్వాతే డ్రాపింగ్ లొకేషన్ కనిపిస్తుంది)'
-                          : 'Map Mode: Pickup + Live Location (Drop unlocks after receiving the item)'}
+                          ? 'ముందు పికప్ వద్ద ఐటెం రిసీవ్ చేసుకోండి. రిసీవ్ చేసుకున్న తర్వాత కస్టమర్ OTP ఎంటర్ చేయాలి.'
+                          : 'Receive the parcel at pickup first, then verify Customer OTP to unlock drop location.'}
                       </p>
-                      {onPickupDispatch && (
+                      <button
+                        type="button"
+                        disabled={isClaimingThis}
+                        onClick={() => handleMarkItemReceived(dispatch.bookingId)}
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-600 text-white text-xs sm:text-sm font-extrabold transition-colors cursor-pointer tap-spring"
+                      >
+                        {lang === 'te'
+                          ? 'ఐటెం రిసీవ్ చేసుకున్నాను'
+                          : 'Item Received'}
+                      </button>
+                    </div>
+                  ) : !isOtpVerified ? (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 space-y-2">
+                      <p className="text-xs font-bold text-amber-950">
+                        {lang === 'te'
+                          ? 'ఐటెం రిసీవ్ అయింది — కస్టమర్ OTP ఎంటర్ చేయండి:'
+                          : 'Item Received — Enter Customer OTP:'}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={enteredOtpValue}
+                          onChange={(e) => {
+                            const val = e.target.value.replace(/\D/g, '').slice(0, 6);
+                            setOtpInputs((prev) => ({...prev, [dispatch.bookingId]: val}));
+                            if (otpErrorMsg) {
+                              setOtpErrors((prev) => ({...prev, [dispatch.bookingId]: ''}));
+                            }
+                          }}
+                          placeholder={lang === 'te' ? 'కస్టమర్ OTP' : 'Customer OTP'}
+                          className="flex-1 min-w-[120px] h-10 px-3 rounded-xl bg-white border border-amber-300 font-mono text-sm font-extrabold tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
                         <button
                           type="button"
                           disabled={isClaimingThis}
-                          onClick={() => void onPickupDispatch(dispatch)}
-                          className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-600 text-white text-xs sm:text-sm font-extrabold transition-colors cursor-pointer tap-spring"
+                          onClick={() =>
+                            void handleVerifyPickupOtp(dispatch, expectedPickupOtp)
+                          }
+                          className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:bg-slate-400 text-white text-xs font-extrabold whitespace-nowrap cursor-pointer tap-spring"
                         >
-                          {lang === 'te'
-                            ? 'ఐటెం రిసీవ్ చేసుకున్నాను (డ్రాప్ లొకేషన్ చూపించు)'
-                            : 'Item Received (Unlock Drop Location)'}
+                          {lang === 'te' ? 'OTP కన్ఫర్మ్' : 'Confirm OTP'}
                         </button>
+                      </div>
+                      {otpErrorMsg && (
+                        <p role="alert" className="text-xs font-bold text-rose-700">
+                          {otpErrorMsg}
+                        </p>
                       )}
                     </div>
                   ) : (
-                    <p className="flex items-start gap-2">
+                    <p className="flex items-start gap-2 text-emerald-900 font-bold">
                       <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" strokeWidth={2.3} />
                       <span>
                         <strong>{t.partnerDropLabel}:</strong> {dropLabel}
@@ -863,9 +1093,9 @@ export function PartnerPortalView({
               pickupLabel={pickupLabel}
               dropLabel={dropLabel}
               riderCoord={riderCoords}
-              dropLocked={!isItemReceived}
+              dropLocked={!isOtpVerified}
               lang={lang}
-              mapKey={`${dispatch.orderNumber}-${isItemReceived ? 'drop' : 'pickup'}`}
+              mapKey={`${dispatch.orderNumber}-${isOtpVerified ? 'drop' : 'pickup'}`}
             />
           )}
         </div>
@@ -880,31 +1110,23 @@ export function PartnerPortalView({
                 : t.partnerCompletedBadge
               : dispatch.status === 'out_for_delivery'
                 ? t.partnerOutForDeliveryBadge
-                : dispatch.status === 'picked_up'
+                : isOtpVerified && !isServiceOrder
                   ? lang === 'te'
-                    ? '📦 ఐటెం రిసీవ్ అయింది · డ్రాప్ లొకేషన్ ఓపెన్ అయింది'
-                    : '📦 Item Received · Drop Location Unlocked'
-                  : isServiceOrder
+                    ? '📦 OTP వెరిఫై అయింది · డ్రాప్ లొకేషన్ ఓపెన్ అయింది'
+                    : '📦 OTP Verified · Drop Location Unlocked'
+                  : isItemReceived && !isServiceOrder
                     ? lang === 'te'
-                      ? '✔ మీరు ఈ సర్వీస్ బుకింగ్‌ను యాక్సెప్ట్ చేశారు · కస్టమర్ ఇంటికి వెళ్ళండి'
-                      : '✔ Service Booking Accepted · Proceed to customer address'
-                    : lang === 'te'
-                      ? '✔ Go to Pickup · పికప్ వద్దకు వెళ్లి ఐటెం రిసీవ్ చేసుకోండి'
-                      : '✔ Go to Pickup · Proceed to pickup & mark item received'}
+                      ? '🔑 ఐటెం రిసీవ్ అయింది · డ్రాప్ కోసం కస్టమర్ OTP ఎంటర్ చేయండి'
+                      : '🔑 Item Received · Enter Customer OTP to unlock Drop'
+                    : isServiceOrder
+                      ? lang === 'te'
+                        ? '✔ మీరు ఈ సర్వీస్ బుకింగ్‌ను యాక్సెప్ట్ చేశారు · కస్టమర్ ఇంటికి వెళ్ళండి'
+                        : '✔ Service Booking Accepted · Proceed to customer address'
+                      : lang === 'te'
+                        ? '✔ Go to Pickup · పికప్ వద్దకు వెళ్లి ఐటెం రిసీవ్ చేసుకోండి'
+                        : '✔ Go to Pickup · Proceed to pickup & mark item received'}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            {!isServiceOrder && dispatch.status === 'accepted' && onPickupDispatch && (
-              <button
-                type="button"
-                disabled={isClaimingThis}
-                onClick={() => void onPickupDispatch(dispatch)}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {lang === 'te'
-                  ? 'ఐటెం రిసీవ్ చేసుకున్నాను (డ్రాప్ చూపించు)'
-                  : t.partnerMarkPickedUpBtn}
-              </button>
-            )}
             {!isServiceOrder && dispatch.status === 'picked_up' && onOutForDeliveryDispatch && (
               <button
                 type="button"
@@ -915,7 +1137,7 @@ export function PartnerPortalView({
                 {t.partnerMarkOutForDeliveryBtn}
               </button>
             )}
-            {isAssignedActive(dispatch.status) && (isServiceOrder || isItemReceived) && (
+            {isAssignedActive(dispatch.status) && (isServiceOrder || isOtpVerified) && (
               <button
                 type="button"
                 disabled={isClaimingThis}
@@ -929,7 +1151,7 @@ export function PartnerPortalView({
                   : t.partnerMarkDeliveredBtn}
               </button>
             )}
-            {(isServiceOrder || isItemReceived) && (
+            {(isServiceOrder || isOtpVerified) && (
               <a
                 href={fullRouteUrl}
                 target="_blank"
@@ -957,7 +1179,7 @@ export function PartnerPortalView({
                 <span>{lang === 'te' ? 'పికప్ మ్యాప్' : 'Pickup Maps'}</span>
               </a>
             )}
-            {(isServiceOrder || isItemReceived) && (
+            {(isServiceOrder || isOtpVerified) && (
               <a
                 href={buildOrderAcceptWhatsappUrl(dispatch, partnerProfile)}
                 target="_blank"
@@ -1005,7 +1227,7 @@ export function PartnerPortalView({
       )}
 
       {hasSession && partnerProfile ? (
-        <div className="space-y-4">
+        <div className={`space-y-4 ${partnerProfile.status === 'approved' ? 'pb-24' : ''}`}>
           {/* Top-first Partner Status Bar: complete identity, duty controls, and live booking summary immediately from the top */}
           <section className="rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#1E293B] text-white p-4 sm:p-5 shadow-[0_18px_40px_-16px_rgba(15,23,42,0.55)] border border-slate-800/80 space-y-3.5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
@@ -1151,6 +1373,11 @@ export function PartnerPortalView({
                     stopPartnerRingtone();
                     setNewlyRegisteredPartner(null);
                     setShowPendingInfo(false);
+                    setPartnerNavTab('bookings');
+                    setAcceptedLocalIds([]);
+                    setDeclinedBookingIds([]);
+                    setOtpInputs({});
+                    setOtpErrors({});
                     onPartnerLogout();
                   }}
                   className="min-h-[40px] px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
@@ -1176,9 +1403,12 @@ export function PartnerPortalView({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-white/10">
                 <button
                   type="button"
-                  onClick={() => setWorkTab('available')}
+                  onClick={() => {
+                    setPartnerNavTab('bookings');
+                    setWorkTab('available');
+                  }}
                   className={`text-left px-3 py-2 rounded-xl border transition-colors cursor-pointer ${
-                    workTab === 'available'
+                    partnerNavTab === 'bookings' && workTab === 'available'
                       ? 'bg-blue-500/20 border-sky-400/50'
                       : 'bg-white/5 border-white/10 hover:bg-white/10'
                   }`}
@@ -1193,11 +1423,12 @@ export function PartnerPortalView({
                 <button
                   type="button"
                   onClick={() => {
+                    setPartnerNavTab('bookings');
                     setWorkTab('mine');
                     setBookingFilter('accepted');
                   }}
                   className={`text-left px-3 py-2 rounded-xl border transition-colors cursor-pointer ${
-                    workTab === 'mine' && bookingFilter !== 'completed'
+                    partnerNavTab === 'bookings' && workTab === 'mine' && bookingFilter !== 'completed'
                       ? 'bg-amber-500/20 border-amber-400/50'
                       : 'bg-white/5 border-white/10 hover:bg-white/10'
                   }`}
@@ -1212,11 +1443,12 @@ export function PartnerPortalView({
                 <button
                   type="button"
                   onClick={() => {
+                    setPartnerNavTab('bookings');
                     setWorkTab('mine');
                     setBookingFilter('completed');
                   }}
                   className={`text-left px-3 py-2 rounded-xl border transition-colors cursor-pointer ${
-                    workTab === 'mine' && bookingFilter === 'completed'
+                    partnerNavTab === 'bookings' && workTab === 'mine' && bookingFilter === 'completed'
                       ? 'bg-emerald-500/20 border-emerald-400/50'
                       : 'bg-white/5 border-white/10 hover:bg-white/10'
                   }`}
@@ -1228,7 +1460,15 @@ export function PartnerPortalView({
                     {completedCount}
                   </p>
                 </button>
-                <div className="px-3 py-2 rounded-xl bg-white/5 border border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setPartnerNavTab('earnings')}
+                  className={`text-left px-3 py-2 rounded-xl border transition-colors cursor-pointer ${
+                    partnerNavTab === 'earnings'
+                      ? 'bg-emerald-500/25 border-emerald-400/60'
+                      : 'bg-white/5 border-white/10 hover:bg-white/10'
+                  }`}
+                >
                   <p className="text-[11px] font-medium text-slate-300 flex items-center gap-1">
                     <IndianRupee className="w-3 h-3 text-emerald-400" />
                     <span>{lang === 'te' ? 'మొత్తం ఆదాయం' : 'Total Earnings'}</span>
@@ -1236,7 +1476,7 @@ export function PartnerPortalView({
                   <p className="font-mono text-lg sm:text-xl font-extrabold tabular-nums text-white">
                     ₹{totalEarnings}
                   </p>
-                </div>
+                </button>
               </div>
             )}
 
@@ -1457,6 +1697,473 @@ export function PartnerPortalView({
                 </span>
               </a>
             </div>
+          ) : partnerNavTab === 'map' ? (
+            (() => {
+              const mapOrder = activeAcceptedDispatches[0] ?? nearbyAvailable[0]?.order ?? null;
+              const isAcceptedOrder = Boolean(activeAcceptedDispatches[0]);
+              const isSvc = mapOrder?.bookingType === 'service';
+              const matchedMapBooking = mapOrder
+                ? acceptedBookings.find(
+                    (b) => b.docId === mapOrder.bookingId || b.orderNumber === mapOrder.orderNumber
+                  )
+                : undefined;
+              const mapPickupLabel =
+                matchedMapBooking?.pickupLocality ||
+                mapOrder?.pickupLocality ||
+                mapOrder?.pickup ||
+                partnerProfile.area;
+              const mapDropLabel =
+                matchedMapBooking?.dropLocality || mapOrder?.dropLocality || mapOrder?.drop || '';
+              const mapPickupCoord: Coord =
+                typeof matchedMapBooking?.pickupLat === 'number' &&
+                typeof matchedMapBooking?.pickupLng === 'number'
+                  ? {lat: matchedMapBooking.pickupLat, lng: matchedMapBooking.pickupLng}
+                  : typeof mapOrder?.pickupLat === 'number' && typeof mapOrder?.pickupLng === 'number'
+                    ? {lat: mapOrder.pickupLat, lng: mapOrder.pickupLng}
+                    : riderCoords ?? resolveLocalityCoord(mapPickupLabel);
+              const mapDropCoord: Coord =
+                typeof matchedMapBooking?.dropLat === 'number' &&
+                typeof matchedMapBooking?.dropLng === 'number'
+                  ? {lat: matchedMapBooking.dropLat, lng: matchedMapBooking.dropLng}
+                  : typeof mapOrder?.dropLat === 'number' && typeof mapOrder?.dropLng === 'number'
+                    ? {lat: mapOrder.dropLat, lng: mapOrder.dropLng}
+                    : resolveLocalityCoord(mapDropLabel || mapPickupLabel);
+              const mapOtpVerified = Boolean(
+                isSvc ||
+                  mapOrder?.status === 'picked_up' ||
+                  mapOrder?.status === 'out_for_delivery' ||
+                  (mapOrder && isDeliveredDone(mapOrder.status))
+              );
+              const mapItemReceived = Boolean(
+                mapOtpVerified || (mapOrder && itemReceivedIds.includes(mapOrder.bookingId))
+              );
+              const mapExpectedOtp = (
+                matchedMapBooking?.pickupOtp ||
+                mapOrder?.pickupOtp ||
+                ''
+              ).trim();
+              const mapEnteredOtp = mapOrder ? otpInputs[mapOrder.bookingId] || '' : '';
+              const mapOtpErr = mapOrder ? otpErrors[mapOrder.bookingId] || '' : '';
+              const isMapClaiming =
+                Boolean(mapOrder) &&
+                (claimingDispatchId === mapOrder?.docId ||
+                  claimingDispatchId === mapOrder?.bookingId);
+
+              return (
+                <section aria-label={lang === 'te' ? 'లైవ్ మ్యాప్' : 'Live Map'} className="space-y-4">
+                  <div className="bento-card p-4 sm:p-5 space-y-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                          <LocateFixed className="w-5 h-5 text-[#1D6FB8]" />
+                          <span>
+                            {lang === 'te' ? 'లైవ్ రూట్ మ్యాప్' : 'Live Navigation Map'}
+                          </span>
+                        </h2>
+                        <p className="text-xs text-slate-600 mt-0.5 font-mono">
+                          {riderCoords
+                            ? `${lang === 'te' ? 'మీ లైవ్ GPS' : 'Your Live GPS'}: ${riderCoords.lat.toFixed(5)}, ${riderCoords.lng.toFixed(5)}`
+                            : `${lang === 'te' ? 'ప్రాంతం' : 'Base Area'}: ${partnerProfile.area}`}
+                        </p>
+                      </div>
+                      {mapOrder && (
+                        <span className="font-mono text-xs font-extrabold px-2.5 py-1 rounded-lg bg-slate-900 text-white">
+                          #{mapOrder.trackingId || `SSP-${mapOrder.orderNumber}`}
+                        </span>
+                      )}
+                    </div>
+
+                    {mapOrder ? (
+                      <>
+                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
+                          <p className="flex items-start gap-2 text-slate-800">
+                            <CircleDot className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                            <span>
+                              <strong>{t.partnerPickupLabel}:</strong> {mapPickupLabel}
+                            </span>
+                          </p>
+                          {!isSvc && !mapOtpVerified ? (
+                            <p className="text-amber-800 font-semibold">
+                              {lang === 'te'
+                                ? '🔒 ఐటెం రిసీవ్ & కస్టమర్ OTP వెరిఫై అయిన తర్వాతే డ్రాప్ లొకేషన్ & రూట్ కనిపిస్తుంది'
+                                : '🔒 Drop location & full route unlock only after item pickup & OTP verification'}
+                            </p>
+                          ) : !isSvc ? (
+                            <p className="flex items-start gap-2 text-emerald-900 font-bold">
+                              <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                              <span>
+                                <strong>{t.partnerDropLabel}:</strong> {mapDropLabel}
+                              </span>
+                            </p>
+                          ) : null}
+                        </div>
+
+                        <PartnerRouteMap
+                          pickupCoord={mapPickupCoord}
+                          dropCoord={mapDropCoord}
+                          pickupLabel={mapPickupLabel}
+                          dropLabel={mapDropLabel || mapPickupLabel}
+                          riderCoord={riderCoords}
+                          dropLocked={!isSvc && !mapOtpVerified}
+                          lang={lang}
+                          mapKey={`tab-map-${mapOrder.orderNumber}-${mapOtpVerified ? 'drop' : 'pickup'}`}
+                        />
+
+                        {isAcceptedOrder &&
+                          !isSvc &&
+                          mapOrder.status === 'accepted' &&
+                          mapItemReceived &&
+                          !mapOtpVerified && (
+                            <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 space-y-2">
+                              <p className="text-xs font-bold text-amber-950">
+                                {lang === 'te'
+                                  ? 'ఐటెం రిసీవ్ అయింది — కస్టమర్ చెప్పిన OTP ఎంటర్ చేస్తేనే డ్రాపింగ్ లొకేషన్ ఓపెన్ అవుతుంది:'
+                                  : 'Item Received — Enter Customer OTP to unlock Drop Location:'}
+                              </p>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  maxLength={6}
+                                  value={mapEnteredOtp}
+                                  onChange={(e) => {
+                                    const val = e.target.value.replace(/\D/g, '').slice(0, 6);
+                                    setOtpInputs((prev) => ({...prev, [mapOrder.bookingId]: val}));
+                                    if (mapOtpErr) {
+                                      setOtpErrors((prev) => ({
+                                        ...prev,
+                                        [mapOrder.bookingId]: '',
+                                      }));
+                                    }
+                                  }}
+                                  placeholder={lang === 'te' ? 'కస్టమర్ OTP' : 'Customer OTP'}
+                                  className="flex-1 min-w-[120px] h-10 px-3 rounded-xl bg-white border border-amber-300 font-mono text-sm font-extrabold tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={isMapClaiming}
+                                  onClick={() =>
+                                    void handleVerifyPickupOtp(mapOrder, mapExpectedOtp)
+                                  }
+                                  className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:bg-slate-400 text-white text-xs font-extrabold whitespace-nowrap cursor-pointer tap-spring"
+                                >
+                                  {lang === 'te' ? 'OTP కన్ఫర్మ్' : 'Confirm OTP'}
+                                </button>
+                              </div>
+                              {mapOtpErr && (
+                                <p role="alert" className="text-xs font-bold text-rose-700">
+                                  {mapOtpErr}
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {!isAcceptedOrder && (
+                            <button
+                              type="button"
+                              disabled={isMapClaiming}
+                              onClick={() => void handleAcceptOrder(mapOrder)}
+                              className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-xs sm:text-sm font-extrabold cursor-pointer tap-spring"
+                            >
+                              {isMapClaiming ? t.partnerAcceptingLabel : t.partnerAcceptBtn}
+                            </button>
+                          )}
+                          {isAcceptedOrder &&
+                            !isSvc &&
+                            mapOrder.status === 'accepted' &&
+                            !mapItemReceived && (
+                              <button
+                                type="button"
+                                disabled={isMapClaiming}
+                                onClick={() => handleMarkItemReceived(mapOrder.bookingId)}
+                                className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-xs sm:text-sm font-extrabold cursor-pointer tap-spring"
+                              >
+                                {lang === 'te' ? 'ఐటెం రిసీవ్ చేసుకున్నాను' : 'Item Received'}
+                              </button>
+                            )}
+                          <a
+                            href={buildDirectionsUrl(
+                              riderCoords ?? undefined,
+                              !isSvc && !mapOtpVerified ? mapPickupCoord : mapDropCoord
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5"
+                          >
+                            <Navigation className="w-4 h-4" />
+                            <span>
+                              {!isSvc && !mapOtpVerified
+                                ? lang === 'te'
+                                  ? 'పికప్ గూగుల్ మ్యాప్'
+                                  : 'Pickup Google Maps'
+                                : lang === 'te'
+                                  ? 'డ్రాప్ గూగుల్ మ్యాప్'
+                                  : 'Drop Google Maps'}
+                            </span>
+                          </a>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <PartnerRouteMap
+                          pickupCoord={riderCoords ?? resolveLocalityCoord(partnerProfile.area)}
+                          dropCoord={riderCoords ?? resolveLocalityCoord(partnerProfile.area)}
+                          pickupLabel={partnerProfile.area}
+                          dropLabel={partnerProfile.area}
+                          riderCoord={riderCoords}
+                          dropLocked
+                          lang={lang}
+                          mapKey="tab-map-idle"
+                        />
+                        <p className="text-xs text-slate-500 text-center">
+                          {lang === 'te'
+                            ? 'ప్రస్తుతం యాక్టివ్ ఆర్డర్ ఏదీ లేదు — కొత్త బుకింగ్ రాగానే ఇక్కడ రూట్ చూపిస్తుంది.'
+                            : 'No active booking right now — live route will appear here as soon as an order arrives.'}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                </section>
+              );
+            })()
+          ) : partnerNavTab === 'earnings' ? (
+            <section aria-label={lang === 'te' ? 'ఆదాయం' : 'Earnings'} className="space-y-4">
+              <div className="bento-card p-5 space-y-4">
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                  <IndianRupee className="w-5 h-5 text-emerald-600" />
+                  <span>{lang === 'te' ? 'ఆదాయం & పేమెంట్ వివరాలు' : 'Earnings & Payout Summary'}</span>
+                </h2>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200">
+                    <p className="text-[11px] font-semibold text-emerald-800">
+                      {lang === 'te' ? 'ఈరోజు ఆదాయం' : "Today's Earnings"}
+                    </p>
+                    <p className="font-mono text-xl font-black text-emerald-900 mt-1 tabular-nums">
+                      ₹{todayEarnings}
+                    </p>
+                  </div>
+                  <div className="p-3.5 rounded-2xl bg-slate-900 text-white">
+                    <p className="text-[11px] font-semibold text-slate-300">
+                      {lang === 'te' ? 'మొత్తం ఆదాయం' : 'Total Earnings'}
+                    </p>
+                    <p className="font-mono text-xl font-black mt-1 tabular-nums">₹{totalEarnings}</p>
+                  </div>
+                  <div className="p-3.5 rounded-2xl bg-blue-50 border border-blue-200">
+                    <p className="text-[11px] font-semibold text-blue-800">
+                      {lang === 'te' ? 'మొత్తం బుకింగ్స్' : 'Total Bookings'}
+                    </p>
+                    <p className="font-mono text-xl font-black text-blue-950 mt-1 tabular-nums">
+                      {myDispatches.length}
+                    </p>
+                  </div>
+                  <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200">
+                    <p className="text-[11px] font-semibold text-amber-800">
+                      {lang === 'te' ? 'పూర్తయినవి' : 'Completed'}
+                    </p>
+                    <p className="font-mono text-xl font-black text-amber-950 mt-1 tabular-nums">
+                      {completedCount}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bento-card p-5 space-y-3">
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  {lang === 'te' ? 'ఆర్డర్ వారీ ఆదాయం' : 'Order Earnings History'}
+                </h3>
+                {myDispatches.length === 0 ? (
+                  <p className="text-sm text-slate-500 py-4 text-center">
+                    {t.partnerNoAcceptedOrders}
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {myDispatches.map((order) => (
+                      <div
+                        key={`earn-${order.bookingId}`}
+                        className="py-3 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-mono text-xs font-extrabold text-slate-900">
+                            #{order.trackingId || `SSP-${order.orderNumber}`}
+                          </p>
+                          <p className="text-xs text-slate-600 truncate">
+                            {order.bookingType === 'service'
+                              ? lang === 'te'
+                                ? order.serviceTe || order.serviceEn
+                                : order.serviceEn || order.serviceTe
+                              : `${order.pickupLocality} → ${order.dropLocality}`}
+                          </p>
+                          <p className="text-[11px] text-slate-400 mt-0.5">{order.createdAtLabel}</p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="font-mono text-sm font-black text-emerald-700 tabular-nums">
+                            ₹{order.estimatedAmount}
+                          </p>
+                          <p className="text-[11px] font-semibold text-slate-500">
+                            {isDeliveredDone(order.status)
+                              ? lang === 'te'
+                                ? 'పూర్తయింది'
+                                : 'Completed'
+                              : lang === 'te'
+                                ? 'ప్రోగ్రెస్‌లో ఉంది'
+                                : 'Active'}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+          ) : partnerNavTab === 'leaves' ? (
+            <section aria-label={lang === 'te' ? 'లీవ్స్' : 'Leaves'} className="space-y-4">
+              <form onSubmit={handleSubmitLeaveRequest} className="bento-card p-5 space-y-4">
+                <div>
+                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                    <CalendarDays className="w-5 h-5 text-[#1D6FB8]" />
+                    <span>{lang === 'te' ? 'లీవ్ అప్లికేషన్ (Leaves)' : 'Leave Application'}</span>
+                  </h2>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    {lang === 'te'
+                      ? 'సెలవు కావాల్సిన తేదీ మరియు కారణం నమోదు చేసి సబ్మిట్ చేయండి.'
+                      : 'Select leave date, duration, and enter a reason to submit.'}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="partner-leave-date"
+                      className="block text-xs font-bold text-slate-700 mb-1"
+                    >
+                      {lang === 'te' ? 'సెలవు తేదీ' : 'Leave Date'}
+                    </label>
+                    <input
+                      id="partner-leave-date"
+                      type="date"
+                      value={leaveDate}
+                      onChange={(e) => setLeaveDate(e.target.value)}
+                      className="w-full h-11 px-3 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="partner-leave-duration"
+                      className="block text-xs font-bold text-slate-700 mb-1"
+                    >
+                      {lang === 'te' ? 'సెలవు రకం' : 'Leave Duration'}
+                    </label>
+                    <select
+                      id="partner-leave-duration"
+                      value={leaveDuration}
+                      onChange={(e) =>
+                        setLeaveDuration(
+                          e.target.value as 'full_day' | 'half_day' | 'multiple_days'
+                        )
+                      }
+                      className="w-full h-11 px-3 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                    >
+                      <option value="full_day">
+                        {lang === 'te' ? 'పూర్తి రోజు (Full Day)' : 'Full Day'}
+                      </option>
+                      <option value="half_day">
+                        {lang === 'te' ? 'హాఫ్ డే (Half Day)' : 'Half Day'}
+                      </option>
+                      <option value="multiple_days">
+                        {lang === 'te' ? 'ఎక్కువ రోజులు (Multiple Days)' : 'Multiple Days'}
+                      </option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="partner-leave-reason"
+                    className="block text-xs font-bold text-slate-700 mb-1"
+                  >
+                    {lang === 'te' ? 'సెలవు కారణం' : 'Reason for Leave'}
+                  </label>
+                  <textarea
+                    id="partner-leave-reason"
+                    rows={3}
+                    value={leaveReason}
+                    onChange={(e) => {
+                      setLeaveReason(e.target.value);
+                      if (leaveFeedback) setLeaveFeedback(null);
+                    }}
+                    placeholder={
+                      lang === 'te' ? 'సెలవు కారణం రాయండి...' : 'Enter your leave reason...'
+                    }
+                    className="w-full p-3 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                  />
+                </div>
+
+                {leaveFeedback && (
+                  <p
+                    className={`text-xs font-bold px-3 py-2 rounded-xl border ${
+                      leaveFeedback.ok
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : 'bg-rose-50 border-rose-200 text-rose-700'
+                    }`}
+                  >
+                    {leaveFeedback.msg}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] text-white text-sm font-extrabold transition-colors cursor-pointer tap-spring"
+                >
+                  {lang === 'te' ? 'లీవ్ సబ్మిట్ చేయండి' : 'Submit Leave Request'}
+                </button>
+              </form>
+
+              <div className="bento-card p-5 space-y-3">
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  {lang === 'te'
+                    ? `నా లీవ్ రిక్వెస్ట్‌లు (${myLeaveRequests.length})`
+                    : `My Leave Requests (${myLeaveRequests.length})`}
+                </h3>
+                {myLeaveRequests.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-3 text-center">
+                    {lang === 'te'
+                      ? 'ఇంకా లీవ్ రిక్వెస్ట్‌లు ఏవీ పంపలేదు.'
+                      : 'No leave requests submitted yet.'}
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {myLeaveRequests.map((entry) => (
+                      <div
+                        key={entry.id}
+                        className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-3"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-extrabold text-slate-900">
+                              {entry.leaveDate}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                              {lang === 'te' ? 'పంపబడింది' : 'Submitted'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-700">{entry.reason}</p>
+                          <p className="text-[11px] text-slate-400">{entry.createdAtLabel}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteLeaveRequest(entry.id)}
+                          aria-label={lang === 'te' ? 'తొలగించు' : 'Delete leave request'}
+                          className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
           ) : (
             <>
               {activeAcceptedDispatches.length > 0 && (
@@ -2576,11 +3283,11 @@ export function PartnerPortalView({
         createPortal(
           <div
             role="dialog"
-            aria-modal="true"
+            aria-modal="false"
             aria-labelledby="incoming-rider-order-title"
-            className="fixed inset-0 z-[120] bg-slate-950/85 backdrop-blur-sm flex items-start justify-center pt-3 sm:pt-8 px-3 pb-4 overflow-y-auto"
+            className="fixed inset-x-0 top-0 z-[120] flex justify-center pt-3 sm:pt-6 px-3 pointer-events-none"
           >
-            <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border-2 border-emerald-500 overflow-hidden max-h-[calc(100dvh-1.75rem)] flex flex-col animate-[slideUpModal_0.22s_cubic-bezier(0.16,1,0.3,1)]">
+            <div className="pointer-events-auto w-full max-w-md bg-white rounded-3xl shadow-[0_24px_56px_-12px_rgba(15,23,42,0.42)] border-2 border-emerald-500 overflow-hidden max-h-[calc(100dvh-6.25rem)] flex flex-col animate-[slideUpModal_0.22s_cubic-bezier(0.16,1,0.3,1)]">
               <div className="bg-gradient-to-br from-[#0B1120] via-[#172554] to-emerald-700 text-white px-4 py-3.5 sm:p-5 text-center space-y-1.5 shrink-0">
                 <div className="flex items-center justify-center gap-2">
                   <BrandLogo className="w-9 h-9 sm:w-11 sm:h-11 ring-2 ring-white/85 shadow-md" />
@@ -2721,6 +3428,78 @@ export function PartnerPortalView({
               </div>
             </div>
           </div>,
+          document.body
+        )}
+
+      {hasSession &&
+        partnerProfile &&
+        partnerProfile.status === 'approved' &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <nav
+            aria-label={lang === 'te' ? 'పార్టనర్ బాటమ్ నావిగేషన్' : 'Partner Bottom Navigation'}
+            className="fixed bottom-0 left-0 right-0 z-50 w-full max-w-[100vw] box-border glass-bottom-nav px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] grid grid-cols-4 gap-1"
+          >
+            <button
+              type="button"
+              onClick={() => setPartnerNavTab('bookings')}
+              className={`w-full min-w-0 min-h-[46px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer tap-spring ${
+                partnerNavTab === 'bookings'
+                  ? 'bg-[#0284c7] text-white shadow-sm'
+                  : 'bg-white/80 text-slate-700 hover:bg-slate-100 border border-slate-200/80'
+              }`}
+            >
+              <ClipboardList className="w-4 h-4 shrink-0" />
+              <span className="w-full truncate text-center">
+                {lang === 'te' ? 'బుకింగ్స్' : 'Bookings'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPartnerNavTab('map')}
+              className={`w-full min-w-0 min-h-[46px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer tap-spring ${
+                partnerNavTab === 'map'
+                  ? 'bg-[#0284c7] text-white shadow-sm'
+                  : 'bg-white/80 text-slate-700 hover:bg-slate-100 border border-slate-200/80'
+              }`}
+            >
+              <MapPin className="w-4 h-4 shrink-0" />
+              <span className="w-full truncate text-center">
+                {lang === 'te' ? 'లైవ్ మ్యాప్' : 'Live Map'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPartnerNavTab('earnings')}
+              className={`w-full min-w-0 min-h-[46px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer tap-spring ${
+                partnerNavTab === 'earnings'
+                  ? 'bg-[#0284c7] text-white shadow-sm'
+                  : 'bg-white/80 text-slate-700 hover:bg-slate-100 border border-slate-200/80'
+              }`}
+            >
+              <IndianRupee className="w-4 h-4 shrink-0" />
+              <span className="w-full truncate text-center">
+                {lang === 'te' ? 'ఆదాయం' : 'Earnings'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPartnerNavTab('leaves')}
+              className={`w-full min-w-0 min-h-[46px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer tap-spring ${
+                partnerNavTab === 'leaves'
+                  ? 'bg-[#0284c7] text-white shadow-sm'
+                  : 'bg-white/80 text-slate-700 hover:bg-slate-100 border border-slate-200/80'
+              }`}
+            >
+              <CalendarDays className="w-4 h-4 shrink-0" />
+              <span className="w-full truncate text-center">
+                {lang === 'te' ? 'లీవ్స్' : 'Leaves'}
+              </span>
+            </button>
+          </nav>,
           document.body
         )}
     </div>
