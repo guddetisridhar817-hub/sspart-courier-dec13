@@ -1,22 +1,14 @@
 import {useEffect, useState, type FormEvent} from 'react';
 import {
-  RecaptchaVerifier,
-  signInWithPhoneNumber,
-  type ConfirmationResult,
-} from 'firebase/auth';
-import {
   CheckCircle2,
   Gift,
-  KeyRound,
   LoaderCircle,
   LogOut,
-  RotateCcw,
   ShieldCheck,
   Sparkles,
   X,
 } from 'lucide-react';
 import {CARE_DEV_PHONE} from '../constants';
-import {auth} from '../firebase';
 import {translations} from '../i18n';
 import type {Lang, UserProfile} from '../types';
 import {
@@ -24,12 +16,6 @@ import {
   type VerifyCustomerOtpResponse,
 } from '../utils/coinsApi';
 import {BrandLogo} from './BrandLogo';
-
-declare global {
-  interface Window {
-    sspartRecaptchaVerifier?: RecaptchaVerifier | null;
-  }
-}
 
 interface CustomerLoginModalProps {
   lang: Lang;
@@ -67,9 +53,6 @@ export function CustomerLoginModal({
     referrerFirstName?: string;
     welcomeBonusCoins?: number;
   } | null>(null);
-  const [otpStep, setOtpStep] = useState(false);
-  const [otpInput, setOtpInput] = useState('');
-  const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [changingNumber, setChangingNumber] = useState(false);
@@ -98,62 +81,6 @@ export function CustomerLoginModal({
     };
   }, [referralInput]);
 
-  useEffect(() => {
-    return () => {
-      if (window.sspartRecaptchaVerifier) {
-        try {
-          window.sspartRecaptchaVerifier.clear();
-        } catch {
-          // ignore cleanup errors
-        }
-        window.sspartRecaptchaVerifier = null;
-      }
-    };
-  }, []);
-
-  const mapAuthError = (err: unknown): string => {
-    const code = (err as {code?: string})?.code || '';
-    if (code === 'auth/invalid-phone-number') {
-      return t.invalidPhoneMsg;
-    }
-    if (code === 'auth/too-many-requests') {
-      return lang === 'te'
-        ? 'చాలా ఎక్కువ ప్రయత్నాలు జరిగాయి. కొద్దిసేపటి తర్వాత మళ్లీ ప్రయత్నించండి.'
-        : 'Too many requests. Please try again after a short while.';
-    }
-    if (code === 'auth/quota-exceeded' || code === 'auth/billing-not-enabled') {
-      return lang === 'te'
-        ? 'ప్రస్తుతం SMS OTP సర్వీస్ లిమిట్ లేదా బిల్లింగ్ చెక్ చేయాలి. Firebase Console సెట్టింగ్స్ చూడండి.'
-        : 'SMS OTP quota or billing needs to be checked in Firebase Console.';
-    }
-    if (code === 'auth/invalid-verification-code' || code === 'auth/code-expired') {
-      return t.wrongOtpMsg;
-    }
-    if (err instanceof Error && err.message && !err.message.includes('405')) {
-      return err.message;
-    }
-    return lang === 'te'
-      ? 'OTP పంపడంలో సమస్య వచ్చింది. మళ్లీ ప్రయత్నించండి.'
-      : 'Unable to send OTP right now. Please try again.';
-  };
-
-  const getOrCreateRecaptcha = (): RecaptchaVerifier => {
-    if (!window.sspartRecaptchaVerifier) {
-      window.sspartRecaptchaVerifier = new RecaptchaVerifier(auth, 'firebase-recaptcha-container', {
-        size: 'invisible',
-      });
-    }
-    return window.sspartRecaptchaVerifier;
-  };
-
-  const triggerFirebasePhoneOtp = async (digits: string) => {
-    const verifier = getOrCreateRecaptcha();
-    const result = await signInWithPhoneNumber(auth, `+91${digits}`, verifier);
-    setConfirmationResult(result);
-    setOtpStep(true);
-    setOtpInput('');
-  };
-
   const completeVerifiedSession = async (
     digits: string,
     cleanName: string,
@@ -171,9 +98,6 @@ export function CustomerLoginModal({
     }
     await onLoginSuccess({phone: digits, name: cleanName, isDeveloperBypass});
     setChangingNumber(false);
-    setOtpStep(false);
-    setOtpInput('');
-    setConfirmationResult(null);
   };
 
   const handleDeveloperLogin = async () => {
@@ -183,13 +107,19 @@ export function CustomerLoginModal({
     try {
       await completeVerifiedSession(CARE_DEV_PHONE, cleanName, true);
     } catch (err) {
-      setErrorMsg(mapAuthError(err));
+      setErrorMsg(
+        err instanceof Error && err.message
+          ? err.message
+          : lang === 'te'
+            ? 'లాగిన్ చేయడంలో సమస్య వచ్చింది. మళ్లీ ప్రయత్నించండి.'
+            : 'Unable to sign in right now. Please try again.'
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleSendOtpSubmit = async (e: FormEvent) => {
+  const handleDirectRegisterLogin = async (e: FormEvent) => {
     e.preventDefault();
     const digits = phoneInput.replace(/\D/g, '').slice(-10);
     if (digits === CARE_DEV_PHONE) {
@@ -208,56 +138,16 @@ export function CustomerLoginModal({
     setErrorMsg('');
     setSubmitting(true);
     try {
-      await triggerFirebasePhoneOtp(digits);
+      const syntheticUid = `cust_${digits}`;
+      await completeVerifiedSession(digits, cleanName, false, syntheticUid);
     } catch (err) {
-      if (window.sspartRecaptchaVerifier) {
-        try {
-          window.sspartRecaptchaVerifier.clear();
-        } catch {
-          // ignore
-        }
-        window.sspartRecaptchaVerifier = null;
-      }
-      setErrorMsg(mapAuthError(err));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleVerifyOtpSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    const digits = phoneInput.replace(/\D/g, '').slice(-10);
-    const cleanName = nameInput.trim() || 'S Spot Customer';
-    const cleanOtp = otpInput.replace(/\D/g, '').slice(0, 6);
-    if (cleanOtp.length !== 6) {
-      setErrorMsg(t.invalidOtpFormatMsg);
-      return;
-    }
-    if (!confirmationResult) {
-      setErrorMsg(lang === 'te' ? 'ముందుగా Mobile OTP పంపండి.' : 'Please send Mobile OTP first.');
-      return;
-    }
-    setErrorMsg('');
-    setSubmitting(true);
-    try {
-      const credential = await confirmationResult.confirm(cleanOtp);
-      await completeVerifiedSession(digits, cleanName, false, credential.user.uid);
-    } catch (err) {
-      setErrorMsg(mapAuthError(err));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleResendOtp = async () => {
-    const digits = phoneInput.replace(/\D/g, '').slice(-10);
-    if (digits.length !== 10) return;
-    setErrorMsg('');
-    setSubmitting(true);
-    try {
-      await triggerFirebasePhoneOtp(digits);
-    } catch (err) {
-      setErrorMsg(mapAuthError(err));
+      setErrorMsg(
+        err instanceof Error && err.message
+          ? err.message
+          : lang === 'te'
+            ? 'రిజిస్టర్/లాగిన్ చేయడంలో సమస్య వచ్చింది. మళ్లీ ప్రయత్నించండి.'
+            : 'Unable to continue right now. Please try again.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -309,11 +199,8 @@ export function CustomerLoginModal({
                 type="button"
                 onClick={() => {
                   setChangingNumber(true);
-                  setOtpStep(false);
                   setNameInput('');
                   setPhoneInput('');
-                  setOtpInput('');
-                  setConfirmationResult(null);
                   setErrorMsg('');
                 }}
                 className="min-h-[46px] flex-1 px-4 py-2.5 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-bold shadow-[0_10px_22px_-8px_rgba(37,99,235,0.45)] transition-colors whitespace-nowrap tap-spring cursor-pointer"
@@ -343,87 +230,8 @@ export function CustomerLoginModal({
               </button>
             )}
           </div>
-        ) : otpStep ? (
-          <form onSubmit={handleVerifyOtpSubmit} className="space-y-4">
-            <div className="flex items-center gap-3 mb-1 pr-8">
-              <BrandLogo className="w-12 h-12 border border-slate-200/80 shadow-2xs shrink-0" />
-              <div className="min-w-0">
-                <h1 className="text-lg font-extrabold text-slate-900 leading-tight">
-                  {t.loginOtpCodeLabel}
-                </h1>
-                <p className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
-                  +91 {phoneInput} · {nameInput.trim()}
-                </p>
-              </div>
-            </div>
-
-            {errorMsg && (
-              <div
-                role="alert"
-                className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800"
-              >
-                {errorMsg}
-              </div>
-            )}
-
-            <div>
-              <label htmlFor="login-otp-code" className="block text-sm font-semibold text-slate-800 mb-1.5">
-                {t.enterOtpLabel}
-              </label>
-              <div className="relative">
-                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  id="login-otp-code"
-                  type="tel"
-                  inputMode="numeric"
-                  maxLength={6}
-                  autoFocus
-                  value={otpInput}
-                  onChange={(e) => {
-                    setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6));
-                    if (errorMsg) setErrorMsg('');
-                  }}
-                  placeholder={t.otpPlaceholder}
-                  className="w-full h-12 pl-10 pr-4 rounded-2xl bg-slate-50/80 border border-slate-200 text-center text-lg font-mono font-bold tracking-[0.3em] tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full min-h-[50px] px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-bold shadow-[0_12px_24px_-8px_rgba(5,150,105,0.45)] transition-colors inline-flex items-center justify-center gap-2 tap-spring cursor-pointer"
-            >
-              {submitting && <LoaderCircle className="w-4 h-4 animate-spin" />}
-              <span>{t.loginVerifyOtpBtn}</span>
-            </button>
-
-            <div className="flex items-center justify-between gap-3 pt-1">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => void handleResendOtp()}
-                className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-[#2563EB] inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>{t.resendOtpBtn}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setOtpStep(false);
-                  setOtpInput('');
-                  setConfirmationResult(null);
-                  setErrorMsg('');
-                }}
-                className="min-h-[40px] px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 underline cursor-pointer"
-              >
-                {t.changeNumberBtn}
-              </button>
-            </div>
-          </form>
         ) : (
-          <form onSubmit={handleSendOtpSubmit} className="space-y-4">
+          <form onSubmit={handleDirectRegisterLogin} className="space-y-4">
             <div className="flex items-center gap-3 mb-2 pr-8">
               <BrandLogo className="w-12 h-12 border border-slate-200/80 shadow-2xs shrink-0" />
               <div className="min-w-0">
@@ -440,8 +248,8 @@ export function CustomerLoginModal({
               <Gift className="w-4 h-4 text-amber-600 shrink-0" />
               <span>
                 {lang === 'te'
-                  ? 'కొత్త కస్టమర్లకు OTP వెరిఫికేషన్ తర్వాత 20 వెల్‌కమ్ కాయిన్స్ వెంటనే క్రెడిట్ అవుతాయి!'
-                  : 'New customers receive 20 Welcome Coins right after Mobile OTP verification!'}
+                  ? 'కొత్త కస్టమర్లకు రిజిస్ట్రేషన్ పూర్తయిన వెంటనే 20 వెల్‌కమ్ కాయిన్స్ క్రెడిట్ అవుతాయి!'
+                  : 'New customers receive 20 Welcome Coins right after signing up!'}
               </span>
             </div>
 
@@ -528,7 +336,7 @@ export function CustomerLoginModal({
                   <span>
                     {referralHint.valid
                       ? lang === 'te'
-                        ? `చెల్లుబాటు అయ్యే కోడ్ (${referralHint.referrerFirstName}) — OTP తర్వాత మీకు ${referralHint.welcomeBonusCoins ?? 20} కాయిన్స్!`
+                        ? `చెల్లుబాటు అయ్యే కోడ్ (${referralHint.referrerFirstName}) — రిజిస్ట్రేషన్ తర్వాత మీకు ${referralHint.welcomeBonusCoins ?? 20} కాయిన్స్!`
                         : `Valid code from ${referralHint.referrerFirstName} — you earn ${referralHint.welcomeBonusCoins ?? 20} Welcome Coins!`
                       : lang === 'te'
                         ? 'రెఫరల్ కోడ్ సరిపోలలేదు (మీరు కోడ్ లేకుండా కూడా కొనసాగవచ్చు).'
@@ -538,15 +346,15 @@ export function CustomerLoginModal({
               )}
             </div>
 
-            <div id="firebase-recaptcha-container" />
-
             <button
               type="submit"
               disabled={submitting}
               className="w-full min-h-[50px] px-5 py-3 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-sm font-bold shadow-[0_12px_24px_-8px_rgba(37,99,235,0.45)] transition-colors inline-flex items-center justify-center gap-2 tap-spring cursor-pointer"
             >
               {submitting && <LoaderCircle className="w-4 h-4 animate-spin" />}
-              <span>{t.loginSendOtpBtn}</span>
+              <span>
+                {lang === 'te' ? 'రిజిస్టర్ / లాగిన్ అవ్వండి' : 'Register / Continue'}
+              </span>
             </button>
 
             <div className="pt-2 border-t border-slate-200/80">
@@ -566,4 +374,5 @@ export function CustomerLoginModal({
     </div>
   );
 }
+
 
