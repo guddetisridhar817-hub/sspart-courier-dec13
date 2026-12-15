@@ -60,6 +60,13 @@ export function resolveViewFromLocation(
       return 'technicians';
     case '/my-bookings':
       return 'my-bookings';
+    case '/coins':
+    case '/wallet':
+      return 'coins';
+    case '/referrals':
+    case '/refer':
+    case '/invite':
+      return 'referrals';
     case '/profile':
       return 'profile';
     case '/login':
@@ -86,6 +93,10 @@ export function getCanonicalPathForView(view: ViewMode, currentPathname = '/'): 
       return '/technicians';
     case 'my-bookings':
       return '/my-bookings';
+    case 'coins':
+      return '/coins';
+    case 'referrals':
+      return '/referrals';
     case 'profile':
       return '/profile';
     case 'login':
@@ -108,4 +119,37 @@ export function getPartnerPortalShareUrl(role?: 'partner' | 'technician', partne
   if (partnerId) params.set('id', partnerId);
   const qs = params.toString();
   return `${origin}/delivery${qs ? `?${qs}` : ''}`;
+}
+
+export function getCustomerReferralShareUrl(referralCode: string): string {
+  const origin = typeof window === 'undefined' ? 'https://sspartcourier.online' : window.location.origin;
+  const clean = referralCode.trim().toUpperCase();
+  if (!clean) return origin;
+  return `${origin}/?ref=${encodeURIComponent(clean)}`;
+}
+
+const REF_CODE_STORAGE_KEY = 'sspot_pending_ref_code_v1';
+
+export function captureIncomingReferralCode(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const raw = (params.get('ref') || params.get('referral') || '').trim().toUpperCase();
+    if (raw && /^[A-Z0-9-]{4,24}$/.test(raw)) {
+      localStorage.setItem(REF_CODE_STORAGE_KEY, raw);
+      return raw;
+    }
+    return localStorage.getItem(REF_CODE_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function clearCapturedReferralCode(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(REF_CODE_STORAGE_KEY);
+  } catch {
+    // Ignore storage error
+  }
 }

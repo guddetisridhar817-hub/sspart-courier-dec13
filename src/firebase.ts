@@ -227,6 +227,9 @@ export interface BookingCreateInput {
   courierMode?: CourierMode;
   distanceKm?: number;
   estimatedAmount: number;
+  originalAmount?: number;
+  coinsRedeemed?: number;
+  coinDiscountInr?: number;
   timeSlot: string;
   notes?: string;
   type: 'courier' | 'service';
@@ -274,6 +277,15 @@ export function buildBookingPayload(input: BookingCreateInput, ownerUid: string)
     pickup: cleanPickup,
     drop: cleanDrop,
     estimatedAmount: fareAmount,
+    ...(typeof input.originalAmount === 'number' && input.originalAmount > 0
+      ? {originalAmount: Math.round(input.originalAmount)}
+      : {}),
+    ...(typeof input.coinsRedeemed === 'number' && input.coinsRedeemed > 0
+      ? {coinsRedeemed: Math.round(input.coinsRedeemed)}
+      : {}),
+    ...(typeof input.coinDiscountInr === 'number' && input.coinDiscountInr > 0
+      ? {coinDiscountInr: Math.round(input.coinDiscountInr)}
+      : {}),
     fare: fareAmount,
     timeSlot: clampStr(input.timeSlot, FIELD_LIMITS.timeSlotMax) || 'asap',
     type: input.type,
@@ -385,6 +397,15 @@ export function buildLegacyBookingPayload(
     dropAddress: clampStr(cleanDropLoc, 300) || 'Hyderabad',
     address: cleanAddress,
     estimatedAmount: fareAmount,
+    ...(typeof input.originalAmount === 'number' && input.originalAmount > 0
+      ? {originalAmount: Math.round(input.originalAmount)}
+      : {}),
+    ...(typeof input.coinsRedeemed === 'number' && input.coinsRedeemed > 0
+      ? {coinsRedeemed: Math.round(input.coinsRedeemed)}
+      : {}),
+    ...(typeof input.coinDiscountInr === 'number' && input.coinDiscountInr > 0
+      ? {coinDiscountInr: Math.round(input.coinDiscountInr)}
+      : {}),
     fare: fareAmount,
     timeSlot: clampStr(input.timeSlot, 120) || 'asap',
     status: 'pending',
@@ -876,6 +897,9 @@ export function mapBookingDoc(snap: DocumentSnapshot): Booking {
     courierMode,
     distanceKm: typeof d.distanceKm === 'number' ? d.distanceKm : undefined,
     estimatedAmount: fareAmount,
+    originalAmount: typeof d.originalAmount === 'number' ? d.originalAmount : undefined,
+    coinsRedeemed: typeof d.coinsRedeemed === 'number' ? d.coinsRedeemed : undefined,
+    coinDiscountInr: typeof d.coinDiscountInr === 'number' ? d.coinDiscountInr : undefined,
     fare: fareAmount,
     timeSlot: typeof d.timeSlot === 'string' ? d.timeSlot : 'now',
     notes: typeof d.notes === 'string' ? d.notes : undefined,

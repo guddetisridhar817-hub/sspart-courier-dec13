@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {
   ArrowRight,
   CreditCard,
+  Gift,
   Headphones,
   Info,
   LayoutGrid,
@@ -9,8 +10,10 @@ import {
   Navigation,
   Package,
   Phone,
+  Share2,
   ShieldCheck,
   Truck,
+  Wallet,
   Wrench,
   Zap,
 } from 'lucide-react';
@@ -23,10 +26,17 @@ import {
 import {translations} from '../i18n';
 import type {CourierMode, Lang, ServiceItem} from '../types';
 import {BrandLogo} from './BrandLogo';
+import {GoldCoinStackIcon} from './CoinsPopupModal';
+import {MyCoinsBadge} from './MyCoinsBadge';
 import {ServiceIcon} from './ServiceIcon';
 
 interface HomeViewProps {
   lang: Lang;
+  loggedInPhone?: string | null;
+  coinsBalance?: number;
+  welcomeBonusCoins?: number;
+  conversionCoins?: number;
+  conversionDiscountInr?: number;
   onSelectService: (
     service: ServiceItem,
     distanceKm?: number,
@@ -38,10 +48,18 @@ interface HomeViewProps {
   onOpenMenuModal?: () => void;
   onNotify?: (message: string) => void;
   onOpenMyBookings?: () => void;
+  onOpenLogin?: () => void;
+  onOpenCoinsWallet?: () => void;
+  onOpenReferrals?: () => void;
 }
 
 export function HomeView({
   lang,
+  loggedInPhone = null,
+  coinsBalance = 0,
+  welcomeBonusCoins = 20,
+  conversionCoins = 60,
+  conversionDiscountInr = 20,
   onSelectService,
   onOpenCourierFlow,
   onOpenTechnicians,
@@ -49,10 +67,15 @@ export function HomeView({
   onOpenMenuModal,
   onNotify,
   onOpenMyBookings,
+  onOpenLogin,
+  onOpenCoinsWallet,
+  onOpenReferrals,
 }: HomeViewProps) {
   const t = translations[lang];
   const [heroImgErr, setHeroImgErr] = useState(false);
   const courierService = SERVICES.find((s) => s.id === 'courier') ?? SERVICES[0];
+  const approxDiscountInr =
+    conversionCoins > 0 ? Math.floor((coinsBalance / conversionCoins) * conversionDiscountInr) : 0;
 
   const handleAction = (mode: 'Courier' | 'SpotDelivery' | 'DeliveryBoy' | 'AllTechnicians') => {
     if (mode === 'Courier' || mode === 'SpotDelivery') {
@@ -71,6 +94,35 @@ export function HomeView({
 
   return (
     <div className="space-y-8 sm:space-y-10">
+      {!loggedInPhone && onOpenLogin && (
+        <section
+          aria-label="New customer welcome bonus"
+          className="rounded-3xl bg-gradient-to-r from-[#0F172A] via-[#1E3A8A] to-[#0B1120] border-2 border-[#FACC15]/85 p-4 sm:p-5 text-white shadow-[0_18px_40px_-14px_rgba(37,99,235,0.45)] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-14 h-14 rounded-2xl bg-amber-400/15 border border-amber-300/40 flex items-center justify-center shrink-0">
+              <GoldCoinStackIcon className="w-12 h-12" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-black tracking-tight text-[#FDE047] leading-snug">
+                {t.coinsWelcomeBannerHeadline}
+              </p>
+              <p className="text-xs text-slate-200 mt-1 leading-snug">
+                {t.coinsWelcomeBannerSubTe}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenLogin}
+            className="min-h-[46px] px-5 py-2.5 rounded-2xl bg-gradient-to-r from-[#FACC15] to-[#F59E0B] hover:from-[#FDE047] hover:to-[#FACC15] text-slate-950 font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 shadow-md cursor-pointer tap-spring"
+          >
+            <Gift className="w-4 h-4 shrink-0" />
+            <span>{t.coinsRegisterClaimBtn}</span>
+          </button>
+        </section>
+      )}
+
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
         <div className="lg:col-span-7 relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] text-white p-5 sm:p-8 flex flex-col justify-between gap-6 shadow-[0_24px_54px_-18px_rgba(11,17,32,0.55)] border border-slate-800/80">
           <div
@@ -117,25 +169,32 @@ export function HomeView({
               <button
                 type="button"
                 onClick={() => handleAction('AllTechnicians')}
-                className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-[#EA580C] hover:bg-[#f97316] text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center sm:justify-start gap-2 text-left cursor-pointer shadow-[0_8px_22px_-6px_rgba(234,88,12,0.5)] tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+                className="w-full min-h-[52px] px-4 py-[13px] rounded-2xl bg-[#f97316] hover:bg-[#ea580c] text-white font-display font-bold text-base leading-[1.2] inline-flex items-center justify-center gap-2.5 cursor-pointer shadow-[0_8px_22px_-6px_rgba(249,115,22,0.5)] tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f97316]"
               >
-                <Wrench className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+                <Wrench className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
                 <span>{t.heroTechnicianBookBtn}</span>
               </button>
-            </div>
 
-            {onOpenMenuModal && (
-              <div className="flex justify-end pt-0.5">
-                <button
-                  type="button"
-                  onClick={onOpenMenuModal}
-                  className="min-h-[38px] px-4 py-1.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-[0_8px_20px_-6px_rgba(37,99,235,0.6)] cursor-pointer tap-spring"
-                >
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                  <span>{lang === 'te' ? 'అన్ని సేవలు' : 'All Services'}</span>
-                </button>
+              <div className="flex items-stretch gap-2.5 w-full">
+                <MyCoinsBadge
+                  coins={loggedInPhone ? coinsBalance : welcomeBonusCoins}
+                  subLabel={t.coinsHeroBadgeLabel}
+                  valueLabel={loggedInPhone ? `${coinsBalance} Coins` : `${welcomeBonusCoins} Free`}
+                  onOpenCoins={() => (onOpenCoinsWallet ? onOpenCoinsWallet() : onOpenLogin?.())}
+                />
+
+                {onOpenMenuModal && (
+                  <button
+                    type="button"
+                    onClick={onOpenMenuModal}
+                    className="flex-1 min-w-0 min-h-[46px] px-[14px] py-2 rounded-[14px] bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-display text-[15px] font-bold leading-[1.2] inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-[0_8px_20px_-6px_rgba(37,99,235,0.6)] cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+                  >
+                    <LayoutGrid className="w-4 h-4 shrink-0" />
+                    <span>{lang === 'te' ? 'అన్ని సేవలు' : 'All Services'}</span>
+                  </button>
+                )}
               </div>
-            )}
+            </div>
           </div>
 
           {/* 2. Hero Brand & Description Matter Moved Below */}
@@ -256,6 +315,73 @@ export function HomeView({
             <span>{lang === 'te' ? 'S Spot Courier బుక్ చేయండి' : 'S Spot Courier'}</span>
             <ArrowRight className="w-4 h-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" />
           </button>
+        </div>
+      </section>
+
+      {/* MY S SPOT COINS Home Wallet Card */}
+      <section
+        aria-label={t.coinsWalletCardTitle}
+        className="rounded-3xl bg-gradient-to-br from-[#0F172A] via-[#172554] to-[#0B1120] border border-amber-400/40 text-white p-5 sm:p-7 shadow-[0_20px_50px_-18px_rgba(15,23,42,0.55)]"
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="w-16 h-16 rounded-2xl bg-amber-400/15 border border-amber-300/40 flex items-center justify-center shrink-0">
+              <GoldCoinStackIcon className="w-14 h-14" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-black tracking-wider uppercase text-[#FDE047]">
+                {t.coinsWalletCardTitle}
+              </p>
+              <div className="flex flex-wrap items-baseline gap-2.5 mt-1">
+                <span className="font-mono text-2xl sm:text-3xl font-black tabular-nums text-white">
+                  {loggedInPhone ? coinsBalance : 0}
+                </span>
+                <span className="text-sm font-bold text-[#FDE047]">{t.coinsUnitLabel}</span>
+                <span className="text-xs font-semibold text-emerald-300 font-mono tabular-nums">
+                  ({t.coinsApproxDiscountLabel}: ₹{loggedInPhone ? approxDiscountInr : 0})
+                </span>
+              </div>
+              <p className="text-xs text-slate-300 mt-1">
+                {conversionCoins} {t.coinsUnitLabel} = ₹{conversionDiscountInr} ·{' '}
+                {loggedInPhone
+                  ? lang === 'te'
+                    ? 'డెలివరీ బుకింగ్‌లో నేరుగా తగ్గింపు పొందండి'
+                    : 'Redeem directly for instant discount on Courier bookings'
+                  : lang === 'te'
+                    ? `రిజిస్టర్ అయి ${welcomeBonusCoins} వెల్‌కమ్ కాయిన్స్ పొందండి`
+                    : `Register with mobile OTP to claim ${welcomeBonusCoins} Welcome Coins`}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => (onOpenCoinsWallet ? onOpenCoinsWallet() : onOpenLogin?.())}
+              className="min-h-[44px] px-4 py-2 rounded-2xl bg-white/12 hover:bg-white/20 border border-white/20 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer tap-spring"
+            >
+              <Wallet className="w-4 h-4 text-amber-300 shrink-0" />
+              <span>{t.coinsViewMyCoinsBtn}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => (onOpenReferrals ? onOpenReferrals() : onOpenLogin?.())}
+              className="min-h-[44px] px-4 py-2 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer tap-spring"
+            >
+              <Share2 className="w-4 h-4 shrink-0" />
+              <span>{t.coinsInviteFriendsBtn}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleAction('Courier')}
+              className="min-h-[44px] px-4 py-2 rounded-2xl bg-gradient-to-r from-[#FACC15] to-[#F59E0B] hover:from-[#FDE047] hover:to-[#FACC15] text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer tap-spring"
+            >
+              <span>{t.coinsRedeemCoinsBtn}</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </button>
+          </div>
         </div>
       </section>
 

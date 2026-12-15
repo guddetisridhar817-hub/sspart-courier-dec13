@@ -198,7 +198,19 @@
         },
         "estimatedAmount": {
           "type": "number",
-          "description": "Estimated courier fare or ₹199 home service registration charge."
+          "description": "Final payable courier fare or ₹199 home service registration charge."
+        },
+        "originalAmount": {
+          "type": "number",
+          "description": "Optional pre-discount courier charge before Coin redemption."
+        },
+        "coinsRedeemed": {
+          "type": "number",
+          "description": "Optional S Spot Coins redeemed for this booking."
+        },
+        "coinDiscountInr": {
+          "type": "number",
+          "description": "Optional INR discount applied from redeemed Coins."
         },
         "fare": {
           "type": "number",

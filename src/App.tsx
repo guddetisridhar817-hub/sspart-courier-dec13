@@ -1,9 +1,11 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ArrowLeft,
+  Bell,
   Bike,
   CheckCircle2,
   ClipboardList,
+  Coins,
   Headphones,
   Home,
   Languages,
@@ -18,6 +20,8 @@ import {AppInfoRatesModal} from './components/AppInfoRatesModal';
 import {BookingModal, type BookingFormConfirmPayload} from './components/BookingModal';
 import {BrandLogo} from './components/BrandLogo';
 import {CareAdminView} from './components/CareAdminView';
+import {CoinNotificationsModal, CoinsPopupModal} from './components/CoinsPopupModal';
+import {CoinsWalletPage} from './components/CoinsWalletPage';
 import {CustomerLoginModal} from './components/CustomerLoginModal';
 import {HomeView} from './components/HomeView';
 import {LiveTrackingModal} from './components/LiveTrackingModal';
@@ -27,6 +31,7 @@ import {PartnerPortalChooserModal} from './components/PartnerPortalChooserModal'
 import {PartnerPortalView, type PartnerAuthPortalTab} from './components/PartnerPortalView';
 import {ProfileView} from './components/ProfileView';
 import {RatingModal} from './components/RatingModal';
+import {ReferralTrackingPage} from './components/ReferralTrackingPage';
 import {SpotCourierModal} from './components/SpotCourierModal';
 import {TechniciansPage} from './components/TechniciansPage';
 import {
@@ -88,9 +93,12 @@ import {translations} from './i18n';
 import type {
   Booking,
   BookingStatus,
+  CoinPopupPayload,
+  CoinSettings,
   Coord,
   CourierDispatch,
   CourierMode,
+  CustomerCoinsDashboard,
   CustomerRecord,
   DualTestRoleFilter,
   Lang,
@@ -108,9 +116,24 @@ import {
   stopIncomingRingtone,
   triggerAlertVibration,
 } from './utils/audio';
+import {
+  careAdminServerLogin,
+  careAdminServerLogout,
+  fetchMyCoinsDashboard,
+  fetchPublicCoinSettings,
+  logoutCustomerSession,
+  markCoinNotificationsRead,
+  prepareBookingWithCoins,
+  restoreCustomerSession,
+  rollbackBookingRedemption,
+  settleOrderLifecycleCoins,
+  type VerifyCustomerOtpResponse,
+} from './utils/coinsApi';
 import {hashPartnerPassword, verifyPartnerPassword} from './utils/crypto';
 import type {PreparedKycDocument} from './utils/imageCompress';
 import {
+  captureIncomingReferralCode,
+  clearCapturedReferralCode,
   getCanonicalPathForView,
   normalizePathname,
   resolveViewFromLocation,
@@ -243,6 +266,21 @@ export function App() {
   const [toastMsg, setToastMsg] = useState('');
   const toastTimerRef = useRef<number | null>(null);
 
+  const [pendingRefCode, setPendingRefCode] = useState<string>(() => captureIncomingReferralCode());
+  const [publicCoinSettings, setPublicCoinSettings] = useState<CoinSettings>({
+    welcomeBonusCoins: 20,
+    referralRegCoins: 20,
+    firstDeliveryCoins: 40,
+    conversionCoins: 60,
+    conversionDiscountInr: 20,
+    referralEnabled: true,
+    updatedAt: '',
+  });
+  const [coinsDashboard, setCoinsDashboard] = useState<CustomerCoinsDashboard | null>(null);
+  const [coinsLoading, setCoinsLoading] = useState(false);
+  const [coinPopupQueue, setCoinPopupQueue] = useState<CoinPopupPayload[]>([]);
+  const [showNotificationsModal, setShowNotificationsModal] = useState(false);
+
   const [alertsReady, setAlertsReady] = useState(false);
   const [isRinging, setIsRinging] = useState(false);
   const [activeAlertBooking, setActiveAlertBooking] = useState<Booking | null>(null);
@@ -259,6 +297,75 @@ export function App() {
       setToastMsg('');
     }, 3800);
   }, []);
+
+  const refreshCoinsDashboard = useCallback(async () => {
+    setCoinsLoading(true);
+    try {
+      const data = await fetchMyCoinsDashboard();
+      setCoinsDashboard(data);
+      setPublicCoinSettings(data.settings);
+    } catch {
+      // Ignore if session cookie absent
+    } finally {
+      setCoinsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchPublicCoinSettings()
+      .then((s) => setPublicCoinSettings(s))
+      .catch(() => {});
+
+    void restoreCustomerSession()
+      .then((res) => {
+        if (res && res.ok && res.customer) {
+          setCoinsDashboard(res);
+          setPublicCoinSettings(res.settings);
+          setLoggedInPhone((prev) => prev || res.customer.phone);
+          try {
+            localStorage.setItem(STORAGE_KEYS.authPhone, res.customer.phone);
+          } catch {
+            // Ignore storage errors
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (isCareAuthenticated) {
+      void careAdminServerLogin(CARE_PHONE).catch(() => {});
+    }
+  }, [isCareAuthenticated]);
+
+  useEffect(() => {
+    const custId = coinsDashboard?.customer.id;
+    if (!custId || typeof EventSource === 'undefined') return;
+    const es = new EventSource('/api/coins/stream', {withCredentials: true});
+    const onCoinEvent = (evt: Event) => {
+      try {
+        const msgEvent = evt as MessageEvent<string>;
+        const payload = JSON.parse(msgEvent.data) as {popup?: CoinPopupPayload};
+        if (payload.popup) {
+          setCoinPopupQueue((q) => [...q, payload.popup!]);
+          playSoundEffect('success');
+          showToast(
+            lang === 'te' && payload.popup.messageTe
+              ? payload.popup.messageTe
+              : payload.popup.message
+          );
+        }
+        void refreshCoinsDashboard();
+      } catch {
+        // Ignore malformed SSE frame
+      }
+    };
+    es.addEventListener('coin_event', onCoinEvent);
+    return () => {
+      es.removeEventListener('coin_event', onCoinEvent);
+      es.close();
+    };
+  }, [coinsDashboard?.customer.id, lang, refreshCoinsDashboard, showToast]);
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
@@ -1070,6 +1177,22 @@ export function App() {
     [lang, requestOpenBooking]
   );
 
+  const handleOtpAuthComplete = useCallback(
+    (res: VerifyCustomerOtpResponse) => {
+      setCoinsDashboard(res);
+      setPublicCoinSettings(res.settings);
+      clearCapturedReferralCode();
+      setPendingRefCode('');
+      if (res.newlyAwardedPopups && res.newlyAwardedPopups.length > 0) {
+        setCoinPopupQueue((prev) => [...prev, ...res.newlyAwardedPopups]);
+      }
+      if (res.referralRejectedReason) {
+        showToast(res.referralRejectedReason);
+      }
+    },
+    [showToast]
+  );
+
   const handleLoginSuccess = async ({
     phone,
     name,
@@ -1121,7 +1244,10 @@ export function App() {
   };
 
   const handleCustomerLogout = () => {
+    void logoutCustomerSession().catch(() => {});
     setLoggedInPhone(null);
+    setCoinsDashboard(null);
+    setCoinPopupQueue([]);
     try {
       localStorage.removeItem(STORAGE_KEYS.authPhone);
       localStorage.removeItem(STORAGE_KEYS.customerLogin);
@@ -1137,17 +1263,48 @@ export function App() {
     meta?: {email?: string}
   ) => {
     setIsSubmittingBooking(true);
+    const bookingRef = doc(collection(db, SSPART_BOOKINGS_COLLECTION));
+    const nextOrderNumber = Math.floor(1000 + Math.random() * 9000);
+    const trackingId = `SSP-${nextOrderNumber}`;
+    const rawOriginalAmount = payload.originalAmount ?? payload.estimatedAmount;
+    const requestedRedeemCoins = payload.type === 'courier' ? (payload.redeemCoins ?? 0) : 0;
+    let verifiedAmount = payload.estimatedAmount;
+    let verifiedCoinsRedeemed = 0;
+    let verifiedCoinDiscountInr = 0;
+
     try {
-      const nextOrderNumber = Math.floor(1000 + Math.random() * 9000);
-      const trackingId = `SSP-${nextOrderNumber}`;
+      if (loggedInPhone && (coinsDashboard || requestedRedeemCoins > 0)) {
+        try {
+          const prepared = await prepareBookingWithCoins({
+            bookingId: bookingRef.id,
+            trackingId,
+            orderType: payload.type,
+            originalAmount: rawOriginalAmount,
+            redeemCoins: requestedRedeemCoins,
+          });
+          verifiedAmount = prepared.order.finalAmount;
+          verifiedCoinsRedeemed = prepared.order.coinsRedeemed;
+          verifiedCoinDiscountInr = prepared.order.coinDiscountInr;
+          setCoinsDashboard(prepared.summary);
+        } catch (prepErr) {
+          if (requestedRedeemCoins > 0) {
+            throw prepErr;
+          }
+          console.warn('Non-blocking coin order registration warning:', prepErr);
+        }
+      }
+
       const timeLabel = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
       const createdAtLabel = `Today, ${timeLabel}`;
       const pickupOtp = payload.type === 'courier' ? generateOtp() : undefined;
 
-      const bookingRef = doc(collection(db, SSPART_BOOKINGS_COLLECTION));
       const legacyBookingRef = doc(db, BOOKINGS_COLLECTION, bookingRef.id);
       const bookingInput = {
         ...payload,
+        estimatedAmount: verifiedAmount,
+        originalAmount: rawOriginalAmount,
+        coinsRedeemed: verifiedCoinsRedeemed,
+        coinDiscountInr: verifiedCoinDiscountInr,
         orderNumber: nextOrderNumber,
         bookingId: bookingRef.id,
         trackingId,
@@ -1216,8 +1373,11 @@ export function App() {
         pickupOtp,
         courierMode: payload.courierMode,
         distanceKm: payload.distanceKm,
-        estimatedAmount: payload.estimatedAmount,
-        fare: payload.estimatedAmount,
+        estimatedAmount: verifiedAmount,
+        originalAmount: rawOriginalAmount,
+        coinsRedeemed: verifiedCoinsRedeemed,
+        coinDiscountInr: verifiedCoinDiscountInr,
+        fare: verifiedAmount,
         timeSlot: payload.timeSlot,
         notes: payload.notes,
         type: payload.type,
@@ -1231,9 +1391,22 @@ export function App() {
       setBookingPrefill(null);
       setView('my-bookings');
       playSoundEffect('success');
-      showToast(t.bookingSuccessToast);
+      showToast(
+        verifiedCoinsRedeemed > 0
+          ? `${t.bookingSuccessToast} (-₹${verifiedCoinDiscountInr} · ${verifiedCoinsRedeemed} Coins)`
+          : t.bookingSuccessToast
+      );
+      void refreshCoinsDashboard();
     } catch (err) {
+      if (verifiedCoinsRedeemed > 0) {
+        void rollbackBookingRedemption(bookingRef.id)
+          .then(() => refreshCoinsDashboard())
+          .catch(() => {});
+      }
       console.error('Customer booking submit Firestore error:', err);
+      if (requestedRedeemCoins > 0 && err instanceof Error && !err.message.includes('Firestore')) {
+        throw err;
+      }
       handleFirestoreError(err, OperationType.CREATE, BOOKINGS_COLLECTION);
     } finally {
       setIsSubmittingBooking(false);
@@ -1423,7 +1596,10 @@ export function App() {
   };
 
   const handleUpdateStatus = async (bookingId: number, status: BookingStatus, docId?: string) => {
-    const targetDocId = docId || bookings.find((b) => b.id === bookingId)?.docId;
+    const matchedBooking =
+      bookings.find((b) => (docId && b.docId === docId) || b.id === bookingId) ??
+      legacyBookings.find((b) => (docId && b.docId === docId) || b.id === bookingId);
+    const targetDocId = docId || matchedBooking?.docId;
     setBookings((prev) =>
       prev.map((b) => (b.id === bookingId || (targetDocId && b.docId === targetDocId) ? {...b, status} : b))
     );
@@ -1436,6 +1612,17 @@ export function App() {
       } catch (err) {
         console.error('Firestore booking status update error:', err);
       }
+    }
+    if (status === 'delivered' || status === 'completed' || status === 'cancelled') {
+      void settleOrderLifecycleCoins(targetDocId || String(bookingId), {
+        status,
+        orderType: matchedBooking?.type,
+        phone: matchedBooking?.phone,
+        trackingId: matchedBooking?.trackingId,
+        originalAmount: matchedBooking?.originalAmount ?? matchedBooking?.estimatedAmount,
+      })
+        .then(() => refreshCoinsDashboard())
+        .catch((err) => console.warn('Coin order status settlement warning:', err));
     }
     showToast(t.statusUpdatedToast);
   };
@@ -2136,8 +2323,9 @@ export function App() {
     if (!isDeliveryPortal || !partnerSession || partnerSession.status !== 'approved') return;
     setClaimingDispatchId(dispatch.bookingId);
     try {
+      const doneStatus = dispatch.bookingType === 'service' ? 'completed' : 'delivered';
       const doneFields = {
-        status: dispatch.bookingType === 'service' ? 'completed' : 'delivered',
+        status: doneStatus,
         deliveredAt: serverTimestamp(),
         completedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -2148,6 +2336,15 @@ export function App() {
         dispatch.orderNumber,
         doneFields
       );
+      void settleOrderLifecycleCoins(dispatch.bookingId || dispatch.docId, {
+        status: doneStatus,
+        orderType: dispatch.bookingType,
+        phone: dispatch.customerPhone,
+        trackingId: dispatch.trackingId,
+        originalAmount: dispatch.estimatedAmount,
+      })
+        .then(() => refreshCoinsDashboard())
+        .catch((err) => console.warn('Coin dispatch completion settlement warning:', err));
       playSoundEffect('success');
       showToast(
         dispatch.bookingType === 'service'
@@ -2173,6 +2370,7 @@ export function App() {
     } catch {
       // Ignore storage errors
     }
+    void careAdminServerLogin(CARE_PHONE).catch(() => {});
     playSoundEffect('login');
     showToast(t.careLoginSuccessToast);
     return true;
@@ -2187,6 +2385,7 @@ export function App() {
     } catch {
       // Ignore storage errors
     }
+    void careAdminServerLogout().catch(() => {});
     playSoundEffect('logout');
   };
 
@@ -2261,7 +2460,9 @@ export function App() {
       bookingPrefill ||
       trackingBooking ||
       ratingBooking ||
-      showBookingSignInPrompt
+      showBookingSignInPrompt ||
+      coinPopupQueue.length > 0 ||
+      showNotificationsModal
   );
 
   return (
@@ -2407,6 +2608,21 @@ export function App() {
               </button>
               <button
                 type="button"
+                onClick={() => setView('coins')}
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer tap-spring whitespace-nowrap inline-flex items-center gap-1.5 ${
+                  view === 'coins' || view === 'referrals'
+                    ? 'bg-amber-50 text-amber-800 border border-amber-300'
+                    : 'text-slate-600 hover:bg-slate-100/80'
+                }`}
+              >
+                <Coins className="w-3.5 h-3.5 text-amber-600" />
+                <span>
+                  {t.coinsNavLabel}
+                  {loggedInPhone ? ` (${coinsDashboard?.wallet.balance ?? 0})` : ''}
+                </span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setView('admin')}
                 className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer tap-spring whitespace-nowrap ${
                   view === 'admin'
@@ -2458,6 +2674,22 @@ export function App() {
                 </span>
               </span>
             </button>
+
+            {!isDeliveryPortal && loggedInPhone && (
+              <button
+                type="button"
+                onClick={() => setShowNotificationsModal(true)}
+                aria-label={t.coinsNotificationsTitle}
+                className="relative min-h-[38px] min-w-[38px] rounded-xl border border-slate-200 bg-white hover:bg-amber-50 text-slate-700 flex items-center justify-center cursor-pointer tap-spring"
+              >
+                <Bell className="w-4 h-4" />
+                {(coinsDashboard?.unreadCount ?? 0) > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-mono font-extrabold flex items-center justify-center">
+                    {coinsDashboard?.unreadCount}
+                  </span>
+                )}
+              </button>
+            )}
 
             {isDeliveryPortal ? (
               <button
@@ -2526,6 +2758,11 @@ export function App() {
             {view === 'customer' && (
               <HomeView
                 lang={lang}
+                loggedInPhone={loggedInPhone}
+                coinsBalance={coinsDashboard?.wallet.balance ?? 0}
+                welcomeBonusCoins={publicCoinSettings.welcomeBonusCoins}
+                conversionCoins={publicCoinSettings.conversionCoins}
+                conversionDiscountInr={publicCoinSettings.conversionDiscountInr}
                 onSelectService={handleSelectService}
                 onOpenCourierFlow={() => setShowSpotCourierModal(true)}
                 onOpenTechnicians={() => setView('technicians')}
@@ -2533,6 +2770,38 @@ export function App() {
                 onOpenMenuModal={() => setShowMenuModal(true)}
                 onNotify={showToast}
                 onOpenMyBookings={() => setView('my-bookings')}
+                onOpenLogin={() => setView('login')}
+                onOpenCoinsWallet={() => setView('coins')}
+                onOpenReferrals={() => setView('referrals')}
+              />
+            )}
+
+            {view === 'coins' && (
+              <CoinsWalletPage
+                lang={lang}
+                loggedInPhone={loggedInPhone}
+                dashboard={coinsDashboard}
+                loading={coinsLoading}
+                onBackToHome={() => setView('customer')}
+                onOpenLogin={() => setView('login')}
+                onOpenReferrals={() => setView('referrals')}
+                onRedeemInBooking={() => setShowSpotCourierModal(true)}
+                onMarkNotificationsRead={() => {
+                  void markCoinNotificationsRead().then(() => void refreshCoinsDashboard());
+                }}
+              />
+            )}
+
+            {view === 'referrals' && (
+              <ReferralTrackingPage
+                lang={lang}
+                loggedInPhone={loggedInPhone}
+                dashboard={coinsDashboard}
+                onBackToHome={() => setView('customer')}
+                onOpenWallet={() => setView('coins')}
+                onOpenLogin={() => setView('login')}
+                onRefreshDashboard={refreshCoinsDashboard}
+                onNotify={showToast}
               />
             )}
 
@@ -2564,11 +2833,15 @@ export function App() {
                 profile={userProfile}
                 savedAddresses={savedAddresses}
                 loggedInPhone={loggedInPhone}
+                coinsBalance={coinsDashboard?.wallet.balance ?? 0}
+                referralCode={coinsDashboard?.customer.referralCode ?? ''}
                 onSaveProfile={handleSaveProfile}
                 onAddAddress={handleAddAddress}
                 onRemoveAddress={handleRemoveAddress}
                 onSwitchToAdmin={() => setView('admin')}
                 onSwitchToPartner={() => setView('partner')}
+                onOpenCoinsWallet={() => setView('coins')}
+                onOpenReferrals={() => setView('referrals')}
                 onOpenLogin={() => setView('login')}
                 onLogout={handleCustomerLogout}
               />
@@ -2579,6 +2852,8 @@ export function App() {
                 lang={lang}
                 profile={userProfile}
                 loggedInPhone={loggedInPhone}
+                initialReferralCode={pendingRefCode}
+                onOtpAuthComplete={handleOtpAuthComplete}
                 onLoginSuccess={handleLoginSuccess}
                 onLogout={handleCustomerLogout}
                 onBackToHome={() => setView('customer')}
@@ -2609,6 +2884,7 @@ export function App() {
                   setView('partner');
                 }}
                 onCopyPhone={handleCopyPhone}
+                onNotify={showToast}
                 onBackToCustomer={() => setView('customer')}
               />
             )}
@@ -2830,6 +3106,10 @@ export function App() {
             lang={lang}
             userProfile={userProfile}
             savedAddresses={savedAddresses}
+            loggedInPhone={loggedInPhone}
+            walletBalance={coinsDashboard?.wallet.balance ?? 0}
+            conversionCoins={publicCoinSettings.conversionCoins}
+            conversionDiscountInr={publicCoinSettings.conversionDiscountInr}
             isSubmitting={isSubmittingBooking}
             onClose={() => setBookingPrefill(null)}
             onConfirm={handleConfirmBooking}
@@ -2849,6 +3129,26 @@ export function App() {
             onSubmitRating={handleSubmitRating}
           />
 
+          <CoinsPopupModal
+            lang={lang}
+            popup={coinPopupQueue[0] ?? null}
+            walletBalance={coinsDashboard?.wallet.balance ?? 0}
+            onClose={() => setCoinPopupQueue((prev) => prev.slice(1))}
+            onViewWallet={() => setView('coins')}
+            onInviteFriends={() => setView('referrals')}
+          />
+
+          <CoinNotificationsModal
+            isOpen={showNotificationsModal}
+            lang={lang}
+            notifications={coinsDashboard?.notifications ?? []}
+            onClose={() => setShowNotificationsModal(false)}
+            onMarkAllRead={() => {
+              void markCoinNotificationsRead().then(() => void refreshCoinsDashboard());
+            }}
+            onOpenWallet={() => setView('coins')}
+          />
+
           {showBookingSignInPrompt && (
             <div
               role="dialog"
@@ -2864,7 +3164,9 @@ export function App() {
                   lang={lang}
                   profile={userProfile}
                   loggedInPhone={loggedInPhone}
+                  initialReferralCode={pendingRefCode}
                   isBookingPrompt
+                  onOtpAuthComplete={handleOtpAuthComplete}
                   onLoginSuccess={handleLoginSuccess}
                   onLogout={handleCustomerLogout}
                   onClose={() => {

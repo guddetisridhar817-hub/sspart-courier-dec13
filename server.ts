@@ -5,7 +5,14 @@ import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
 import express from 'express';
-import type { NextFunction, Request, Response } from 'express';
+import type {NextFunction, Request, Response} from 'express';
+import {
+  createInitialCoinsSlice,
+  normalizeCoinsSlice,
+  parseCookieHeader,
+  registerCoinsRoutes,
+  type CoinsStoreSlice,
+} from './src/server/coinsEngine.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT_DIR = process.cwd();
@@ -166,7 +173,7 @@ interface PartnerOrderRecord {
   created_at: string;
 }
 
-interface StoreData {
+interface StoreData extends CoinsStoreSlice {
   admin: AdminCredential | null;
   bookings: BookingRecord[];
   riders: RiderApplication[];
@@ -372,6 +379,7 @@ function createInitialStore(): StoreData {
     quick_registrations: [],
     partner_drivers: [],
     partner_orders: createDefaultPartnerOrders(),
+    ...createInitialCoinsSlice(),
   };
 }
 
@@ -398,12 +406,20 @@ function readStore(): StoreData {
       partner_orders: Array.isArray(parsed.partner_orders)
         ? parsed.partner_orders
         : createDefaultPartnerOrders(),
+      ...normalizeCoinsSlice(parsed),
     };
   } catch {
     const fallback = createInitialStore();
     writeStore(fallback);
     return fallback;
   }
+}
+
+let storeWriteChain: Promise<unknown> = Promise.resolve();
+function withStoreLock<T>(fn: () => Promise<T> | T): Promise<T> {
+  const next = storeWriteChain.catch(() => undefined).then(() => fn());
+  storeWriteChain = next.catch(() => undefined);
+  return next;
 }
 
 function writeStore(data: StoreData): void {
@@ -485,14 +501,23 @@ function verifyToken(token: string): {email: string} | null {
   }
 }
 
-function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+function verifyAdminFromRequest(req: Request): {email: string} | null {
   const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) {
-    res.status(401).json({detail: 'Authentication required'});
-    return;
+  if (header && header.startsWith('Bearer ')) {
+    const token = header.slice('Bearer '.length).trim();
+    const verified = verifyToken(token);
+    if (verified) return verified;
   }
-  const token = header.slice('Bearer '.length).trim();
-  const verified = verifyToken(token);
+  const cookies = parseCookieHeader(req.headers.cookie);
+  const cookieToken = cookies.sspot_admin_session;
+  if (cookieToken) {
+    return verifyToken(cookieToken);
+  }
+  return null;
+}
+
+function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  const verified = verifyAdminFromRequest(req);
   if (!verified) {
     res.status(401).json({detail: 'Session expired or invalid. Please sign in again.'});
     return;
@@ -705,16 +730,22 @@ function estimateFare(weightStr: string, deliveryOption: 'standard' | 'express')
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
   const firebaseConfigPath = path.resolve(ROOT_DIR, 'firebase-applet-config.json');
   let allowedFirestoreProjectId = 'sspot-ratings';
+  let allowedFirestoreDatabaseId = '(default)';
   try {
     const parsedCfg = JSON.parse(fs.readFileSync(firebaseConfigPath, 'utf-8')) as {
       projectId?: string;
+      firestoreDatabaseId?: string;
     };
     if (parsedCfg.projectId && /^[a-z0-9-]+$/.test(parsedCfg.projectId)) {
       allowedFirestoreProjectId = parsedCfg.projectId;
+    }
+    if (parsedCfg.firestoreDatabaseId) {
+      allowedFirestoreDatabaseId = parsedCfg.firestoreDatabaseId;
     }
   } catch {
     // Fallback to configured project id
@@ -795,6 +826,20 @@ async function startServer() {
   app.use(`/v1/projects/${allowedFirestoreProjectId}/databases`, handleFirestoreProxy);
 
   app.use(express.json({limit: '6mb'}));
+
+  registerCoinsRoutes(app, {
+    sessionSecret: SESSION_SECRET,
+    tokenTtlMs: TOKEN_TTL_MS,
+    carePhone: '9491954341',
+    firestoreProjectId: allowedFirestoreProjectId,
+    firestoreDatabaseId: allowedFirestoreDatabaseId,
+    readStore: () => readStore() as unknown as Record<string, unknown> & CoinsStoreSlice,
+    writeStore: (data) => writeStore(data as unknown as StoreData),
+    withStoreLock,
+    verifyAdminFromRequest,
+    requireAdminMiddleware: requireAdmin,
+    signAdminToken: signToken,
+  });
 
   // Health endpoint
   app.get('/api/health', (_req: Request, res: Response) => {

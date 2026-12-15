@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock,
   Cloud,
+  Coins,
   Copy,
   ExternalLink,
   Eye,
@@ -40,6 +41,7 @@ import {translations} from '../i18n';
 import type {Booking, BookingStatus, CustomerRecord, Lang, PartnerProfile} from '../types';
 import {isPdfDocUrl, isSafeDocumentUrl} from '../utils/imageCompress';
 import {getPartnerPortalShareUrl, getTechnicianRegistrationShareUrl} from '../utils/routing';
+import {AdminCoinsPanel} from './AdminCoinsPanel';
 import {BrandLogo} from './BrandLogo';
 import {ServiceIcon} from './ServiceIcon';
 
@@ -63,6 +65,7 @@ interface CareAdminViewProps {
   onUpdateTechnicianStatus: (uid: string, status: 'approved' | 'rejected') => void;
   onOpenTechRegister?: () => void;
   onCopyPhone: (phone: string) => void;
+  onNotify?: (msg: string) => void;
   onBackToCustomer: () => void;
 }
 
@@ -86,6 +89,7 @@ export function CareAdminView({
   onUpdateTechnicianStatus,
   onOpenTechRegister,
   onCopyPhone,
+  onNotify,
   onBackToCustomer,
 }: CareAdminViewProps) {
   const t = translations[lang];
@@ -105,14 +109,30 @@ export function CareAdminView({
   const [loginError, setLoginError] = useState('');
   const wakeLockRef = useRef<{release: () => Promise<void>} | null>(null);
   const customersSectionRef = useRef<HTMLElement | null>(null);
+  const coinsSectionRef = useRef<HTMLDivElement | null>(null);
   const [showCustomers, setShowCustomers] = useState(false);
+  const [showCoinsAdmin, setShowCoinsAdmin] = useState(false);
 
   const toggleCustomers = () => {
+    setShowCoinsAdmin(false);
     setShowCustomers((prev) => {
       const next = !prev;
       if (next) {
         window.setTimeout(() => {
           customersSectionRef.current?.scrollIntoView({behavior: 'smooth', block: 'start'});
+        }, 60);
+      }
+      return next;
+    });
+  };
+
+  const toggleCoinsAdmin = () => {
+    setShowCustomers(false);
+    setShowCoinsAdmin((prev) => {
+      const next = !prev;
+      if (next) {
+        window.setTimeout(() => {
+          coinsSectionRef.current?.scrollIntoView({behavior: 'smooth', block: 'start'});
         }, 60);
       }
       return next;
@@ -503,6 +523,20 @@ export function CareAdminView({
 
           <button
             type="button"
+            onClick={toggleCoinsAdmin}
+            aria-pressed={showCoinsAdmin}
+            className={`min-h-[42px] px-4 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              showCoinsAdmin
+                ? 'border-amber-300 bg-amber-50 text-amber-900 ring-2 ring-amber-300/60'
+                : 'border-slate-200 bg-white hover:bg-slate-50 text-amber-700'
+            }`}
+          >
+            <Coins className="w-4 h-4" />
+            <span>{t.careCoinsTabBtn}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={toggleCustomers}
             aria-pressed={showCustomers}
             className={`min-h-[42px] px-4 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
@@ -786,7 +820,13 @@ export function CareAdminView({
         </section>
       )}
 
-      {!showCustomers && (
+      {showCoinsAdmin && (
+        <div ref={coinsSectionRef} className="scroll-mt-24">
+          <AdminCoinsPanel lang={lang} onNotify={onNotify} />
+        </div>
+      )}
+
+      {!showCustomers && !showCoinsAdmin && (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <div className="rounded-2xl bg-[#0F172A] text-white p-4 sm:p-5 shadow-xs">

@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Coins,
   Headphones,
   LogIn,
   LogOut,
@@ -11,6 +12,7 @@ import {
   Pencil,
   Phone,
   Plus,
+  Share2,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
@@ -24,11 +26,15 @@ interface ProfileViewProps {
   profile: UserProfile;
   savedAddresses: SavedAddress[];
   loggedInPhone: string | null;
+  coinsBalance?: number;
+  referralCode?: string;
   onSaveProfile: (profile: UserProfile) => void;
   onAddAddress: (addr: {label: string; locality: string; fullAddress: string}) => void;
   onRemoveAddress: (id: string) => void;
   onSwitchToAdmin: () => void;
   onSwitchToPartner?: () => void;
+  onOpenCoinsWallet?: () => void;
+  onOpenReferrals?: () => void;
   onOpenLogin: () => void;
   onLogout: () => void;
 }
@@ -38,11 +44,15 @@ export function ProfileView({
   profile,
   savedAddresses,
   loggedInPhone,
+  coinsBalance = 0,
+  referralCode = '',
   onSaveProfile,
   onAddAddress,
   onRemoveAddress,
   onSwitchToAdmin,
   onSwitchToPartner,
+  onOpenCoinsWallet,
+  onOpenReferrals,
   onOpenLogin,
   onLogout,
 }: ProfileViewProps) {
@@ -228,6 +238,53 @@ export function ProfileView({
             )}
           </div>
         </section>
+
+        {(onOpenCoinsWallet || onOpenReferrals) && (
+          <section className="rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#172554] to-[#1E3A8A] text-white p-5 sm:p-6 shadow-md space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-amber-400/20 border border-amber-300/40 text-amber-300 flex items-center justify-center shrink-0">
+                  <Coins className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                    {t.coinsWalletCardTitle}
+                  </p>
+                  <p className="font-mono text-xl font-black tabular-nums text-white">
+                    {loggedInPhone ? `${coinsBalance} Coins` : '20 Free Coins'}
+                  </p>
+                </div>
+              </div>
+              {referralCode && (
+                <span className="px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 font-mono text-xs font-bold text-sky-200">
+                  {referralCode}
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {onOpenCoinsWallet && (
+                <button
+                  type="button"
+                  onClick={onOpenCoinsWallet}
+                  className="min-h-[42px] px-3 py-2 rounded-2xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Coins className="w-3.5 h-3.5 text-amber-300" />
+                  <span>{t.coinsNavLabel}</span>
+                </button>
+              )}
+              {onOpenReferrals && (
+                <button
+                  type="button"
+                  onClick={onOpenReferrals}
+                  className="min-h-[42px] px-3 py-2 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>{t.coinsInviteFriendsBtn}</span>
+                </button>
+              )}
+            </div>
+          </section>
+        )}
 
         {onSwitchToPartner && (
           <button

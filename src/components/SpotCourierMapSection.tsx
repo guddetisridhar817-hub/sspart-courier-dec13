@@ -694,61 +694,6 @@ export function SpotCourierMapSection({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-semibold text-slate-500">{t.tapMapHint}:</span>
-            <button
-              type="button"
-              onClick={() => setActiveMapPin('pickup')}
-              className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
-                activeMapPin === 'pickup'
-                  ? 'bg-[#2563EB] text-white border-[#2563EB]'
-                  : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
-              }`}
-            >
-              P · {t.pinPickupMode}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveMapPin('drop')}
-              className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
-                activeMapPin === 'drop'
-                  ? 'bg-rose-600 text-white border-rose-600'
-                  : 'bg-white text-slate-700 border-slate-200 hover:border-rose-300'
-              }`}
-            >
-              D · {t.pinDropMode}
-            </button>
-          </div>
-
-          {gpsActive && (
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-xl">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{t.gpsActiveSubLabel}</span>
-            </span>
-          )}
-        </div>
-
-        {gpsError && (
-          <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
-            {gpsError}
-          </div>
-        )}
-
-        <div className="relative rounded-2xl overflow-hidden border border-slate-200 shadow-inner bg-slate-100">
-          <div id="live-osm-map" ref={mapContainerRef} className="w-full h-[260px] sm:h-[320px] z-0" />
-          <a
-            href={googleMapsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="absolute bottom-3 right-3 z-[450] min-h-[38px] px-3 py-1.5 rounded-xl bg-white/95 hover:bg-white text-slate-800 border border-slate-200 shadow-md text-[11px] font-bold inline-flex items-center gap-1.5"
-          >
-            <Navigation className="w-3.5 h-3.5 text-[#2563EB]" />
-            <span>{t.trackingOpenLiveMapBtn}</span>
-            <ExternalLink className="w-3 h-3 text-slate-400" />
-          </a>
-        </div>
-
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           {(['SpotDelivery', 'SameDayDelivery', 'Courier'] as CourierMode[]).map((mode) => {
             const selected = courierMode === mode;
@@ -823,6 +768,61 @@ export function SpotCourierMapSection({
             {validationMsg}
           </div>
         )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold text-slate-500">{t.tapMapHint}:</span>
+            <button
+              type="button"
+              onClick={() => setActiveMapPin('pickup')}
+              className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                activeMapPin === 'pickup'
+                  ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                  : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
+              }`}
+            >
+              P · {t.pinPickupMode}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveMapPin('drop')}
+              className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                activeMapPin === 'drop'
+                  ? 'bg-rose-600 text-white border-rose-600'
+                  : 'bg-white text-slate-700 border-slate-200 hover:border-rose-300'
+              }`}
+            >
+              D · {t.pinDropMode}
+            </button>
+          </div>
+
+          {gpsActive && (
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-xl">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>{t.gpsActiveSubLabel}</span>
+            </span>
+          )}
+        </div>
+
+        {gpsError && (
+          <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
+            {gpsError}
+          </div>
+        )}
+
+        <div className="relative rounded-2xl overflow-hidden border border-slate-200 shadow-inner bg-slate-100">
+          <div id="live-osm-map" ref={mapContainerRef} className="w-full h-[260px] sm:h-[320px] z-0" />
+          <a
+            href={googleMapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="absolute bottom-3 right-3 z-[450] min-h-[38px] px-3 py-1.5 rounded-xl bg-white/95 hover:bg-white text-slate-800 border border-slate-200 shadow-md text-[11px] font-bold inline-flex items-center gap-1.5"
+          >
+            <Navigation className="w-3.5 h-3.5 text-[#2563EB]" />
+            <span>{t.trackingOpenLiveMapBtn}</span>
+            <ExternalLink className="w-3 h-3 text-slate-400" />
+          </a>
+        </div>
       </div>
     </div>
   );
