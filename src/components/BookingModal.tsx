@@ -1,5 +1,5 @@
-import {useEffect, useState, type FormEvent} from 'react';
-import {Check, Coins, CreditCard, Info, MapPin, Minus, Plus, QrCode, ShieldCheck, X} from 'lucide-react';
+import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react';
+import {Check, Coins, CreditCard, Crosshair, Info, LoaderCircle, MapPin, Minus, Plus, QrCode, ShieldCheck, X} from 'lucide-react';
 import {
   calculateCourierFare,
   DEFAULT_HYD_COORD,
@@ -99,6 +99,126 @@ export function BookingModal({
   const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[0].id);
   const [notes, setNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [livePickupCoord, setLivePickupCoord] = useState<Coord | null>(null);
+  const [gpsStatus, setGpsStatus] = useState('');
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const watchIdRef = useRef<number | null>(null);
+  const lastGeocodeRef = useRef<number>(0);
+  const manualPickupRef = useRef(false);
+
+  const stopModalWatch = useCallback(() => {
+    if (
+      watchIdRef.current !== null &&
+      typeof navigator !== 'undefined' &&
+      navigator.geolocation
+    ) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => stopModalWatch();
+  }, [stopModalWatch]);
+
+  const applyModalPosition = useCallback(
+    async (pos: GeolocationPosition, force = false) => {
+      if (manualPickupRef.current) return;
+      const lat = Number(pos.coords.latitude.toFixed(6));
+      const lng = Number(pos.coords.longitude.toFixed(6));
+      setLivePickupCoord({lat, lng});
+      setGpsLoading(false);
+      setGpsStatus(
+        lang === 'te'
+          ? `GPS లైవ్ లొకేషన్ యాక్టివేట్ అయింది (${lat}, ${lng})`
+          : `GPS live location active (${lat}, ${lng})`
+      );
+
+      const now = Date.now();
+      if (!force && now - lastGeocodeRef.current < 8000) return;
+      lastGeocodeRef.current = now;
+
+      let resolvedLabel = `Live GPS (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`,
+          {headers: {Accept: 'application/json', 'Accept-Language': lang === 'te' ? 'te,en' : 'en'}}
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {display_name?: string};
+          if (data.display_name) {
+            resolvedLabel = data.display_name.split(',').slice(0, 3).join(', ');
+          }
+        }
+      } catch {
+        // Fallback to coordinates label
+      }
+      if (!manualPickupRef.current) {
+        setPickupLocality(resolvedLabel);
+      }
+    },
+    [lang]
+  );
+
+  const fetchLivePickupForModal = useCallback(
+    (silentIfBlocked = false) => {
+      manualPickupRef.current = false;
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        if (!silentIfBlocked) {
+          setGpsStatus(
+            lang === 'te'
+              ? 'ఈ బ్రౌజర్‌లో GPS సపోర్ట్ లేదు — పికప్ అడ్రస్ టైప్ చేయండి.'
+              : 'GPS not supported — please enter pickup address.'
+          );
+        }
+        return;
+      }
+      stopModalWatch();
+      setGpsLoading(true);
+      setGpsStatus(
+        lang === 'te'
+          ? 'GPS లైవ్ లొకేషన్ యాక్టివేట్ అవుతోంది...'
+          : 'Activating GPS live location...'
+      );
+      let lockedOnce = false;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          lockedOnce = true;
+          void applyModalPosition(pos, true);
+        },
+        (err) => {
+          setGpsLoading(false);
+          if (silentIfBlocked && err.code === err.PERMISSION_DENIED) {
+            setGpsStatus(
+              lang === 'te'
+                ? 'GPS యాక్టివ్ (బ్రౌజర్ లొకేషన్ పర్మిషన్ Allow చేయండి లేదా From లొకేషన్ టైప్ చేయండి)'
+                : 'Location permission declined — enter pickup address manually.'
+            );
+            return;
+          }
+          setGpsStatus(
+            lang === 'te'
+              ? 'GPS లైవ్ లొకేషన్ యాక్టివ్ (సిగ్నల్ కోసం లైవ్ వాచ్ కొనసాగుతోంది)'
+              : 'GPS live watch active — waiting for signal or enter pickup manually.'
+          );
+        },
+        {enableHighAccuracy: true, timeout: 10000, maximumAge: 30000}
+      );
+
+      watchIdRef.current = navigator.geolocation.watchPosition(
+        (pos) => {
+          const isInitial = !lockedOnce;
+          lockedOnce = true;
+          void applyModalPosition(pos, isInitial);
+        },
+        () => {
+          setGpsLoading(false);
+        },
+        {enableHighAccuracy: true, timeout: 15000, maximumAge: 5000}
+      );
+    },
+    [applyModalPosition, lang, stopModalWatch]
+  );
 
   useEffect(() => {
     setCustomerName(userProfile?.name || '');
@@ -119,16 +239,23 @@ export function BookingModal({
     setTimeSlot(TIME_SLOTS[0].id);
     setNotes(initialNotes || '');
     setErrorMsg('');
+    setLivePickupCoord(initialPickupCoord ?? null);
+    setGpsStatus('');
+    if (service?.type === 'courier' && !initialPickupLabel) {
+      fetchLivePickupForModal(true);
+    }
   }, [
     service,
     initialDistanceKm,
     initialPickupLabel,
     initialDropLabel,
+    initialPickupCoord,
     initialCourierMode,
     initialNotes,
     userProfile?.name,
     userProfile?.phone,
     userProfile?.email,
+    fetchLivePickupForModal,
   ]);
 
   useEffect(() => {
@@ -211,13 +338,14 @@ export function BookingModal({
     const baseDropLabel = (initialDropLabel || '').trim();
     const matchedPickupCoord = tryResolveLocalityCoord(cleanPickup);
     const matchedDropCoord = tryResolveLocalityCoord(cleanDrop);
+    const resolvedFallbackPickup = livePickupCoord ?? resolveLocalityCoord(cleanPickup);
     const pickupCoord =
       isCourier &&
       initialPickupCoord &&
       basePickupLabel &&
       (cleanPickup === basePickupLabel || cleanPickup.includes(basePickupLabel) || !matchedPickupCoord)
         ? initialPickupCoord
-        : matchedPickupCoord ?? resolveLocalityCoord(cleanPickup);
+        : matchedPickupCoord ?? resolvedFallbackPickup;
     const dropCoord =
       isCourier &&
       initialDropCoord &&
@@ -613,25 +741,53 @@ export function BookingModal({
 
             {isCourier && (
               <div>
-                <label className="block text-xs font-bold text-slate-700">
-                  Pickup Address &amp; Landmark
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Pickup Address &amp; Landmark
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPickupLocality('');
+                      fetchLivePickupForModal(false);
+                    }}
+                    className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {gpsLoading ? (
+                      <LoaderCircle className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Crosshair className="w-3 h-3" />
+                    )}
+                    <span>{gpsLoading ? t.locatingLabel : t.useLiveLocation}</span>
+                  </button>
+                </div>
                 <textarea
                   rows={2}
                   required
                   maxLength={FIELD_LIMITS.localityMax}
                   value={pickupLocality}
-                  onChange={(e) => setPickupLocality(e.target.value)}
+                  onChange={(e) => {
+                    manualPickupRef.current = true;
+                    stopModalWatch();
+                    setPickupLocality(e.target.value);
+                  }}
                   placeholder="పికప్ అడ్రస్ మరియు ల్యాండ్‌మార్క్ రాయండి (Enter Pickup Address)"
                   className="w-full p-3 border border-slate-200 rounded-xl mt-1 text-sm bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                 />
+                {gpsStatus && (
+                  <p className="text-[11px] font-medium text-sky-700 mt-1">{gpsStatus}</p>
+                )}
                 {savedAddresses.length > 0 && (
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {savedAddresses.map((addr) => (
                       <button
                         key={addr.id}
                         type="button"
-                        onClick={() => setPickupLocality(`${addr.locality} · ${addr.fullAddress}`)}
+                        onClick={() => {
+                          manualPickupRef.current = true;
+                          stopModalWatch();
+                          setPickupLocality(`${addr.locality} · ${addr.fullAddress}`);
+                        }}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 text-[11px] font-medium text-slate-700 transition-colors whitespace-nowrap"
                       >
                         <MapPin className="w-3 h-3 text-[#1D6FB8]" />

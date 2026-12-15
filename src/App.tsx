@@ -117,6 +117,10 @@ import {
   triggerAlertVibration,
 } from './utils/audio';
 import {
+  disableDriverScreenLockOnLogout,
+  enableDriverScreenKeepAwake,
+} from './utils/screenWakeLock';
+import {
   careAdminServerLogin,
   careAdminServerLogout,
   fetchMyCoinsDashboard,
@@ -798,6 +802,23 @@ export function App() {
     partnerSessionIdCode,
     partnerSessionArea,
   ]);
+
+  useEffect(() => {
+    const shouldKeepScreenAwake = Boolean(
+      partnerSessionStatus === 'approved' && partnerSessionIsOnline !== false
+    );
+    if (shouldKeepScreenAwake) {
+      void enableDriverScreenKeepAwake();
+    } else {
+      void disableDriverScreenLockOnLogout();
+    }
+  }, [partnerSessionStatus, partnerSessionIsOnline]);
+
+  useEffect(() => {
+    return () => {
+      void disableDriverScreenLockOnLogout();
+    };
+  }, []);
 
   const statusRank: Record<BookingStatus, number> = useMemo(
     () => ({
@@ -1936,6 +1957,7 @@ export function App() {
           // Ignore storage errors
         }
         void requestAlertPermissions();
+        void enableDriverScreenKeepAwake();
         playSoundEffect('login');
         showToast(
           isTechLogin
@@ -1985,6 +2007,7 @@ export function App() {
           // Ignore storage errors
         }
         void requestAlertPermissions();
+        void enableDriverScreenKeepAwake();
         playSoundEffect('login');
         return {ok: true, partner: testSession};
       }
@@ -2061,6 +2084,7 @@ export function App() {
       }
       if (matched.status === 'approved') {
         void requestAlertPermissions();
+        void enableDriverScreenKeepAwake();
       }
       playSoundEffect('login');
       return {ok: true, partner: sessionObj};
@@ -2185,12 +2209,16 @@ export function App() {
     }
     if (isOnline) {
       void requestAlertPermissions();
+      void enableDriverScreenKeepAwake();
+    } else {
+      void disableDriverScreenLockOnLogout();
     }
     playSoundEffect('notify');
     showToast(isOnline ? t.partnerDutyOnToast : t.partnerDutyOffToast);
   };
 
   const handlePartnerLogout = () => {
+    void disableDriverScreenLockOnLogout();
     if (partnerSession?.docId && partnerSession.status === 'approved') {
       const targetCollection =
         partnerSession.role === 'technician' ||

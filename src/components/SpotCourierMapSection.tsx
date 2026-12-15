@@ -263,6 +263,9 @@ export function SpotCourierMapSection({
   const [gpsActive, setGpsActive] = useState(false);
   const [gpsSearching, setGpsSearching] = useState(false);
   const [gpsError, setGpsError] = useState('');
+  const [gpsStatusText, setGpsStatusText] = useState(
+    lang === 'te' ? 'లైవ్ GPS లొకేషన్ తీసుకుంటోంది...' : 'Fetching customer live GPS location...'
+  );
   const [pickupSuggestions, setPickupSuggestions] = useState<PlaceSuggestion[]>([]);
   const [dropSuggestions, setDropSuggestions] = useState<PlaceSuggestion[]>([]);
   const [routeSummary, setRouteSummary] = useState<RouteSummary | null>(null);
@@ -276,54 +279,154 @@ export function SpotCourierMapSection({
   const riderMarkerRef = useRef<L.Marker | null>(null);
   const routeLineRef = useRef<L.Polyline | null>(null);
   const animTimerRef = useRef<number | null>(null);
+  const watchIdRef = useRef<number | null>(null);
+  const lastGeocodeTimeRef = useRef<number>(0);
   const userPinnedPickupRef = useRef(false);
   const activeMapPinRef = useRef(activeMapPin);
+  const flowTabRef = useRef(flowTab);
   const langRef = useRef(lang);
   const onNotifyRef = useRef(onNotify);
 
   activeMapPinRef.current = activeMapPin;
+  flowTabRef.current = flowTab;
   langRef.current = lang;
   onNotifyRef.current = onNotify;
 
-  const captureLiveGps = useCallback((silentIfBlocked = false) => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      if (!silentIfBlocked) setGpsError(t.gpsUnsupportedError);
-      return;
+  const stopWatching = useCallback(() => {
+    if (
+      watchIdRef.current !== null &&
+      typeof navigator !== 'undefined' &&
+      navigator.geolocation
+    ) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
     }
-    setGpsSearching(true);
-    setGpsError('');
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const next: Coord = {
-          lat: Number(pos.coords.latitude.toFixed(6)),
-          lng: Number(pos.coords.longitude.toFixed(6)),
-        };
-        const label = await reverseGeocodeSpotCoord(next, langRef.current);
+  }, []);
+
+  useEffect(() => {
+    return () => stopWatching();
+  }, [stopWatching]);
+
+  const applyLivePosition = useCallback(
+    async (pos: GeolocationPosition, forceGeocode = false) => {
+      if (userPinnedPickupRef.current) return;
+      const next: Coord = {
+        lat: Number(pos.coords.latitude.toFixed(6)),
+        lng: Number(pos.coords.longitude.toFixed(6)),
+      };
+      setGpsActive(true);
+      setGpsSearching(false);
+      setGpsError('');
+      setGpsStatusText(
+        langRef.current === 'te'
+          ? `GPS లైవ్ లొకేషన్ యాక్టివేట్ అయింది (${next.lat}, ${next.lng})`
+          : `GPS live location active (${next.lat}, ${next.lng})`
+      );
+
+      if (flowTabRef.current === 'receiving') {
+        setDropCoord(next);
+      } else {
+        setPickupCoord(next);
+      }
+      mapInstanceRef.current?.invalidateSize();
+
+      const now = Date.now();
+      if (!forceGeocode && now - lastGeocodeTimeRef.current < 8000) {
+        return;
+      }
+      lastGeocodeTimeRef.current = now;
+
+      const label = await reverseGeocodeSpotCoord(next, langRef.current);
+      if (userPinnedPickupRef.current) return;
+      if (flowTabRef.current === 'receiving') {
+        setDropAddress(label);
+      } else {
+        setPickupAddress(label);
+      }
+      if (forceGeocode) {
+        onNotifyRef.current?.(t.gpsAutoSetLabel);
+      }
+    },
+    [t]
+  );
+
+  const captureLiveGps = useCallback(
+    (silentIfBlocked = false) => {
+      const isTe = langRef.current === 'te';
+      if (!silentIfBlocked) {
+        setGpsActive(true);
+      }
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
         setGpsSearching(false);
         setGpsActive(true);
-        if (flowTab === 'receiving') {
-          setDropCoord(next);
-          setDropAddress(label);
-        } else {
-          setPickupCoord(next);
-          setPickupAddress(label);
-        }
-        onNotifyRef.current?.(t.gpsAutoSetLabel);
-      },
-      (err) => {
-        setGpsSearching(false);
-        if (silentIfBlocked) return;
-        if (err.code === err.PERMISSION_DENIED) {
-          setGpsError(t.locationDeniedError);
-        } else if (err.code === err.TIMEOUT) {
-          setGpsError(t.gpsTimeoutError);
-        } else {
-          setGpsError(t.gpsUnavailableError);
-        }
-      },
-      {enableHighAccuracy: true, timeout: 9000, maximumAge: 15000}
-    );
-  }, [flowTab, t]);
+        setGpsStatusText(
+          isTe
+            ? 'GPS లైవ్ లొకేషన్ యాక్టివ్ (బ్రౌజర్ GPS సపోర్ట్ లేదు — డిఫాల్ట్ లొకేషన్ సెట్ అయింది)'
+            : 'GPS map active (browser geolocation unavailable — default pickup set)'
+        );
+        if (!silentIfBlocked) setGpsError(t.gpsUnsupportedError);
+        return;
+      }
+
+      stopWatching();
+      setGpsSearching(true);
+      setGpsError('');
+      setGpsStatusText(
+        isTe ? 'GPS లైవ్ లొకేషన్ యాక్టివేట్ అవుతోంది...' : 'Activating GPS live location...'
+      );
+
+      let firstApplied = false;
+
+      // 1. Immediate fix via getCurrentPosition
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          firstApplied = true;
+          void applyLivePosition(pos, true);
+        },
+        (err) => {
+          setGpsSearching(false);
+          const curTe = langRef.current === 'te';
+          if (err.code === err.PERMISSION_DENIED) {
+            setGpsStatusText(
+              curTe
+                ? 'GPS యాక్టివ్ (బ్రౌజర్ లొకేషన్ పర్మిషన్ Allow చేయండి లేదా From లొకేషన్ టైప్ చేయండి)'
+                : 'Location permission declined — allow browser GPS or select pickup manually.'
+            );
+            if (!silentIfBlocked) setGpsError(t.locationDeniedError);
+          } else if (err.code === err.TIMEOUT) {
+            setGpsStatusText(
+              curTe
+                ? 'GPS లైవ్ లొకేషన్ యాక్టివ్ (సిగ్నల్ కోసం లైవ్ వాచ్ కొనసాగుతోంది)'
+                : 'GPS live watch active (waiting for stronger signal)...'
+            );
+            if (!silentIfBlocked) setGpsError(t.gpsTimeoutError);
+          } else {
+            setGpsStatusText(
+              curTe
+                ? 'GPS లైవ్ లొకేషన్ యాక్టివ్ (సిగ్నల్ కోసం లైవ్ వాచ్ కొనసాగుతోంది)'
+                : 'Live GPS unavailable right now — pickup map stays active.'
+            );
+            if (!silentIfBlocked) setGpsError(t.gpsUnavailableError);
+          }
+        },
+        {enableHighAccuracy: true, timeout: 10000, maximumAge: 30000}
+      );
+
+      // 2. Continuous live tracking via watchPosition (throttled reverse-geocode every 8s)
+      watchIdRef.current = navigator.geolocation.watchPosition(
+        (pos) => {
+          const isInitial = !firstApplied;
+          firstApplied = true;
+          void applyLivePosition(pos, isInitial);
+        },
+        () => {
+          setGpsSearching(false);
+        },
+        {enableHighAccuracy: true, timeout: 15000, maximumAge: 5000}
+      );
+    },
+    [applyLivePosition, stopWatching, t]
+  );
 
   useEffect(() => {
     if (!userPinnedPickupRef.current) {
@@ -361,6 +464,7 @@ export function SpotCourierMapSection({
       const ll = pMarker.getLatLng();
       const coord = {lat: Number(ll.lat.toFixed(6)), lng: Number(ll.lng.toFixed(6))};
       userPinnedPickupRef.current = true;
+      stopWatching();
       setPickupCoord(coord);
       const addr = await reverseGeocodeSpotCoord(coord, langRef.current);
       setPickupAddress(addr);
@@ -384,6 +488,7 @@ export function SpotCourierMapSection({
       const addr = await reverseGeocodeSpotCoord(coord, langRef.current);
       if (activeMapPinRef.current === 'pickup') {
         userPinnedPickupRef.current = true;
+        stopWatching();
         setPickupCoord(coord);
         setPickupAddress(addr);
         setPickupSuggestions([]);
@@ -398,8 +503,12 @@ export function SpotCourierMapSection({
     mapInstanceRef.current = map;
     pickupMarkerRef.current = pMarker;
     dropMarkerRef.current = dMarker;
+    const resizeTimer = window.setTimeout(() => {
+      map.invalidateSize();
+    }, 260);
 
     return () => {
+      window.clearTimeout(resizeTimer);
       if (animTimerRef.current !== null) {
         window.clearInterval(animTimerRef.current);
         animTimerRef.current = null;
@@ -497,6 +606,7 @@ export function SpotCourierMapSection({
 
   const handlePickupChange = async (val: string) => {
     userPinnedPickupRef.current = true;
+    stopWatching();
     setPickupAddress(val);
     setValidationMsg('');
     if (val.trim().length < 2) {
@@ -520,6 +630,7 @@ export function SpotCourierMapSection({
 
   const handleSwapLocations = () => {
     userPinnedPickupRef.current = true;
+    stopWatching();
     setPickupCoord(dropCoord);
     setDropCoord(pickupCoord);
     setPickupAddress(dropAddress);
@@ -629,6 +740,7 @@ export function SpotCourierMapSection({
                     type="button"
                     onClick={() => {
                       userPinnedPickupRef.current = true;
+                      stopWatching();
                       setPickupCoord(item.coord);
                       setPickupAddress(item.label);
                       setPickupSuggestions([]);
@@ -796,10 +908,20 @@ export function SpotCourierMapSection({
             </button>
           </div>
 
-          {gpsActive && (
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-xl">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{t.gpsActiveSubLabel}</span>
+          {gpsStatusText && (
+            <span
+              className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-xl border ${
+                gpsActive
+                  ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                  : 'text-sky-800 bg-sky-50 border-sky-200'
+              }`}
+            >
+              {gpsSearching ? (
+                <LoaderCircle className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{gpsStatusText}</span>
             </span>
           )}
         </div>

@@ -64,6 +64,10 @@ import {
   unlockAudioContext,
 } from '../utils/audio';
 import {prepareKycDocument, type PreparedKycDocument} from '../utils/imageCompress';
+import {
+  disableDriverScreenLockOnLogout,
+  enableDriverScreenKeepAwake,
+} from '../utils/screenWakeLock';
 import {loadFromStorage, STORAGE_KEYS} from '../utils/storage';
 import {BrandLogo} from './BrandLogo';
 import {PartnerRouteMap} from './PartnerRouteMap';
@@ -328,6 +332,17 @@ export function PartnerPortalView({
 
   const isApprovedPartner = Boolean(isPartnerLoggedIn && partnerProfile?.status === 'approved');
   const isDutyOnline = partnerProfile?.isOnline !== false;
+
+  useEffect(() => {
+    if (isApprovedPartner && isDutyOnline) {
+      void enableDriverScreenKeepAwake();
+    } else {
+      void disableDriverScreenLockOnLogout();
+    }
+    return () => {
+      void disableDriverScreenLockOnLogout();
+    };
+  }, [isApprovedPartner, isDutyOnline]);
   const isDualRoleTest = Boolean(
     partnerProfile?.isDualRoleTest || partnerProfile?.uid === PARTNER_TEST_UID
   );
@@ -1368,9 +1383,10 @@ export function PartnerPortalView({
 
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     unlockAudioContext();
                     stopPartnerRingtone();
+                    await disableDriverScreenLockOnLogout();
                     setNewlyRegisteredPartner(null);
                     setShowPendingInfo(false);
                     setPartnerNavTab('bookings');
