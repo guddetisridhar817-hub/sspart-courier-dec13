@@ -15,7 +15,28 @@ if (typeof window !== 'undefined') {
   window.addEventListener('appinstalled', () => {
     window.__sspartDeferredInstallPrompt = null;
   });
-  registerSW({immediate: true});
+  const updateSW = registerSW({
+    immediate: true,
+    onNeedRefresh() {
+      void updateSW(true);
+    },
+    onRegisteredSW(_swUrl, registration) {
+      if (!registration) return;
+      window.setInterval(() => {
+        void registration.update().catch(() => {});
+      }, 60 * 1000);
+    },
+  });
+
+  if ('serviceWorker' in navigator) {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let hasReloadedOnControllerChange = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || hasReloadedOnControllerChange) return;
+      hasReloadedOnControllerChange = true;
+      window.location.reload();
+    });
+  }
 }
 
 createRoot(document.getElementById('root')!).render(

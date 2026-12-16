@@ -33,6 +33,29 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return {hasError: true, errorMessage: msg};
   }
 
+  componentDidCatch(error: Error, info: {componentStack?: string}) {
+    console.error('ErrorBoundary caught error:', error, info?.componentStack);
+  }
+
+  private handleHardReload = async () => {
+    try {
+      if (typeof window !== 'undefined') {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
+        }
+        if ('caches' in window) {
+          const keys = await window.caches.keys();
+          await Promise.all(keys.map((k) => window.caches.delete(k).catch(() => false)));
+        }
+      }
+    } catch {
+      // Ignore cache/SW cleanup errors and proceed to reload
+    }
+    this.setState({hasError: false, errorMessage: ''});
+    window.location.reload();
+  };
+
   render() {
     if (this.state.hasError) {
       return (
@@ -50,10 +73,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <button
               type="button"
               onClick={() => {
-                this.setState({hasError: false, errorMessage: ''});
-                window.location.reload();
+                void this.handleHardReload();
               }}
-              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors"
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
               <span>Reload App</span>

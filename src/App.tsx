@@ -407,6 +407,8 @@ export function App() {
   const knownPendingIdsRef = useRef<Set<string>>(new Set());
   const firstBookingsLoadRef = useRef(true);
   const lastPartnerGpsWriteRef = useRef(0);
+  const previousMyBookingsStatusRef = useRef<Map<string, BookingStatus>>(new Map());
+  const myBookingsWatcherReadyRef = useRef(false);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -1069,10 +1071,87 @@ export function App() {
     return syncedBookings.filter((b) => {
       if (!b || typeof b !== 'object') return false;
       if (b.ownerUid === clientId) return true;
-      if (cleanPhone && (b.phone ?? '').replace(/\D/g, '').slice(-10) === cleanPhone) return true;
+      const bookingPhone = (b.phone ?? b.customerPhone ?? '').replace(/\D/g, '').slice(-10);
+      if (cleanPhone && bookingPhone === cleanPhone) return true;
       return false;
     });
   }, [syncedBookings, clientId, loggedInPhone, userProfile.phone]);
+
+  const effectiveLastConfirmedBooking = useMemo(() => {
+    if (!lastConfirmedBooking || typeof lastConfirmedBooking !== 'object') return null;
+    return (
+      myBookings.find(
+        (b) =>
+          Boolean(b && typeof b === 'object') &&
+          ((lastConfirmedBooking.docId && b.docId === lastConfirmedBooking.docId) ||
+            (lastConfirmedBooking.bookingId && b.bookingId === lastConfirmedBooking.bookingId) ||
+            (lastConfirmedBooking.orderNumber && b.orderNumber === lastConfirmedBooking.orderNumber) ||
+            (lastConfirmedBooking.id && b.id === lastConfirmedBooking.id))
+      ) ??
+      syncedBookings.find(
+        (b) =>
+          Boolean(b && typeof b === 'object') &&
+          ((lastConfirmedBooking.docId && b.docId === lastConfirmedBooking.docId) ||
+            (lastConfirmedBooking.bookingId && b.bookingId === lastConfirmedBooking.bookingId) ||
+            (lastConfirmedBooking.orderNumber && b.orderNumber === lastConfirmedBooking.orderNumber) ||
+            (lastConfirmedBooking.id && b.id === lastConfirmedBooking.id))
+      ) ??
+      lastConfirmedBooking
+    );
+  }, [lastConfirmedBooking, myBookings, syncedBookings]);
+
+  useEffect(() => {
+    if (isDeliveryPortal) return;
+    const prevMap = previousMyBookingsStatusRef.current;
+    const nextMap = new Map<string, BookingStatus>();
+    let acceptedAlert: Booking | null = null;
+
+    for (const b of myBookings) {
+      if (!b || typeof b !== 'object') continue;
+      const key = b.docId || b.bookingId || String(b.orderNumber ?? b.id ?? '');
+      if (!key) continue;
+      nextMap.set(key, b.status);
+      if (myBookingsWatcherReadyRef.current) {
+        const prevStatus = prevMap.get(key);
+        const wasPending =
+          prevStatus === 'pending' ||
+          prevStatus === 'available' ||
+          prevStatus === 'searching_rider';
+        if (wasPending && b.status === 'accepted') {
+          acceptedAlert = b;
+        }
+      }
+    }
+
+    previousMyBookingsStatusRef.current = nextMap;
+    if (!myBookingsWatcherReadyRef.current) {
+      if (myBookings.length > 0) {
+        myBookingsWatcherReadyRef.current = true;
+      }
+      return;
+    }
+
+    if (acceptedAlert) {
+      const riderName =
+        acceptedAlert.acceptedByName ||
+        (acceptedAlert.type === 'courier' ? 'S Spot Rider' : 'S Spot Technician');
+      const riderCode = acceptedAlert.acceptedByPartnerId
+        ? ` (${acceptedAlert.acceptedByPartnerId})`
+        : '';
+      const bikeInfo =
+        acceptedAlert.acceptedByBikeNumber &&
+        acceptedAlert.acceptedByBikeNumber.toUpperCase() !== 'N/A'
+          ? ` · ${acceptedAlert.acceptedByBikeNumber}`
+          : '';
+      const phoneInfo = acceptedAlert.acceptedByPhone ? ` · 📞 ${acceptedAlert.acceptedByPhone}` : '';
+      playSoundEffect('success');
+      showToast(
+        lang === 'te'
+          ? `ఆర్డర్ #SSP-${acceptedAlert.orderNumber ?? acceptedAlert.id} యాక్సెప్ట్ అయింది: ${riderName}${riderCode}${bikeInfo}${phoneInfo}`
+          : `Order #SSP-${acceptedAlert.orderNumber ?? acceptedAlert.id} accepted by ${riderName}${riderCode}${bikeInfo}${phoneInfo}`
+      );
+    }
+  }, [myBookings, isDeliveryPortal, lang, showToast]);
 
   const isDualRoleTestSession = Boolean(
     partnerSession?.isDualRoleTest || partnerSession?.uid === PARTNER_TEST_UID
@@ -1108,6 +1187,7 @@ export function App() {
     const bookingStatusByDocId = new Map<string, BookingStatus>();
     for (const b of syncedBookings) {
       if (b?.docId) bookingStatusByDocId.set(b.docId, b.status);
+      if (b?.bookingId) bookingStatusByDocId.set(b.bookingId, b.status);
     }
 
     for (const d of dispatches) {
@@ -2619,17 +2699,21 @@ export function App() {
       const effectiveBikeNumber =
         isDualTest && dispatch.bookingType === 'service' ? 'N/A' : partnerSession.bikeNumber;
 
+      const riderName = partnerSession.name || 'S Spot Rider';
+      const riderPhone = partnerSession.phone || '';
+      const riderBike = effectiveBikeNumber || 'N/A';
+
       const riderFields = {
         status: 'accepted',
         acceptedByUid: partnerSession.uid,
         acceptedByPartnerId: effectivePartnerId,
-        acceptedByName: partnerSession.name,
-        acceptedByPhone: partnerSession.phone,
-        acceptedByBikeNumber: effectiveBikeNumber,
+        acceptedByName: riderName,
+        acceptedByPhone: riderPhone,
+        acceptedByBikeNumber: riderBike,
         partnerId: effectivePartnerId,
-        partnerName: partnerSession.name,
-        partnerPhone: partnerSession.phone,
-        bikeNumber: effectiveBikeNumber,
+        partnerName: riderName,
+        partnerPhone: riderPhone,
+        bikeNumber: riderBike,
         acceptedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
@@ -3250,7 +3334,7 @@ export function App() {
               <MyBookingsView
                 lang={lang}
                 bookings={myBookings}
-                lastConfirmedBooking={lastConfirmedBooking}
+                lastConfirmedBooking={effectiveLastConfirmedBooking}
                 onDismissConfirmedBanner={() => setLastConfirmedBooking(null)}
                 onCancelBooking={(id, docId) => void handleUpdateStatus(id, 'cancelled', docId)}
                 onRateBooking={(b) => setRatingBooking(b)}

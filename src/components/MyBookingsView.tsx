@@ -258,14 +258,13 @@ export function MyBookingsView({
             <div className="w-12 h-12 rounded-2xl bg-[#059669] text-white flex items-center justify-center shrink-0 shadow-xs">
               <CheckCircle2 className="w-6 h-6" strokeWidth={2.3} />
             </div>
-            <div className="min-w-0 space-y-1">
+            <div className="min-w-0 space-y-1.5 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-extrabold uppercase tracking-wide text-emerald-800">
                   {lang === 'te' ? 'ఆర్డర్ కన్ఫర్మ్ అయింది' : 'Order Confirmed'}
                 </span>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[11px] font-bold">
-                  <Clock className="w-3 h-3" />
-                  {t.statusPending}
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/90 border border-emerald-200 text-[11px] font-bold">
+                  {renderStatus(safeLastConfirmed.status)}
                 </span>
               </div>
               <p className="text-sm sm:text-base font-extrabold text-emerald-950 font-mono tabular-nums">
@@ -279,22 +278,103 @@ export function MyBookingsView({
                 {safeLastConfirmed.address}
               </p>
               <p className="text-xs font-medium text-emerald-800 leading-relaxed">
-                {t.bookingDispatchedNote}
+                {isAcceptedLike(safeLastConfirmed.status) || isCompletedLike(safeLastConfirmed.status)
+                  ? lang === 'te'
+                    ? safeLastConfirmed.type === 'courier'
+                      ? 'మీ ఆర్డర్‌కు డెలివరీ పార్ట్‌నర్ అసైన్ అయ్యారు.'
+                      : 'మీ సర్వీస్‌కు టెక్నీషియన్ అసైన్ అయ్యారు.'
+                    : safeLastConfirmed.type === 'courier'
+                      ? 'Delivery partner assigned to your order.'
+                      : 'Technician assigned to your booking.'
+                  : t.bookingDispatchedNote}
               </p>
-              {safeLastConfirmed.pickupOtp && (
-                <div className="mt-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-100/90 border border-amber-300 text-xs font-extrabold text-amber-950">
-                  <KeyRound className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                  <span>
-                    {lang === 'te' ? 'కస్టమర్ OTP' : 'Customer OTP'}:{' '}
-                    <span className="font-mono tracking-widest">{safeLastConfirmed.pickupOtp}</span>{' '}
-                    <span className="font-semibold text-amber-900">
-                      ({lang === 'te'
-                        ? 'డెలివరీ అబ్బాయి ఐటెం రిసీవ్ చేసుకున్నప్పుడు చెప్పండి'
-                        : 'Share when rider receives item'})
+
+              {(safeLastConfirmed.acceptedByPartnerId ||
+                safeLastConfirmed.acceptedByName ||
+                safeLastConfirmed.acceptedByPhone ||
+                isAcceptedLike(safeLastConfirmed.status) ||
+                isCompletedLike(safeLastConfirmed.status)) && (
+                <div className="mt-2 p-3 rounded-2xl bg-white/90 border border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-950">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Bike className="w-4 h-4 text-[#1D6FB8] shrink-0" />
+                    <span className="font-semibold truncate">
+                      {safeLastConfirmed.type === 'courier'
+                        ? t.partnerAssignedLabel
+                        : lang === 'te'
+                          ? 'టెక్నీషియన్'
+                          : 'Technician'}
+                      :{' '}
+                      {safeLastConfirmed.acceptedByName ||
+                        (safeLastConfirmed.type === 'courier'
+                          ? 'S Spot Rider'
+                          : 'S Spot Technician')}
+                      {safeLastConfirmed.acceptedByPartnerId ||
+                      (safeLastConfirmed.acceptedByBikeNumber &&
+                        safeLastConfirmed.acceptedByBikeNumber.toUpperCase() !== 'N/A' &&
+                        safeLastConfirmed.acceptedByBikeNumber.toUpperCase() !== 'NA') ? (
+                        <>
+                          {' '}(
+                          {safeLastConfirmed.acceptedByPartnerId && (
+                            <span className="font-mono">
+                              {safeLastConfirmed.acceptedByPartnerId}
+                            </span>
+                          )}
+                          {safeLastConfirmed.acceptedByBikeNumber &&
+                          safeLastConfirmed.acceptedByBikeNumber.toUpperCase() !== 'N/A' &&
+                          safeLastConfirmed.acceptedByBikeNumber.toUpperCase() !== 'NA'
+                            ? `${safeLastConfirmed.acceptedByPartnerId ? ' · ' : ''}${safeLastConfirmed.acceptedByBikeNumber}`
+                            : ''}
+                          )
+                        </>
+                      ) : null}
                     </span>
-                  </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {safeLastConfirmed.acceptedByPhone && (
+                      <a
+                        href={`tel:${safeLastConfirmed.acceptedByPhone}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-mono font-bold tabular-nums shrink-0 transition-colors"
+                      >
+                        <Phone className="w-3 h-3" />
+                        <span>{safeLastConfirmed.acceptedByPhone}</span>
+                      </a>
+                    )}
+                    {safeLastConfirmed.type === 'courier' &&
+                      isAcceptedLike(safeLastConfirmed.status) &&
+                      onTrackBooking && (
+                        <button
+                          type="button"
+                          onClick={() => onTrackBooking(safeLastConfirmed)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#059669] hover:bg-emerald-700 text-white font-bold shrink-0 cursor-pointer tap-spring"
+                        >
+                          <Navigation className="w-3 h-3" />
+                          <span>{t.trackingLiveTrackBtn}</span>
+                        </button>
+                      )}
+                  </div>
                 </div>
               )}
+
+              {safeLastConfirmed.pickupOtp &&
+                !isCompletedLike(safeLastConfirmed.status) &&
+                safeLastConfirmed.status !== 'cancelled' &&
+                safeLastConfirmed.status !== 'picked_up' &&
+                safeLastConfirmed.status !== 'out_for_delivery' && (
+                  <div className="mt-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-100/90 border border-amber-300 text-xs font-extrabold text-amber-950">
+                    <KeyRound className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                    <span>
+                      {lang === 'te' ? 'కస్టమర్ OTP' : 'Customer OTP'}:{' '}
+                      <span className="font-mono tracking-widest">
+                        {safeLastConfirmed.pickupOtp}
+                      </span>{' '}
+                      <span className="font-semibold text-amber-900">
+                        ({lang === 'te'
+                          ? 'డెలివరీ అబ్బాయి ఐటెం రిసీవ్ చేసుకున్నప్పుడు చెప్పండి'
+                          : 'Share when rider receives item'})
+                      </span>
+                    </span>
+                  </div>
+                )}
             </div>
           </div>
           {onDismissConfirmedBanner && (

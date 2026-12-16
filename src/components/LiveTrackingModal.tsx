@@ -8,7 +8,16 @@ import {
   haversineKm,
   resolveLocalityCoord,
 } from '../constants';
-import {db, doc, onSnapshot, SSPART_PARTNERS_COLLECTION} from '../firebase';
+import {
+  collection,
+  db,
+  limit,
+  onSnapshot,
+  query,
+  SSPART_PARTNERS_COLLECTION,
+  SSPART_TECHNICIANS_COLLECTION,
+  where,
+} from '../firebase';
 import {translations} from '../i18n';
 import type {Booking, Coord, Lang, PartnerProfile} from '../types';
 
@@ -53,22 +62,38 @@ export function LiveTrackingModal({booking, lang, onClose}: LiveTrackingModalPro
   const polylineRef = useRef<L.Polyline | null>(null);
 
   useEffect(() => {
-    const partnerDocId = booking?.acceptedByUid?.trim();
-    if (!partnerDocId || !/^[a-zA-Z0-9_\-]+$/.test(partnerDocId)) {
+    const partnerUid = booking?.acceptedByUid?.trim() || '';
+    const partnerCode = booking?.acceptedByPartnerId?.trim() || '';
+    if (!partnerUid && !partnerCode) {
       setPartner(null);
       return;
     }
+    const targetCollection =
+      booking?.type === 'service' || partnerCode.toUpperCase().startsWith('TECH-')
+        ? SSPART_TECHNICIANS_COLLECTION
+        : SSPART_PARTNERS_COLLECTION;
+    const qPartners = query(
+      collection(db, targetCollection),
+      where('status', '==', 'approved'),
+      limit(150)
+    );
     const unsubscribe = onSnapshot(
-      doc(db, SSPART_PARTNERS_COLLECTION, partnerDocId),
+      qPartners,
       (snap) => {
-        if (!snap.exists()) {
+        const matched = snap.docs.find((docSnap) => {
+          const d = docSnap.data() || {};
+          if (partnerUid && (docSnap.id === partnerUid || d.uid === partnerUid)) return true;
+          if (partnerCode && d.partnerId === partnerCode) return true;
+          return false;
+        });
+        if (!matched) {
           setPartner(null);
           return;
         }
-        const d = snap.data() || {};
+        const d = matched.data() || {};
         setPartner({
-          uid: typeof d.uid === 'string' ? d.uid : snap?.id ?? partnerDocId,
-          partnerId: typeof d.partnerId === 'string' ? d.partnerId : '',
+          uid: typeof d.uid === 'string' ? d.uid : matched.id,
+          partnerId: typeof d.partnerId === 'string' ? d.partnerId : partnerCode,
           name: typeof d.name === 'string' ? d.name : '',
           phone: typeof d.phone === 'string' ? d.phone : '',
           area: typeof d.area === 'string' ? d.area : '',
@@ -87,7 +112,7 @@ export function LiveTrackingModal({booking, lang, onClose}: LiveTrackingModalPro
       () => {}
     );
     return () => unsubscribe();
-  }, [booking?.acceptedByUid]);
+  }, [booking?.acceptedByUid, booking?.acceptedByPartnerId, booking?.type]);
 
   useEffect(() => {
     if (!booking) return;
