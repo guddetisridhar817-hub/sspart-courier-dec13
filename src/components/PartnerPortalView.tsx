@@ -439,14 +439,21 @@ export function PartnerPortalView({
       startPartnerRingtone();
       const ord = incomingAlertItem.order;
       const isSvc = ord.bookingType === 'service';
+      const isBike = !isSvc && ord.serviceId === 'spot_bike_ride';
       const notifTitle = isSvc
         ? lang === 'te'
           ? 'కొత్త టెక్నీషియన్ సర్వీస్ బుకింగ్!'
           : 'New Technician Booking!'
-        : t.partnerIncomingModalTitle;
+        : isBike
+          ? lang === 'te'
+            ? 'కొత్త స్పాట్ బైక్ రైడ్ వచ్చింది!'
+            : 'New Spot Bike Ride!'
+          : t.partnerIncomingModalTitle;
       const notifBody = isSvc
         ? `#ORD-${ord.orderNumber} · ${ord.serviceEn || ord.serviceTe || 'Service'} · ₹${ord.estimatedAmount} · ${ord.address || ord.pickupLocality}`
-        : `#ORD-${ord.orderNumber} · ${ord.pickupLocality} → ₹${ord.estimatedAmount}`;
+        : isBike
+          ? `#ORD-${ord.orderNumber} · ${ord.pickupLocality} → ${ord.dropLocality} · ₹${ord.estimatedAmount}`
+          : `#ORD-${ord.orderNumber} · ${ord.pickupLocality} → ₹${ord.estimatedAmount}`;
       showBrowserNotification(notifTitle, notifBody);
     } else {
       stopPartnerRingtone();
@@ -757,6 +764,7 @@ export function PartnerPortalView({
 
   const buildOrderAcceptWhatsappUrl = (order: CourierDispatch, partner: PartnerProfile) => {
     const isSvc = order.bookingType === 'service';
+    const isBike = !isSvc && order.serviceId === 'spot_bike_ride';
     const effectiveId =
       partner.isDualRoleTest || partner.uid === PARTNER_TEST_UID
         ? isSvc
@@ -765,7 +773,9 @@ export function PartnerPortalView({
         : partner.partnerId;
     const msg = isSvc
       ? `✅ *టెక్నీషియన్ బుకింగ్ యాక్సెప్ట్ చేయబడింది!*\n🛠️ సర్వీస్: ${order.serviceEn || order.serviceTe || 'Service'}\n📦 ఆర్డర్ ID: #ORD-${order.orderNumber}\n👷 టెక్నీషియన్: ${partner.name} (${effectiveId})\n📞 ఫోన్: ${partner.phone}\n📍 కస్టమర్ అడ్రస్: ${order.address || order.pickupLocality}\n💰 విజిటింగ్ ఛార్జ్: ₹${order.estimatedAmount}`
-      : `✅ *డెలివరీ ఆర్డర్ యాక్సెప్ట్ చేయబడింది!*\n📦 ఆర్డర్ ID: #ORD-${order.orderNumber}\n🛵 రైడర్: ${partner.name} (${effectiveId})\n📞 ఫోన్: ${partner.phone}\n📍 రూట్: ${order.pickupLocality} ➔ ${order.dropLocality}\n💰 ఛార్జ్: ₹${order.estimatedAmount}`;
+      : isBike
+        ? `✅ *స్పాట్ బైక్ రైడ్ యాక్సెప్ట్ చేయబడింది!*\n🏍️ రైడ్ ID: #ORD-${order.orderNumber}\n🛵 డ్రైవర్: ${partner.name} (${effectiveId})\n📞 ఫోన్: ${partner.phone}\n📍 పికప్: ${order.pickupLocality}\n🏁 డ్రాప్: ${order.dropLocality}\n💰 అంచనా ఛార్జ్: ₹${order.estimatedAmount}`
+        : `✅ *డెలివరీ ఆర్డర్ యాక్సెప్ట్ చేయబడింది!*\n📦 ఆర్డర్ ID: #ORD-${order.orderNumber}\n🛵 రైడర్: ${partner.name} (${effectiveId})\n📞 ఫోన్: ${partner.phone}\n📍 రూట్: ${order.pickupLocality} ➔ ${order.dropLocality}\n💰 ఛార్జ్: ₹${order.estimatedAmount}`;
     return `https://wa.me/91${CARE_PHONE}?text=${encodeURIComponent(msg)}`;
   };
 
@@ -787,6 +797,9 @@ export function PartnerPortalView({
     const customerPhoneDisplay = matchedBooking?.phone || dispatch.customerPhone || '';
     const isHighlighted = highlightedBookingId === dispatch.bookingId;
     const isServiceOrder = dispatch.bookingType === 'service';
+    const isBikeRide =
+      !isServiceOrder &&
+      (dispatch.serviceId === 'spot_bike_ride' || matchedBooking?.serviceId === 'spot_bike_ride');
     const customerAddressDisplay =
       matchedBooking?.address || dispatch.address || pickupLabel || 'Hyderabad';
 
@@ -820,6 +833,7 @@ export function PartnerPortalView({
       claimingDispatchId === dispatch.docId || claimingDispatchId === dispatch.bookingId;
     const isOtpVerified =
       isServiceOrder ||
+      isBikeRide ||
       dispatch.status === 'picked_up' ||
       dispatch.status === 'out_for_delivery' ||
       isDeliveredDone(dispatch.status);
@@ -864,6 +878,12 @@ export function PartnerPortalView({
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-orange-50 border border-orange-200 text-[#EA580C] text-[11px] font-bold">
                   <Wrench className="w-3 h-3" />
                   <span>{serviceLabel}</span>
+                </span>
+              )}
+              {isBikeRide && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-[#1D4ED8] text-[11px] font-bold">
+                  <Bike className="w-3 h-3" />
+                  <span>{lang === 'te' ? 'స్పాట్ బైక్ రైడ్' : 'Spot Bike Ride'}</span>
                 </span>
               )}
               {dispatch.status === 'accepted' && (
@@ -960,12 +980,33 @@ export function PartnerPortalView({
                     <div className="space-y-2 text-slate-800">
                       <p className="flex items-start gap-2">
                         <CircleDot className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" strokeWidth={2.3} />
-                        <span>
-                          <strong>{t.partnerPickupLabel}:</strong> {pickupLabel}
+                        <span className="min-w-0 break-all">
+                          <strong>{t.partnerPickupLabel}:</strong>{' '}
+                          {pickupLabel.startsWith('http') ? (
+                            <a
+                              href={pickupLabel}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[#1D6FB8] underline font-semibold"
+                            >
+                              {pickupLabel}
+                            </a>
+                          ) : (
+                            pickupLabel
+                          )}
                         </span>
                       </p>
 
-                      {!isItemReceived ? (
+                      {isBikeRide ? (
+                        <div className="p-2.5 rounded-xl bg-blue-50/90 border border-blue-200 space-y-1">
+                          <p className="flex items-start gap-2 text-blue-950 font-bold">
+                            <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" strokeWidth={2.3} />
+                            <span>
+                              {lang === 'te' ? 'డ్రాప్ లొకేషన్:' : 'Drop Location:'} {dropLabel}
+                            </span>
+                          </p>
+                        </div>
+                      ) : !isItemReceived ? (
                         <div className="p-3 rounded-xl bg-slate-900 text-slate-100 border border-dashed border-sky-400/50 space-y-2">
                           <p className="text-xs font-medium text-sky-200 leading-relaxed">
                             {lang === 'te'
@@ -1076,7 +1117,14 @@ export function PartnerPortalView({
                   </span>
                 </p>
                 {!isServiceOrder && (
-                  !isItemReceived ? (
+                  isBikeRide ? (
+                    <p className="flex items-start gap-2 text-blue-950 font-bold">
+                      <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" strokeWidth={2.3} />
+                      <span>
+                        <strong>{t.partnerDropLabel}:</strong> {dropLabel}
+                      </span>
+                    </p>
+                  ) : !isItemReceived ? (
                     <div className="p-3 rounded-xl bg-slate-900 text-slate-100 border border-dashed border-sky-400/50 space-y-2">
                       <p className="text-xs font-medium text-sky-200 leading-relaxed">
                         {lang === 'te'
@@ -1171,27 +1219,49 @@ export function PartnerPortalView({
                 ? lang === 'te'
                   ? '✔ సర్వీస్ పూర్తయింది'
                   : '✔ Service Completed'
-                : t.partnerCompletedBadge
+                : isBikeRide
+                  ? lang === 'te'
+                    ? '✔ బైక్ రైడ్ పూర్తయింది'
+                    : '✔ Bike Ride Completed'
+                  : t.partnerCompletedBadge
               : dispatch.status === 'out_for_delivery'
                 ? t.partnerOutForDeliveryBadge
-                : isOtpVerified && !isServiceOrder
-                  ? lang === 'te'
-                    ? '📦 OTP వెరిఫై అయింది · డ్రాప్ లొకేషన్ ఓపెన్ అయింది'
-                    : '📦 OTP Verified · Drop Location Unlocked'
-                  : isItemReceived && !isServiceOrder
+                : isBikeRide
+                  ? dispatch.status === 'picked_up'
                     ? lang === 'te'
-                      ? '🔑 ఐటెం రిసీవ్ అయింది · డ్రాప్ కోసం కస్టమర్ OTP ఎంటర్ చేయండి'
-                      : '🔑 Item Received · Enter Customer OTP to unlock Drop'
-                    : isServiceOrder
+                      ? '🏍️ రైడ్ ప్రారంభమైంది · డ్రాప్ వద్దకు వెళ్ళండి'
+                      : '🏍️ Ride In Progress · Head to drop location'
+                    : lang === 'te'
+                      ? '✔ బైక్ రైడ్ యాక్సెప్ట్ అయింది · పికప్ వద్దకు వెళ్ళి రైడ్ స్టార్ట్ చేయండి'
+                      : '✔ Bike Ride Accepted · Proceed to pickup & Start Ride'
+                  : isOtpVerified && !isServiceOrder
+                    ? lang === 'te'
+                      ? '📦 OTP వెరిఫై అయింది · డ్రాప్ లొకేషన్ ఓపెన్ అయింది'
+                      : '📦 OTP Verified · Drop Location Unlocked'
+                    : isItemReceived && !isServiceOrder
                       ? lang === 'te'
-                        ? '✔ మీరు ఈ సర్వీస్ బుకింగ్‌ను యాక్సెప్ట్ చేశారు · కస్టమర్ ఇంటికి వెళ్ళండి'
-                        : '✔ Service Booking Accepted · Proceed to customer address'
-                      : lang === 'te'
-                        ? '✔ Go to Pickup · పికప్ వద్దకు వెళ్లి ఐటెం రిసీవ్ చేసుకోండి'
-                        : '✔ Go to Pickup · Proceed to pickup & mark item received'}
+                        ? '🔑 ఐటెం రిసీవ్ అయింది · డ్రాప్ కోసం కస్టమర్ OTP ఎంటర్ చేయండి'
+                        : '🔑 Item Received · Enter Customer OTP to unlock Drop'
+                      : isServiceOrder
+                        ? lang === 'te'
+                          ? '✔ మీరు ఈ సర్వీస్ బుకింగ్‌ను యాక్సెప్ట్ చేశారు · కస్టమర్ ఇంటికి వెళ్ళండి'
+                          : '✔ Service Booking Accepted · Proceed to customer address'
+                        : lang === 'te'
+                          ? '✔ Go to Pickup · పికప్ వద్దకు వెళ్లి ఐటెం రిసీవ్ చేసుకోండి'
+                          : '✔ Go to Pickup · Proceed to pickup & mark item received'}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            {!isServiceOrder && dispatch.status === 'picked_up' && onOutForDeliveryDispatch && (
+            {isBikeRide && dispatch.status === 'accepted' && onPickupDispatch && (
+              <button
+                type="button"
+                disabled={isClaimingThis}
+                onClick={() => void onPickupDispatch(dispatch)}
+                className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-slate-400 text-white text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+              >
+                {lang === 'te' ? '🏍️ రైడ్ స్టార్ట్ చేయండి (Pickup)' : '🏍️ Start Ride (Picked Up)'}
+              </button>
+            )}
+            {!isServiceOrder && !isBikeRide && dispatch.status === 'picked_up' && onOutForDeliveryDispatch && (
               <button
                 type="button"
                 disabled={isClaimingThis}
@@ -1201,7 +1271,7 @@ export function PartnerPortalView({
                 {t.partnerMarkOutForDeliveryBtn}
               </button>
             )}
-            {isAssignedActive(dispatch.status) && (isServiceOrder || isOtpVerified) && (
+            {isAssignedActive(dispatch.status) && (isServiceOrder || isBikeRide || isOtpVerified) && (
               <button
                 type="button"
                 disabled={isClaimingThis}
@@ -1212,10 +1282,14 @@ export function PartnerPortalView({
                   ? lang === 'te'
                     ? '✔ సర్వీస్ పూర్తయింది (Mark Completed)'
                     : '✔ Mark Service Completed'
-                  : t.partnerMarkDeliveredBtn}
+                  : isBikeRide
+                    ? lang === 'te'
+                      ? '✔ రైడ్ పూర్తయింది (Complete Ride)'
+                      : '✔ Complete Ride'
+                    : t.partnerMarkDeliveredBtn}
               </button>
             )}
-            {(isServiceOrder || isOtpVerified) && (
+            {(isServiceOrder || isBikeRide || isOtpVerified) && (
               <a
                 href={fullRouteUrl}
                 target="_blank"
@@ -2421,6 +2495,7 @@ export function PartnerPortalView({
                     {nearbyAvailable.map(({order, awayKm}, idx) => {
                       if (!order || typeof order !== 'object') return null;
                       const isServiceOrder = order.bookingType === 'service';
+                      const isBikeRide = !isServiceOrder && order.serviceId === 'spot_bike_ride';
                       const matchesTrade =
                         isTechnicianSession &&
                         partnerProfile.serviceId &&
@@ -2429,7 +2504,11 @@ export function PartnerPortalView({
                         <article
                           key={order?.docId || order?.bookingId || order?.orderNumber || idx}
                           className={`bento-card bento-card-interactive p-5 sm:p-6 flex flex-col justify-between gap-4 ${
-                            matchesTrade ? 'border-indigo-400 ring-1 ring-indigo-200' : ''
+                            matchesTrade
+                              ? 'border-indigo-400 ring-1 ring-indigo-200'
+                              : isBikeRide
+                                ? 'border-blue-300 ring-1 ring-blue-100'
+                                : ''
                           }`}
                         >
                           <div>
@@ -2442,6 +2521,12 @@ export function PartnerPortalView({
                                   <Clock className="w-3 h-3" />
                                   <span>{order.status === 'available' ? t.statusAvailable : t.statusPending}</span>
                                 </span>
+                                {isBikeRide && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-100 text-[#1D4ED8] text-[11px] font-bold">
+                                    <Bike className="w-3 h-3" />
+                                    <span>{lang === 'te' ? 'స్పాట్ బైక్ రైడ్' : 'Spot Bike Ride'}</span>
+                                  </span>
+                                )}
                                 {matchesTrade && (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 text-[11px] font-bold">
                                     <Wrench className="w-3 h-3" />
@@ -2516,21 +2601,45 @@ export function PartnerPortalView({
                                       className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"
                                       strokeWidth={2.3}
                                     />
-                                    <span>
-                                      <strong>{t.partnerPickupLabel}:</strong> {order.pickupLocality}
+                                    <span className="min-w-0 break-all">
+                                      <strong>{t.partnerPickupLabel}:</strong>{' '}
+                                      {order.pickupLocality.startsWith('http') ? (
+                                        <a
+                                          href={order.pickupLocality}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="text-[#1D6FB8] underline font-semibold"
+                                        >
+                                          {order.pickupLocality}
+                                        </a>
+                                      ) : (
+                                        order.pickupLocality
+                                      )}
                                     </span>
                                   </p>
-                                  <p className="flex items-start gap-2 text-amber-800 bg-amber-50/90 border border-amber-200 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold">
-                                    <MapPin
-                                      className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5"
-                                      strokeWidth={2.3}
-                                    />
-                                    <span>
-                                      {lang === 'te'
-                                        ? '🔒 ఐటెం రిసీవ్ చేసుకున్న తర్వాతే డ్రాప్ లొకేషన్ కనిపిస్తుంది'
-                                        : '🔒 Drop location unlocks after receiving the item'}
-                                    </span>
-                                  </p>
+                                  {isBikeRide ? (
+                                    <p className="flex items-start gap-2">
+                                      <MapPin
+                                        className="w-4 h-4 text-rose-600 shrink-0 mt-0.5"
+                                        strokeWidth={2.3}
+                                      />
+                                      <span>
+                                        <strong>{t.partnerDropLabel}:</strong> {order.dropLocality}
+                                      </span>
+                                    </p>
+                                  ) : (
+                                    <p className="flex items-start gap-2 text-amber-800 bg-amber-50/90 border border-amber-200 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold">
+                                      <MapPin
+                                        className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5"
+                                        strokeWidth={2.3}
+                                      />
+                                      <span>
+                                        {lang === 'te'
+                                          ? '🔒 ఐటెం రిసీవ్ చేసుకున్న తర్వాతే డ్రాప్ లొకేషన్ కనిపిస్తుంది'
+                                          : '🔒 Drop location unlocks after receiving the item'}
+                                      </span>
+                                    </p>
+                                  )}
                                   <p className="flex items-start gap-2">
                                     <Package className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" />
                                     <span>
@@ -2555,7 +2664,11 @@ export function PartnerPortalView({
                             {claimingDispatchId === order.docId ||
                             claimingDispatchId === order.bookingId
                               ? t.partnerAcceptingLabel
-                              : t.partnerAcceptBtn}
+                              : isBikeRide
+                                ? lang === 'te'
+                                  ? 'రైడ్ యాక్సెప్ట్ చేయండి'
+                                  : 'Accept Ride'
+                                : t.partnerAcceptBtn}
                           </button>
                         </article>
                       );
@@ -2639,7 +2752,7 @@ export function PartnerPortalView({
                 }`}
               >
                 <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                <span>{lang === 'te' ? 'డెలివరీ లాగిన్' : 'Delivery Login'}</span>
+                <span>{lang === 'te' ? 'డెలివరీ / రైడ్ లాగిన్' : 'Driver / Delivery Login'}</span>
               </button>
 
               <button
@@ -2656,7 +2769,7 @@ export function PartnerPortalView({
                 }`}
               >
                 <Bike className="w-3.5 h-3.5 shrink-0" />
-                <span>{lang === 'te' ? 'డెలివరీ రిజిస్ట్రేషన్' : 'Delivery Register'}</span>
+                <span>{lang === 'te' ? 'డెలివరీ / రైడ్ రిజిస్ట్రేషన్' : 'Driver / Delivery Register'}</span>
               </button>
 
               <button
@@ -2950,7 +3063,9 @@ export function PartnerPortalView({
                     <span className="text-[#EA580C]">Courier</span>
                   </p>
                   <p className="text-xs font-bold text-[#1D6FB8]">
-                    {lang === 'te' ? 'డెలివరీ పార్టనర్ పోర్టల్' : 'Delivery Partner Portal'}
+                    {lang === 'te'
+                      ? 'డెలివరీ & బైక్ రైడ్ పార్టనర్ పోర్టల్'
+                      : 'Delivery & Bike Ride Partner Portal'}
                   </p>
                 </div>
               </div>
@@ -3454,14 +3569,22 @@ export function PartnerPortalView({
                     ? lang === 'te'
                       ? 'కొత్త టెక్నీషియన్ బుకింగ్ వచ్చింది!'
                       : 'New Technician Service Booking!'
-                    : t.partnerIncomingModalTitle}
+                    : incomingAlertItem.order.serviceId === 'spot_bike_ride'
+                      ? lang === 'te'
+                        ? 'కొత్త స్పాట్ బైక్ రైడ్ వచ్చింది!'
+                        : 'New Spot Bike Ride!'
+                      : t.partnerIncomingModalTitle}
                 </h2>
                 <p className="text-[11px] sm:text-xs text-sky-100">
                   {incomingAlertItem.order.bookingType === 'service'
                     ? lang === 'te'
                       ? 'కస్టమర్ మీ సర్వీస్ కోసం బుక్ చేశారు · వెంటనే స్పందించండి'
                       : 'Doorstep technician service request · Respond immediately'
-                    : t.partnerIncomingModalSub}
+                    : incomingAlertItem.order.serviceId === 'spot_bike_ride'
+                      ? lang === 'te'
+                        ? 'కస్టమర్ లైవ్ లొకేషన్ నుండి రైడ్ బుక్ చేశారు · వెంటనే స్పందించండి'
+                        : 'Direct GPS bike ride request · Respond immediately'
+                      : t.partnerIncomingModalSub}
                 </p>
               </div>
 
@@ -3473,7 +3596,11 @@ export function PartnerPortalView({
                       ? lang === 'te'
                         ? incomingAlertItem.order.serviceTe || incomingAlertItem.order.serviceEn
                         : incomingAlertItem.order.serviceEn || incomingAlertItem.order.serviceTe
-                      : incomingAlertItem.order.courierMode}
+                      : incomingAlertItem.order.serviceId === 'spot_bike_ride'
+                        ? lang === 'te'
+                          ? 'స్పాట్ బైక్ రైడ్'
+                          : 'Spot Bike Ride'
+                        : incomingAlertItem.order.courierMode}
                   </span>
                 </div>
 
@@ -3512,7 +3639,12 @@ export function PartnerPortalView({
                   {incomingAlertItem.order.customerName && (
                     <p className="flex items-center gap-2 text-xs font-bold text-slate-800 pb-1.5 border-b border-slate-200">
                       <User className="w-4 h-4 text-[#1D6FB8] shrink-0" />
-                      <span>{incomingAlertItem.order.customerName}</span>
+                      <span>
+                        {incomingAlertItem.order.customerName}
+                        {incomingAlertItem.order.customerPhone
+                          ? ` · ${incomingAlertItem.order.customerPhone}`
+                          : ''}
+                      </span>
                     </p>
                   )}
                   {incomingAlertItem.order.bookingType === 'service' ? (
@@ -3529,7 +3661,7 @@ export function PartnerPortalView({
                     <>
                       <p className="flex items-start gap-2">
                         <CircleDot className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" strokeWidth={2.3} />
-                        <span>
+                        <span className="min-w-0 break-all">
                           <strong className="block text-[11px] text-slate-500">
                             {t.partnerPickupLabel}
                           </strong>
@@ -3538,14 +3670,28 @@ export function PartnerPortalView({
                           </span>
                         </span>
                       </p>
-                      <p className="flex items-start gap-2 text-amber-800 bg-amber-50/90 border border-amber-200 rounded-xl px-2.5 py-2 text-xs font-semibold">
-                        <MapPin className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" strokeWidth={2.3} />
-                        <span>
-                          {lang === 'te'
-                            ? '🔒 ఐటెం రిసీవ్ చేసుకున్న తర్వాతే డ్రాప్ లొకేషన్ కనిపిస్తుంది'
-                            : '🔒 Drop location unlocks after item pickup'}
-                        </span>
-                      </p>
+                      {incomingAlertItem.order.serviceId === 'spot_bike_ride' ? (
+                        <p className="flex items-start gap-2">
+                          <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" strokeWidth={2.3} />
+                          <span>
+                            <strong className="block text-[11px] text-slate-500">
+                              {t.partnerDropLabel}
+                            </strong>
+                            <span className="font-semibold text-slate-900">
+                              {incomingAlertItem.order.dropLocality}
+                            </span>
+                          </span>
+                        </p>
+                      ) : (
+                        <p className="flex items-start gap-2 text-amber-800 bg-amber-50/90 border border-amber-200 rounded-xl px-2.5 py-2 text-xs font-semibold">
+                          <MapPin className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" strokeWidth={2.3} />
+                          <span>
+                            {lang === 'te'
+                              ? '🔒 ఐటెం రిసీవ్ చేసుకున్న తర్వాతే డ్రాప్ లొకేషన్ కనిపిస్తుంది'
+                              : '🔒 Drop location unlocks after item pickup'}
+                          </span>
+                        </p>
+                      )}
                     </>
                   )}
                   {incomingAlertItem.order.itemSummary && (
@@ -3576,7 +3722,11 @@ export function PartnerPortalView({
                     {claimingDispatchId === incomingAlertItem?.order?.docId ||
                     claimingDispatchId === incomingAlertItem?.order?.bookingId
                       ? t.partnerAcceptingLabel
-                      : t.partnerAcceptActionBtn}
+                      : incomingAlertItem.order.serviceId === 'spot_bike_ride'
+                        ? lang === 'te'
+                          ? 'రైడ్ యాక్సెప్ట్'
+                          : 'Accept Ride'
+                        : t.partnerAcceptActionBtn}
                   </button>
                 </div>
               </div>

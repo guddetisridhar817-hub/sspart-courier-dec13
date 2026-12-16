@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 import {
   ArrowRight,
   CreditCard,
@@ -24,7 +24,7 @@ import {
   SERVICES,
 } from '../constants';
 import {translations} from '../i18n';
-import type {CourierMode, Lang, ServiceItem} from '../types';
+import type {Booking, CourierMode, Lang, ServiceItem} from '../types';
 import {BrandLogo} from './BrandLogo';
 import {EvScooterRentalSection} from './EvScooterRentalSection';
 import {GoldCoinStackIcon} from './CoinsPopupModal';
@@ -32,6 +32,7 @@ import {GoodsAutoTrolleySection} from './GoodsAutoTrolleySection';
 import {InstallAppCard} from './InstallAppCard';
 import {MyCoinsBadge} from './MyCoinsBadge';
 import {ServiceIcon} from './ServiceIcon';
+import {SpotBikeRideBookingPanel, SpotBikeRideCard} from './SpotBikeRideSection';
 
 interface HomeViewProps {
   lang: Lang;
@@ -54,6 +55,15 @@ interface HomeViewProps {
   onOpenLogin?: () => void;
   onOpenCoinsWallet?: () => void;
   onOpenReferrals?: () => void;
+  onSubmitDirectBikeRide?: (input: {
+    pickup: string;
+    drop: string;
+    phone: string;
+    pickupLat?: number;
+    pickupLng?: number;
+  }) => Promise<{ok: boolean; booking?: Booking; error?: string}>;
+  liveBikeRides?: Booking[];
+  onTrackBooking?: (booking: Booking) => void;
 }
 
 export function HomeView({
@@ -73,10 +83,20 @@ export function HomeView({
   onOpenLogin,
   onOpenCoinsWallet,
   onOpenReferrals,
+  onSubmitDirectBikeRide,
+  liveBikeRides = [],
+  onTrackBooking,
 }: HomeViewProps) {
   const t = translations[lang];
   const [heroImgErr, setHeroImgErr] = useState(false);
+  const spotBikePanelRef = useRef<HTMLDivElement | null>(null);
+  const [spotBikeTriggerNonce, setSpotBikeTriggerNonce] = useState(0);
   const courierService = SERVICES.find((s) => s.id === 'courier') ?? SERVICES[0];
+
+  const handleOpenSpotBikeRide = () => {
+    spotBikePanelRef.current?.scrollIntoView({behavior: 'smooth', block: 'center'});
+    setSpotBikeTriggerNonce((prev) => prev + 1);
+  };
   const approxDiscountInr =
     conversionCoins > 0 ? Math.floor((coinsBalance / conversionCoins) * conversionDiscountInr) : 0;
 
@@ -412,11 +432,11 @@ export function HomeView({
             <h3>{t.deliveryCourierSectionTitle}</h3>
           </div>
 
-          <div className="grid grid-cols-2 gap-3.5 sm:gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 sm:gap-4">
             <button
               type="button"
               onClick={() => handleAction('Courier')}
-              className="group text-left bento-card bento-card-interactive rounded-2xl p-4 sm:p-5 hover:border-blue-300 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+              className="col-span-2 sm:col-span-1 group text-left bento-card bento-card-interactive rounded-2xl p-4 sm:p-5 hover:border-blue-300 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
             >
               <div className="flex items-center justify-between gap-2 mb-3.5">
                 <div className="w-11 h-11 bg-gradient-to-br from-[#2563EB] to-indigo-600 rounded-2xl flex items-center justify-center text-white shadow-[0_8px_18px_-6px_rgba(37,99,235,0.5)] transition-transform duration-150 group-hover:scale-105">
@@ -433,6 +453,8 @@ export function HomeView({
                 {lang === 'te' ? 'లైవ్ మ్యాప్‌తో తక్షణ డెలివరీ' : 'Instant delivery with live map'}
               </div>
             </button>
+
+            <SpotBikeRideCard lang={lang} onClick={handleOpenSpotBikeRide} />
 
             <a
               href="https://play.google.com/store/apps/details?id=com.ridego.passenger"
@@ -456,6 +478,17 @@ export function HomeView({
               </div>
             </a>
           </div>
+
+          <SpotBikeRideBookingPanel
+            lang={lang}
+            defaultPhone={loggedInPhone ?? ''}
+            panelRef={spotBikePanelRef}
+            triggerLocationNonce={spotBikeTriggerNonce}
+            onNotify={onNotify}
+            onSubmitDirectBikeRide={onSubmitDirectBikeRide}
+            liveBikeRides={liveBikeRides}
+            onTrackBooking={onTrackBooking}
+          />
 
           <GoodsAutoTrolleySection
             lang={lang}

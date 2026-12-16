@@ -209,6 +209,16 @@ export const SERVICES: ServiceItem[] = [
     type: 'courier',
   },
   {
+    id: 'spot_bike_ride',
+    te: 'స్పాట్ బైక్ రైడ్',
+    en: 'Spot Bike Ride',
+    descTe: 'లైవ్ లొకేషన్ నుండి డైరెక్ట్ బైక్ రైడ్ బుకింగ్',
+    descEn: 'Direct bike ride booking from live GPS location',
+    etaTe: '5–10 నిమిషాల్లో పికప్',
+    etaEn: 'Pickup in 5–10 mins',
+    type: 'courier',
+  },
+  {
     id: 'elec',
     te: 'ఎలక్ట్రీషియన్',
     en: 'Electrician',
@@ -509,6 +519,21 @@ export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: numb
 
 export function tryResolveLocalityCoord(input?: string): Coord | null {
   if (!input) return null;
+  const coordMatch = input.match(/(-?\d{1,2}\.\d{3,8})\s*,\s*(-?\d{1,3}\.\d{3,8})/);
+  if (coordMatch) {
+    const lat = Number(coordMatch[1]);
+    const lng = Number(coordMatch[2]);
+    if (
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      lat >= 16 &&
+      lat <= 19 &&
+      lng >= 77 &&
+      lng <= 80
+    ) {
+      return {lat, lng};
+    }
+  }
   const clean = input.trim().toLowerCase();
   if (!clean) return null;
   for (const [k, coord] of Object.entries(LOCALITY_COORDS)) {

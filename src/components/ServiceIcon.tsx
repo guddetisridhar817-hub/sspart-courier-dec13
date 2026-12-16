@@ -29,6 +29,7 @@ interface ServiceIconProps {
 export function ServiceIcon({serviceId, className = 'w-5 h-5'}: ServiceIconProps) {
   switch (serviceId) {
     case 'courier':
+    case 'spot_bike_ride':
       return <Bike className={className} aria-hidden="true" />;
     case 'elec':
       return <Zap className={className} aria-hidden="true" />;

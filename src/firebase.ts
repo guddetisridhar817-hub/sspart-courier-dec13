@@ -645,6 +645,10 @@ export function buildDispatchPayload(
     drop: dropLocality,
     pickupLocality,
     dropLocality,
+    type: input.type,
+    serviceId: clampStr(input.serviceId || 'courier', FIELD_LIMITS.serviceIdMax),
+    serviceEn: clampStr(input.serviceEn || 'Courier', FIELD_LIMITS.serviceTitleMax),
+    serviceTe: clampStr(input.serviceTe || 'కొరియర్', FIELD_LIMITS.serviceTitleMax),
     courierMode: input.courierMode || 'SpotDelivery',
     distanceKm:
       typeof input.distanceKm === 'number' && !Number.isNaN(input.distanceKm)

@@ -34,6 +34,7 @@ import {ReferralTrackingPage} from './components/ReferralTrackingPage';
 import {SpotCourierModal} from './components/SpotCourierModal';
 import {TechniciansPage} from './components/TechniciansPage';
 import {
+  calculateCourierFare,
   CARE_PHONE,
   CELEBRATION_BANNER_URL,
   DEFAULT_ADDRESSES,
@@ -42,6 +43,7 @@ import {
   DEV_DELIVERY_UID,
   DEV_TECH_UID,
   generateOtp,
+  haversineKm,
   PARTNER_TEST_ID,
   PARTNER_TEST_PASSWORD,
   PARTNER_TEST_PHONE,
@@ -50,6 +52,7 @@ import {
   resolveLocalityCoord,
   RIDEGO_LOGO_URL,
   SERVICES,
+  tryResolveLocalityCoord,
   type MenuDeliveryItem,
 } from './constants';
 import {
@@ -1696,6 +1699,168 @@ export function App() {
     }
   };
 
+  const handleDirectBikeRideBooking = useCallback(
+    async (input: {
+      pickup: string;
+      drop: string;
+      phone: string;
+      pickupLat?: number;
+      pickupLng?: number;
+    }): Promise<{ok: boolean; booking?: Booking; error?: string}> => {
+      const cleanPhone = input.phone.replace(/\D/g, '').slice(-10);
+      const cleanPickup = input.pickup.trim();
+      const cleanDrop = input.drop.trim();
+      if (!cleanPickup || !cleanDrop || cleanPhone.length !== 10) {
+        return {
+          ok: false,
+          error:
+            lang === 'te'
+              ? 'దయచేసి పికప్, డ్రాప్ లొకేషన్ మరియు 10 అంకెల ఫోన్ నంబర్ నింపండి.'
+              : 'Please enter pickup, drop location, and a valid 10-digit phone number.',
+        };
+      }
+
+      setIsSubmittingBooking(true);
+      const bookingRef = doc(collection(db, SSPART_BOOKINGS_COLLECTION));
+      const legacyBookingRef = doc(db, BOOKINGS_COLLECTION, bookingRef.id);
+      const dispatchRef = doc(collection(db, SSPART_COURIER_DISPATCH_COLLECTION));
+      const nextOrderNumber = Math.floor(1000 + Math.random() * 9000);
+      const trackingId = `SSP-${nextOrderNumber}`;
+      const pickupOtp = generateOtp();
+      const timeLabel = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+      const createdAtLabel = `Today, ${timeLabel}`;
+
+      const parsedPickup =
+        typeof input.pickupLat === 'number' && typeof input.pickupLng === 'number'
+          ? {lat: input.pickupLat, lng: input.pickupLng}
+          : tryResolveLocalityCoord(cleanPickup) ?? resolveLocalityCoord(cleanPickup);
+      const parsedDrop = tryResolveLocalityCoord(cleanDrop) ?? resolveLocalityCoord(cleanDrop);
+      const rawDist = haversineKm(parsedPickup.lat, parsedPickup.lng, parsedDrop.lat, parsedDrop.lng);
+      const distanceKm = Math.max(2, rawDist || 3);
+      const fareInr = calculateCourierFare(distanceKm, 'SpotDelivery');
+
+      const customerName =
+        (userProfile.name || '').trim() || (lang === 'te' ? 'బైక్ రైడ్ కస్టమర్' : 'Bike Ride Customer');
+      const combinedAddress = `${cleanPickup} -> ${cleanDrop}`;
+      const bikeService = SERVICES.find((s) => s.id === 'spot_bike_ride');
+
+      try {
+        const bookingInput = {
+          orderNumber: nextOrderNumber,
+          bookingId: bookingRef.id,
+          trackingId,
+          serviceId: 'spot_bike_ride',
+          serviceTe: bikeService?.te || 'స్పాట్ బైక్ రైడ్',
+          serviceEn: bikeService?.en || 'Spot Bike Ride',
+          customer: customerName,
+          phone: cleanPhone,
+          address: combinedAddress,
+          pickupLocality: cleanPickup,
+          dropLocality: cleanDrop,
+          pickupLat: parsedPickup.lat,
+          pickupLng: parsedPickup.lng,
+          dropLat: parsedDrop.lat,
+          dropLng: parsedDrop.lng,
+          pickupOtp,
+          courierMode: 'SpotDelivery' as const,
+          distanceKm,
+          estimatedAmount: fareInr,
+          timeSlot: 'now',
+          notes: lang === 'te' ? 'డైరెక్ట్ స్పాట్ బైక్ రైడ్ బుకింగ్' : 'Direct Spot Bike Ride',
+          type: 'courier' as const,
+          createdAtLabel,
+        };
+
+        const batch = writeBatch(db);
+        batch.set(legacyBookingRef, buildLegacyBookingPayload(bookingRef.id, bookingInput, clientId));
+        batch.set(bookingRef, buildBookingPayload(bookingInput, clientId));
+        batch.set(
+          dispatchRef,
+          buildDispatchPayload(bookingRef.id, bookingInput, clientId, dispatchRef.id)
+        );
+        await batch.commit();
+
+        const nextProfile: UserProfile = {
+          ...userProfile,
+          name: userProfile.name.trim() || customerName,
+          phone: userProfile.phone.trim() || cleanPhone,
+        };
+        setUserProfile(nextProfile);
+
+        void syncCustomerDirectory({
+          docId: clientId,
+          name: nextProfile.name,
+          phone: cleanPhone,
+          email: nextProfile.email,
+          location: cleanPickup,
+          pickupAddress: cleanPickup,
+          lat: parsedPickup.lat,
+          lng: parsedPickup.lng,
+          source: 'booking',
+          createdAtLabel,
+        });
+
+        const localConfirmed: Booking = {
+          id: nextOrderNumber,
+          docId: bookingRef.id,
+          bookingId: bookingRef.id,
+          trackingId,
+          orderNumber: nextOrderNumber,
+          ownerUid: clientId,
+          serviceId: 'spot_bike_ride',
+          serviceTe: bookingInput.serviceTe,
+          serviceEn: bookingInput.serviceEn,
+          customer: customerName,
+          customerName,
+          phone: cleanPhone,
+          customerPhone: cleanPhone,
+          address: combinedAddress,
+          pickup: cleanPickup,
+          drop: cleanDrop,
+          pickupLocality: cleanPickup,
+          dropLocality: cleanDrop,
+          pickupLat: parsedPickup.lat,
+          pickupLng: parsedPickup.lng,
+          dropLat: parsedDrop.lat,
+          dropLng: parsedDrop.lng,
+          pickupOtp,
+          courierMode: 'SpotDelivery',
+          distanceKm,
+          estimatedAmount: fareInr,
+          fare: fareInr,
+          timeSlot: 'now',
+          notes: bookingInput.notes,
+          type: 'courier',
+          status: 'pending',
+          createdAtLabel,
+          createdAtMs: Date.now(),
+          bookingEpoch: BOOKING_EPOCH,
+        };
+
+        setLastConfirmedBooking(localConfirmed);
+        playSoundEffect('success');
+        showToast(
+          lang === 'te'
+            ? `బైక్ రైడ్ #SSP-${nextOrderNumber} ఆన్‌లైన్ డ్రైవర్లకు డైరెక్ట్‌గా పంపబడింది!`
+            : `Bike ride #SSP-${nextOrderNumber} sent directly to online drivers!`
+        );
+        return {ok: true, booking: localConfirmed};
+      } catch (err) {
+        console.error('Direct bike ride dispatch error:', err);
+        const msg =
+          err instanceof Error
+            ? err.message
+            : lang === 'te'
+              ? 'బుకింగ్ పంపడంలో సమస్య వచ్చింది. మళ్లీ ప్రయత్నించండి.'
+              : 'Failed to submit bike ride booking. Please try again.';
+        return {ok: false, error: msg};
+      } finally {
+        setIsSubmittingBooking(false);
+      }
+    },
+    [clientId, lang, showToast, userProfile]
+  );
+
   const commitLifecycleUpdate = async (
     targetBookingId: string,
     targetDispatchDocId: string | undefined,
@@ -3290,6 +3455,9 @@ export function App() {
                 onOpenLogin={() => setView('login')}
                 onOpenCoinsWallet={() => setView('coins')}
                 onOpenReferrals={() => setView('referrals')}
+                onSubmitDirectBikeRide={handleDirectBikeRideBooking}
+                liveBikeRides={myBookings.filter((b) => b?.serviceId === 'spot_bike_ride')}
+                onTrackBooking={(b) => setTrackingBooking(b)}
               />
             )}
 

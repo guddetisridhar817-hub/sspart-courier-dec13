@@ -92,12 +92,12 @@ export function PartnerPortalChooserModal({
               </div>
               <div className="min-w-0">
                 <p className="text-sm sm:text-base font-extrabold text-slate-900 group-hover:text-[#1D6FB8] transition-colors">
-                  Delivery Boy Registration
+                  {lang === 'te' ? 'డెలివరీ / బైక్ రైడ్ డ్రైవర్ రిజిస్ట్రేషన్' : 'Delivery & Bike Ride Driver Registration'}
                 </p>
                 <p className="text-xs text-slate-600 mt-0.5 leading-snug">
                   {lang === 'te'
-                    ? 'కొరియర్ / డెలివరీ బాయ్ కొత్త రిజిస్ట్రేషన్ ఫామ్'
-                    : 'Courier & delivery rider registration form'}
+                    ? 'కొరియర్, పార్సల్ & స్పాట్ బైక్ రైడ్ డ్రైవర్ రిజిస్ట్రేషన్'
+                    : 'Courier, parcel & Spot Bike Ride driver registration'}
                 </p>
               </div>
             </div>
@@ -141,7 +141,7 @@ export function PartnerPortalChooserModal({
                 className="min-h-[42px] px-3 py-2 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 text-[#1D6FB8] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer tap-spring"
               >
                 <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                <span>{lang === 'te' ? 'డెలివరీ లాగిన్' : 'Delivery Login'}</span>
+                <span>{lang === 'te' ? 'డెలివరీ / రైడ్ లాగిన్' : 'Driver / Delivery Login'}</span>
               </button>
               <button
                 type="button"
