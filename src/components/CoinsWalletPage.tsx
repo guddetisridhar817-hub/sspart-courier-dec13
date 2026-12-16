@@ -90,8 +90,12 @@ export function CoinsWalletPage({
   const conversionDiscountInr = settings?.conversionDiscountInr ?? wallet?.conversionDiscountInr ?? 20;
   const approxInr =
     conversionCoins > 0 ? Math.floor((balance / conversionCoins) * conversionDiscountInr) : 0;
-  const transactions = dashboard?.transactions ?? [];
-  const notifications = dashboard?.notifications ?? [];
+  const transactions = Array.isArray(dashboard?.transactions)
+    ? dashboard.transactions.filter((tx) => Boolean(tx && typeof tx === 'object' && tx?.id))
+    : [];
+  const notifications = Array.isArray(dashboard?.notifications)
+    ? dashboard.notifications.filter((n) => Boolean(n && typeof n === 'object' && n?.id))
+    : [];
   const pendingCount = dashboard?.pendingRewardsCount ?? 0;
 
   return (

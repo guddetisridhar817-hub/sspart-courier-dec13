@@ -69,6 +69,7 @@ import {
   enableDriverScreenKeepAwake,
 } from '../utils/screenWakeLock';
 import {loadFromStorage, STORAGE_KEYS} from '../utils/storage';
+import {isTestBookingRecord} from '../utils/testBookings';
 import {BrandLogo} from './BrandLogo';
 import {PartnerRouteMap} from './PartnerRouteMap';
 import {ServiceIcon} from './ServiceIcon';
@@ -146,6 +147,8 @@ interface PartnerPortalViewProps {
   authTabRequest?: {tab: PartnerAuthPortalTab; nonce: number} | null;
   testPortalRole?: DualTestRoleFilter;
   onChangeTestPortalRole?: (role: DualTestRoleFilter) => void;
+  onClearTestBookings?: () => Promise<void> | void;
+  isClearingTestBookings?: boolean;
 }
 
 export function PartnerPortalView({
@@ -176,6 +179,8 @@ export function PartnerPortalView({
   authTabRequest,
   testPortalRole = 'all',
   onChangeTestPortalRole,
+  onClearTestBookings,
+  isClearingTestBookings = false,
 }: PartnerPortalViewProps) {
   const t = translations[lang];
   const [authTab, setAuthTab] = useState<PartnerAuthPortalTab>(() => {
@@ -303,6 +308,8 @@ export function PartnerPortalView({
       ),
     [availableDispatches]
   );
+  const [confirmClearTestOpen, setConfirmClearTestOpen] = useState(false);
+
   const safeAcceptedBookings = useMemo(
     () =>
       (Array.isArray(acceptedBookings) ? acceptedBookings : []).filter((b): b is Booking =>
@@ -310,6 +317,20 @@ export function PartnerPortalView({
       ),
     [acceptedBookings]
   );
+
+  const partnerTestCount = useMemo(() => {
+    const keys = new Set<string>();
+    for (const item of [...safeAvailableDispatches, ...safeMyDispatches, ...safeAcceptedBookings]) {
+      if (isTestBookingRecord(item)) {
+        keys.add(
+          item.bookingId ||
+            item.docId ||
+            String(item.orderNumber ?? (item as Booking).id ?? keys.size)
+        );
+      }
+    }
+    return keys.size;
+  }, [safeAvailableDispatches, safeMyDispatches, safeAcceptedBookings]);
 
   const activeAcceptedDispatches = useMemo(
     () => safeMyDispatches.filter((d) => isAssignedActive(d.status)),
@@ -2263,38 +2284,122 @@ export function PartnerPortalView({
                 </section>
               )}
 
-              <div className="inline-flex items-center gap-1 p-1.5 bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-x-auto max-w-full">
-                <button
-                  type="button"
-                  onClick={() => setWorkTab('available')}
-                  className={`min-h-[40px] px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer tap-spring ${
-                    workTab === 'available'
-                      ? 'bg-[#0F172A] text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
-                  }`}
-                >
-                  {isDualRoleTest && activePortalRole === 'all'
-                    ? lang === 'te'
-                      ? 'డెలివరీ & టెక్నీషియన్ బుకింగ్స్'
-                      : 'Delivery & Technician Bookings'
-                    : isTechnicianSession
-                      ? t.partnerTechBookingsTitle
-                      : t.partnerAvailableOrdersTitle}{' '}
-                  ({nearbyAvailable.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWorkTab('mine')}
-                  className={`min-h-[40px] px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer tap-spring ${
-                    workTab === 'mine'
-                      ? 'bg-[#0F172A] text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
-                  }`}
-                >
-                  <ClipboardList className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>My Bookings ({myDispatches.length})</span>
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="inline-flex items-center gap-1 p-1.5 bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-x-auto max-w-full">
+                  <button
+                    type="button"
+                    onClick={() => setWorkTab('available')}
+                    className={`min-h-[40px] px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer tap-spring ${
+                      workTab === 'available'
+                        ? 'bg-[#0F172A] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+                    }`}
+                  >
+                    {isDualRoleTest && activePortalRole === 'all'
+                      ? lang === 'te'
+                        ? 'డెలివరీ & టెక్నీషియన్ బుకింగ్స్'
+                        : 'Delivery & Technician Bookings'
+                      : isTechnicianSession
+                        ? t.partnerTechBookingsTitle
+                        : t.partnerAvailableOrdersTitle}{' '}
+                    ({nearbyAvailable.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWorkTab('mine')}
+                    className={`min-h-[40px] px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer tap-spring ${
+                      workTab === 'mine'
+                        ? 'bg-[#0F172A] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+                    }`}
+                  >
+                    <ClipboardList className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>My Bookings ({myDispatches.length})</span>
+                  </button>
+                </div>
+
+                {onClearTestBookings && (
+                  <button
+                    type="button"
+                    disabled={isClearingTestBookings}
+                    onClick={() => {
+                      if (partnerTestCount === 0) {
+                        void onClearTestBookings();
+                        return;
+                      }
+                      setConfirmClearTestOpen(true);
+                    }}
+                    className="min-h-[40px] px-3.5 py-2 rounded-2xl border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-60 text-rose-700 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {lang === 'te' ? 'టెస్ట్ బుకింగ్స్ క్లియర్' : 'Clear Test Bookings'}
+                      {partnerTestCount > 0 ? ` (${partnerTestCount})` : ''}
+                    </span>
+                  </button>
+                )}
               </div>
+
+              {confirmClearTestOpen && onClearTestBookings && (
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="partner-clear-test-title"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget && !isClearingTestBookings) {
+                      setConfirmClearTestOpen(false);
+                    }
+                  }}
+                  className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+                >
+                  <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl border border-slate-200 shadow-2xl p-5 sm:p-6 space-y-4">
+                    <div className="flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+                        <Trash2 className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <h2 id="partner-clear-test-title" className="text-base font-extrabold text-slate-900">
+                          {lang === 'te' ? 'టెస్ట్ బుకింగ్స్ క్లియర్ చేయాలా?' : 'Clear Test Bookings?'}
+                        </h2>
+                        <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed">
+                          {lang === 'te'
+                            ? `${partnerTestCount} టెస్ట్ బుకింగ్‌లు పార్టనర్ జాబితా నుండి క్లియర్ చేయబడతాయి. అసలు ప్రొడక్షన్ ఆర్డర్లు సురక్షితంగా ఉంటాయి.`
+                            : `${partnerTestCount} test booking(s) will be cleared from the partner portal. Real production orders remain untouched.`}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        disabled={isClearingTestBookings}
+                        onClick={() => setConfirmClearTestOpen(false)}
+                        className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold cursor-pointer"
+                      >
+                        {lang === 'te' ? 'రద్దు' : 'Cancel'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isClearingTestBookings}
+                        onClick={() => {
+                          void Promise.resolve(onClearTestBookings()).finally(() => {
+                            setConfirmClearTestOpen(false);
+                          });
+                        }}
+                        className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs sm:text-sm font-bold cursor-pointer"
+                      >
+                        {isClearingTestBookings
+                          ? lang === 'te'
+                            ? 'క్లియర్ అవుతోంది...'
+                            : 'Clearing...'
+                          : lang === 'te'
+                            ? 'టెస్ట్ బుకింగ్స్ క్లియర్'
+                            : 'Clear Test Bookings'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {bookingsListenerError && (
                 <div

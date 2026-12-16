@@ -10,12 +10,14 @@ import {
   Phone,
   RotateCcw,
   Star,
+  Trash2,
   X,
   XCircle,
 } from 'lucide-react';
 import {SERVICES, TIME_SLOTS} from '../constants';
 import {translations} from '../i18n';
 import type {Booking, BookingStatus, Lang, ServiceItem} from '../types';
+import {isTestBookingRecord} from '../utils/testBookings';
 import {BrandLogo} from './BrandLogo';
 import {ServiceIcon} from './ServiceIcon';
 
@@ -29,6 +31,8 @@ interface MyBookingsViewProps {
   onTrackBooking?: (booking: Booking) => void;
   onRebook: (service: ServiceItem) => void;
   onExploreServices: () => void;
+  onClearTestBookings?: () => Promise<void> | void;
+  isClearingTestBookings?: boolean;
 }
 
 export function MyBookingsView({
@@ -41,15 +45,34 @@ export function MyBookingsView({
   onTrackBooking,
   onRebook,
   onExploreServices,
+  onClearTestBookings,
+  isClearingTestBookings = false,
 }: MyBookingsViewProps) {
   const t = translations[lang];
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'accepted' | 'completed'>('all');
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   const safeBookings = (Array.isArray(bookings) ? bookings : []).filter(
     (b): b is Booking => Boolean(b && typeof b === 'object' && (b.id !== undefined || b.docId || b.bookingId))
   );
   const safeLastConfirmed =
     lastConfirmedBooking && typeof lastConfirmedBooking === 'object' ? lastConfirmedBooking : null;
+  const testBookingsCount = (() => {
+    const keys = new Set<string>();
+    for (const b of safeBookings) {
+      if (isTestBookingRecord(b)) {
+        keys.add(b.docId || b.bookingId || String(b.orderNumber ?? b.id ?? keys.size));
+      }
+    }
+    if (safeLastConfirmed && isTestBookingRecord(safeLastConfirmed)) {
+      keys.add(
+        safeLastConfirmed.docId ||
+          safeLastConfirmed.bookingId ||
+          String(safeLastConfirmed.orderNumber ?? safeLastConfirmed.id ?? 'last')
+      );
+    }
+    return keys.size;
+  })();
 
   const isPendingLike = (s: BookingStatus) =>
     s === 'pending' || s === 'available' || s === 'searching_rider';
@@ -149,28 +172,51 @@ export function MyBookingsView({
           </div>
         </div>
 
-        <div className="inline-flex items-center gap-1 p-1.5 bg-white border border-slate-200/90 rounded-2xl shadow-xs self-start sm:self-auto overflow-x-auto max-w-full">
-          {(
-            [
-              {id: 'all', label: t.statusAll},
-              {id: 'pending', label: t.statusPending},
-              {id: 'accepted', label: t.statusAccepted},
-              {id: 'completed', label: t.statusCompleted},
-            ] as const
-          ).map((tab) => (
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto max-w-full">
+          <div className="inline-flex items-center gap-1 p-1.5 bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-x-auto max-w-full">
+            {(
+              [
+                {id: 'all', label: t.statusAll},
+                {id: 'pending', label: t.statusPending},
+                {id: 'accepted', label: t.statusAccepted},
+                {id: 'completed', label: t.statusCompleted},
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilterStatus(tab.id)}
+                className={`min-h-[38px] px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer tap-spring ${
+                  filterStatus === tab.id
+                    ? 'bg-[#0F172A] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {onClearTestBookings && (
             <button
-              key={tab.id}
               type="button"
-              onClick={() => setFilterStatus(tab.id)}
-              className={`min-h-[38px] px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer tap-spring ${
-                filterStatus === tab.id
-                  ? 'bg-[#0F172A] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
-              }`}
+              disabled={isClearingTestBookings}
+              onClick={() => {
+                if (testBookingsCount === 0) {
+                  void onClearTestBookings();
+                  return;
+                }
+                setConfirmClearOpen(true);
+              }}
+              className="min-h-[40px] px-3.5 py-2 rounded-2xl border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-60 text-rose-700 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
             >
-              {tab.label}
+              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {lang === 'te' ? 'టెస్ట్ బుకింగ్స్ క్లియర్' : 'Clear Test Bookings'}
+                {testBookingsCount > 0 ? ` (${testBookingsCount})` : ''}
+              </span>
             </button>
-          ))}
+          )}
         </div>
       </div>
 
@@ -623,6 +669,67 @@ export function MyBookingsView({
               </article>
             );
           })}
+        </div>
+      )}
+
+      {confirmClearOpen && onClearTestBookings && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="clear-test-orders-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isClearingTestBookings) {
+              setConfirmClearOpen(false);
+            }
+          }}
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl border border-slate-200 shadow-2xl p-5 sm:p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h2 id="clear-test-orders-title" className="text-base font-extrabold text-slate-900">
+                  {lang === 'te' ? 'టెస్ట్ బుకింగ్స్ క్లియర్ చేయాలా?' : 'Clear Test Bookings?'}
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed">
+                  {lang === 'te'
+                    ? `${testBookingsCount} టెస్ట్ బుకింగ్‌లు క్లియర్ చేయబడతాయి. అసలు కస్టమర్/ప్రొడక్షన్ ఆర్డర్లు సురక్షితంగా ఉంటాయి.`
+                    : `${testBookingsCount} test booking(s) will be cleared from this list. Real production orders will remain untouched.`}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={isClearingTestBookings}
+                onClick={() => setConfirmClearOpen(false)}
+                className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold cursor-pointer"
+              >
+                {lang === 'te' ? 'రద్దు' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={isClearingTestBookings}
+                onClick={() => {
+                  void Promise.resolve(onClearTestBookings()).finally(() => {
+                    setConfirmClearOpen(false);
+                  });
+                }}
+                className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs sm:text-sm font-bold cursor-pointer"
+              >
+                {isClearingTestBookings
+                  ? lang === 'te'
+                    ? 'క్లియర్ అవుతోంది...'
+                    : 'Clearing...'
+                  : lang === 'te'
+                    ? 'టెస్ట్ బుకింగ్స్ క్లియర్'
+                    : 'Clear Test Bookings'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

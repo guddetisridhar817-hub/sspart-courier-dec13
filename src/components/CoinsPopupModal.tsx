@@ -61,12 +61,13 @@ interface CoinsPopupModalProps {
 export function CoinsPopupModal({
   lang,
   popup,
-  walletBalance,
+  walletBalance = 0,
   onClose,
   onViewWallet,
   onInviteFriends,
 }: CoinsPopupModalProps) {
-  if (!popup) return null;
+  if (!popup || typeof popup !== 'object') return null;
+  const safeWalletBalance = Number(walletBalance ?? 0) || 0;
 
   const isDelivery = popup.eventType === 'referral_first_delivery';
   const isReferralReg = popup.eventType === 'referral_registration';
@@ -111,8 +112,8 @@ export function CoinsPopupModal({
                 {popup.title}
               </h2>
               <p className="font-mono text-sm font-extrabold tabular-nums text-emerald-300 mt-1">
-                {popup.coinsDelta > 0 ? `+${popup.coinsDelta}` : popup.coinsDelta}{' '}
-                {lang === 'te' ? 'కాయిన్స్' : 'Coins'} · Balance: {walletBalance}
+                {(popup?.coinsDelta ?? 0) > 0 ? `+${popup?.coinsDelta ?? 0}` : (popup?.coinsDelta ?? 0)}{' '}
+                {lang === 'te' ? 'కాయిన్స్' : 'Coins'} · Balance: {safeWalletBalance}
               </p>
             </div>
           </div>
@@ -179,6 +180,9 @@ export function CoinNotificationsModal({
 }: NotificationsModalProps) {
   if (!isOpen) return null;
   const t = translations[lang];
+  const safeNotifications = (Array.isArray(notifications) ? notifications : []).filter(
+    (n): n is CoinNotification => Boolean(n && typeof n === 'object' && n?.id)
+  );
 
   return (
     <div
@@ -202,7 +206,7 @@ export function CoinNotificationsModal({
             </h2>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {notifications.some((n) => !n.read) && (
+            {safeNotifications.some((n) => !n.read) && (
               <button
                 type="button"
                 onClick={onMarkAllRead}
@@ -224,12 +228,12 @@ export function CoinNotificationsModal({
         </div>
 
         <div className="overflow-y-auto p-4 space-y-2.5 flex-1">
-          {notifications.length === 0 ? (
+          {safeNotifications.length === 0 ? (
             <p className="text-center text-xs sm:text-sm text-slate-500 py-8">
               {t.coinsNoNotificationsMsg}
             </p>
           ) : (
-            notifications.map((n) => (
+            safeNotifications.map((n) => (
               <div
                 key={n.id}
                 className={`p-3.5 rounded-2xl border ${

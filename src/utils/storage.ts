@@ -16,6 +16,7 @@ export const STORAGE_KEYS = {
   partnerLeaves: 'sspart_partner_leaves_v1',
   partnerItemReceived: 'sspart_partner_item_received_v1',
   pendingReferralCode: 'sspot_pending_ref_code_v1',
+  clearedTestBookings: 'sspart_cleared_test_bookings_v1',
 } as const;
 
 export function loadFromStorage<T>(key: string, fallback: T): T {

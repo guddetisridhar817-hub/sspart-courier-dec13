@@ -74,12 +74,16 @@ export function ReferralTrackingPage({
     );
   }
 
-  const referralCode = dashboard.customer.referralCode;
+  const referralCode = dashboard?.customer?.referralCode ?? '';
   const referralLink = getCustomerReferralShareUrl(referralCode);
-  const settings = dashboard.settings;
-  const regCoins = settings.referralRegCoins;
-  const deliveryCoins = settings.firstDeliveryCoins;
-  const welcomeCoins = settings.welcomeBonusCoins;
+  const settings = dashboard?.settings;
+  const regCoins = settings?.referralRegCoins ?? 20;
+  const deliveryCoins = settings?.firstDeliveryCoins ?? 40;
+  const welcomeCoins = settings?.welcomeBonusCoins ?? 20;
+  const walletBalance = dashboard?.wallet?.balance ?? 0;
+  const referrals = Array.isArray(dashboard?.referrals)
+    ? dashboard.referrals.filter((r) => Boolean(r && typeof r === 'object' && r?.id))
+    : [];
   const shareText =
     lang === 'te'
       ? `S Spot Courier యాప్‌లో నా రెఫరల్ కోడ్ ${referralCode} తో జాయిన్ అవ్వండి! మీకు వెంటనే ${welcomeCoins} వెల్‌కమ్ కాయిన్స్ వస్తాయి. లింక్: ${referralLink}`
@@ -167,7 +171,7 @@ export function ReferralTrackingPage({
           className="min-h-[42px] px-4 py-2 rounded-2xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
         >
           <Gift className="w-4 h-4 text-amber-300" />
-          <span className="font-mono tabular-nums">{dashboard.wallet.balance} Coins</span>
+          <span className="font-mono tabular-nums">{walletBalance} Coins</span>
         </button>
       </div>
 
@@ -299,17 +303,17 @@ export function ReferralTrackingPage({
               <h2 className="text-base font-extrabold text-slate-900">{t.referralProgressTitle}</h2>
             </div>
             <span className="font-mono text-xs font-bold text-slate-500">
-              {dashboard.referrals.length}
+              {referrals.length}
             </span>
           </div>
 
-          {dashboard.referrals.length === 0 ? (
+          {referrals.length === 0 ? (
             <p className="py-10 text-center text-xs sm:text-sm text-slate-500">
               {t.referralNoInvitesMsg}
             </p>
           ) : (
             <div className="space-y-3.5">
-              {dashboard.referrals.map((ref) => {
+              {referrals.map((ref) => {
                 const step1Done = true;
                 const step2Done =
                   ref.status === 'registered' || ref.status === 'completed_first_delivery';

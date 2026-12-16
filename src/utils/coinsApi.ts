@@ -21,9 +21,13 @@ async function apiJson<T>(url: string, init: RequestInit = {}): Promise<T> {
     },
   });
   const text = await res.text();
+  const trimmed = text.trim();
+  if (trimmed.startsWith('<')) {
+    throw new Error(`Unexpected HTML response (${res.status})`);
+  }
   let data: Record<string, unknown> = {};
   try {
-    data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+    data = trimmed ? (JSON.parse(trimmed) as Record<string, unknown>) : {};
   } catch {
     data = {};
   }

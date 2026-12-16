@@ -5,6 +5,7 @@ import {
   Timestamp,
   addDoc,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
@@ -1115,6 +1116,7 @@ export function mapDispatchDoc(snap?: DocumentSnapshot | null): CourierDispatch 
 export {
   addDoc,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,

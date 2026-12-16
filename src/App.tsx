@@ -54,6 +54,7 @@ import {
 } from './constants';
 import {
   addDoc,
+  auth,
   BOOKING_EPOCH,
   BOOKINGS_COLLECTION,
   buildBookingPayload,
@@ -64,6 +65,7 @@ import {
   collection,
   CUSTOMERS_COLLECTION,
   db,
+  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
@@ -146,6 +148,11 @@ import {
   loadFromStorage,
   STORAGE_KEYS,
 } from './utils/storage';
+import {
+  getBookingMatchKeys,
+  isBookingCleared,
+  isTestBookingRecord,
+} from './utils/testBookings';
 
 interface BookingModalPrefill {
   service: ServiceItem;
@@ -172,6 +179,110 @@ const VALID_BOOKING_STATUSES: BookingStatus[] = [
 
 const VALID_PARTNER_STATUSES: PartnerProfile['status'][] = ['pending', 'approved', 'rejected'];
 const VALID_CUSTOMER_SOURCES = ['app_open', 'gps', 'login', 'profile', 'booking'];
+
+const DEFAULT_COIN_SETTINGS: CoinSettings = {
+  welcomeBonusCoins: 20,
+  referralRegCoins: 20,
+  firstDeliveryCoins: 40,
+  conversionCoins: 60,
+  conversionDiscountInr: 20,
+  referralEnabled: true,
+  updatedAt: '',
+};
+
+function normalizeCoinSettings(raw: unknown, fallback: CoinSettings = DEFAULT_COIN_SETTINGS): CoinSettings {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const r = raw as Partial<CoinSettings>;
+  return {
+    welcomeBonusCoins:
+      typeof r.welcomeBonusCoins === 'number' && Number.isFinite(r.welcomeBonusCoins)
+        ? r.welcomeBonusCoins
+        : fallback.welcomeBonusCoins,
+    referralRegCoins:
+      typeof r.referralRegCoins === 'number' && Number.isFinite(r.referralRegCoins)
+        ? r.referralRegCoins
+        : fallback.referralRegCoins,
+    firstDeliveryCoins:
+      typeof r.firstDeliveryCoins === 'number' && Number.isFinite(r.firstDeliveryCoins)
+        ? r.firstDeliveryCoins
+        : fallback.firstDeliveryCoins,
+    conversionCoins:
+      typeof r.conversionCoins === 'number' && Number.isFinite(r.conversionCoins) && r.conversionCoins > 0
+        ? r.conversionCoins
+        : fallback.conversionCoins,
+    conversionDiscountInr:
+      typeof r.conversionDiscountInr === 'number' && Number.isFinite(r.conversionDiscountInr) && r.conversionDiscountInr > 0
+        ? r.conversionDiscountInr
+        : fallback.conversionDiscountInr,
+    referralEnabled: typeof r.referralEnabled === 'boolean' ? r.referralEnabled : fallback.referralEnabled,
+    updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : fallback.updatedAt,
+  };
+}
+
+function normalizeCoinsDashboard(
+  raw: unknown,
+  fallbackSettings: CoinSettings = DEFAULT_COIN_SETTINGS,
+  prevDashboard: CustomerCoinsDashboard | null = null
+): CustomerCoinsDashboard | null {
+  if (!raw || typeof raw !== 'object') return prevDashboard;
+  const r = raw as Partial<CustomerCoinsDashboard>;
+  if (!r.customer && !r.wallet) return prevDashboard;
+  const settings = normalizeCoinSettings(r.settings, fallbackSettings);
+  const rawWallet = r.wallet && typeof r.wallet === 'object' ? r.wallet : prevDashboard?.wallet;
+  const balance =
+    typeof rawWallet?.balance === 'number' && Number.isFinite(rawWallet.balance)
+      ? rawWallet.balance
+      : 0;
+  const totalEarned =
+    typeof rawWallet?.totalEarned === 'number' && Number.isFinite(rawWallet.totalEarned)
+      ? rawWallet.totalEarned
+      : 0;
+  const totalRedeemed =
+    typeof rawWallet?.totalRedeemed === 'number' && Number.isFinite(rawWallet.totalRedeemed)
+      ? rawWallet.totalRedeemed
+      : 0;
+  const conversionCoins =
+    typeof rawWallet?.conversionCoins === 'number' && rawWallet.conversionCoins > 0
+      ? rawWallet.conversionCoins
+      : settings.conversionCoins;
+  const conversionDiscountInr =
+    typeof rawWallet?.conversionDiscountInr === 'number' && rawWallet.conversionDiscountInr > 0
+      ? rawWallet.conversionDiscountInr
+      : settings.conversionDiscountInr;
+  const redeemableDiscountInr =
+    typeof rawWallet?.redeemableDiscountInr === 'number' && Number.isFinite(rawWallet.redeemableDiscountInr)
+      ? rawWallet.redeemableDiscountInr
+      : Math.floor(balance / Math.max(1, conversionCoins)) * conversionDiscountInr;
+
+  const rawCustomer = r.customer && typeof r.customer === 'object' ? r.customer : prevDashboard?.customer;
+  return {
+    customer: {
+      id: rawCustomer?.id ?? '',
+      phone: rawCustomer?.phone ?? '',
+      name: rawCustomer?.name ?? '',
+      referralCode: rawCustomer?.referralCode ?? '',
+      referredByCode: rawCustomer?.referredByCode ?? null,
+      welcomeBonusCredited: Boolean(rawCustomer?.welcomeBonusCredited),
+      firstDeliveryCompleted: Boolean(rawCustomer?.firstDeliveryCompleted),
+      createdAt: rawCustomer?.createdAt ?? '',
+    },
+    settings,
+    wallet: {
+      balance,
+      totalEarned,
+      totalRedeemed,
+      redeemableDiscountInr,
+      conversionCoins,
+      conversionDiscountInr,
+    },
+    transactions: Array.isArray(r.transactions) ? r.transactions : prevDashboard?.transactions ?? [],
+    referrals: Array.isArray(r.referrals) ? r.referrals : prevDashboard?.referrals ?? [],
+    pendingRewardsCount:
+      typeof r.pendingRewardsCount === 'number' ? r.pendingRewardsCount : prevDashboard?.pendingRewardsCount ?? 0,
+    notifications: Array.isArray(r.notifications) ? r.notifications : prevDashboard?.notifications ?? [],
+    unreadCount: typeof r.unreadCount === 'number' ? r.unreadCount : prevDashboard?.unreadCount ?? 0,
+  };
+}
 
 export function App() {
   const [lang, setLang] = useState<Lang>(() => loadFromStorage<Lang>(STORAGE_KEYS.lang, 'te'));
@@ -217,6 +328,13 @@ export function App() {
     }
   });
   const [clientId] = useState<string>(() => getOrCreateClientId());
+
+  const [clearedTestKeys, setClearedTestKeys] = useState<string[]>(() =>
+    loadFromStorage<string[]>(STORAGE_KEYS.clearedTestBookings, []).filter(
+      (k): k is string => typeof k === 'string' && k.length > 0
+    )
+  );
+  const clearedTestKeysSet = useMemo(() => new Set(clearedTestKeys), [clearedTestKeys]);
 
   const [bookings, setBookings] = useState<Booking[]>(() =>
     loadFromStorage<Booking[]>(STORAGE_KEYS.bookings, []).filter(
@@ -277,15 +395,7 @@ export function App() {
   const toastTimerRef = useRef<number | null>(null);
 
   const [pendingRefCode, setPendingRefCode] = useState<string>(() => captureIncomingReferralCode());
-  const [publicCoinSettings, setPublicCoinSettings] = useState<CoinSettings>({
-    welcomeBonusCoins: 20,
-    referralRegCoins: 20,
-    firstDeliveryCoins: 40,
-    conversionCoins: 60,
-    conversionDiscountInr: 20,
-    referralEnabled: true,
-    updatedAt: '',
-  });
+  const [publicCoinSettings, setPublicCoinSettings] = useState<CoinSettings>(DEFAULT_COIN_SETTINGS);
   const [coinsDashboard, setCoinsDashboard] = useState<CustomerCoinsDashboard | null>(null);
   const [coinsLoading, setCoinsLoading] = useState(false);
   const [coinPopupQueue, setCoinPopupQueue] = useState<CoinPopupPayload[]>([]);
@@ -312,8 +422,10 @@ export function App() {
     setCoinsLoading(true);
     try {
       const data = await fetchMyCoinsDashboard();
-      setCoinsDashboard(data);
-      setPublicCoinSettings(data.settings);
+      setCoinsDashboard((prev) => normalizeCoinsDashboard(data, prev?.settings ?? DEFAULT_COIN_SETTINGS, prev));
+      if (data?.settings) {
+        setPublicCoinSettings((prev) => normalizeCoinSettings(data.settings, prev));
+      }
     } catch {
       // Ignore if session cookie absent
     } finally {
@@ -323,19 +435,26 @@ export function App() {
 
   useEffect(() => {
     void fetchPublicCoinSettings()
-      .then((s) => setPublicCoinSettings(s))
+      .then((s) => setPublicCoinSettings((prev) => normalizeCoinSettings(s, prev)))
       .catch(() => {});
 
     void restoreCustomerSession()
       .then((res) => {
         if (res && res.ok && res.customer) {
-          setCoinsDashboard(res);
-          setPublicCoinSettings(res.settings);
-          setLoggedInPhone((prev) => prev || res.customer.phone);
-          try {
-            localStorage.setItem(STORAGE_KEYS.authPhone, res.customer.phone);
-          } catch {
-            // Ignore storage errors
+          setCoinsDashboard((prev) =>
+            normalizeCoinsDashboard(res, prev?.settings ?? DEFAULT_COIN_SETTINGS, prev)
+          );
+          if (res?.settings) {
+            setPublicCoinSettings((prev) => normalizeCoinSettings(res.settings, prev));
+          }
+          const restoredPhone = res?.customer?.phone?.trim();
+          if (restoredPhone) {
+            setLoggedInPhone((prev) => prev || restoredPhone);
+            try {
+              localStorage.setItem(STORAGE_KEYS.authPhone, restoredPhone);
+            } catch {
+              // Ignore storage errors
+            }
           }
         }
       })
@@ -928,8 +1047,10 @@ export function App() {
       }
     }
 
-    return merged.sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
-  }, [bookings, dispatches, legacyBookings, statusRank]);
+    return merged
+      .filter((b) => !(isTestBookingRecord(b) && isBookingCleared(b, clearedTestKeysSet)))
+      .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
+  }, [bookings, dispatches, legacyBookings, statusRank, clearedTestKeysSet]);
 
   const liveTrackingBooking = useMemo(() => {
     if (!trackingBooking) return null;
@@ -1051,6 +1172,7 @@ export function App() {
     return Array.from(combinedByKey.values())
       .filter((d) => {
         if (!d || typeof d !== 'object') return false;
+        if (isTestBookingRecord(d) && isBookingCleared(d, clearedTestKeysSet)) return false;
         if (effectiveRole === 'all') return true;
         return effectiveRole === 'technician'
           ? d.bookingType === 'service'
@@ -1066,6 +1188,7 @@ export function App() {
     livePendingBookingsDispatches,
     syncedBookings,
     statusRank,
+    clearedTestKeysSet,
   ]);
 
   const myPartnerDispatches = useMemo(() => {
@@ -1143,6 +1266,7 @@ export function App() {
     return Array.from(byKey.values())
       .filter((d) => {
         if (!d || typeof d !== 'object') return false;
+        if (isTestBookingRecord(d) && isBookingCleared(d, clearedTestKeysSet)) return false;
         if (!isDualRoleTestSession || testPortalRole === 'all') return true;
         return testPortalRole === 'technician'
           ? d.bookingType === 'service'
@@ -1158,6 +1282,7 @@ export function App() {
     isDualRoleTestSession,
     testPortalRole,
     statusRank,
+    clearedTestKeysSet,
   ]);
 
   const myPartnerBookings = useMemo(() => {
@@ -1165,13 +1290,14 @@ export function App() {
     return syncedBookings.filter(
       (b) =>
         Boolean(b && typeof b === 'object') &&
+        !(isTestBookingRecord(b) && isBookingCleared(b, clearedTestKeysSet)) &&
         (b.acceptedByUid === partnerSession.uid ||
           b.acceptedByPartnerId === partnerSession.partnerId ||
           (isDualRoleTestSession &&
             (b.acceptedByPartnerId === PARTNER_TEST_ID ||
               b.acceptedByPartnerId === PARTNER_TEST_TECH_ID)))
     );
-  }, [isDeliveryPortal, syncedBookings, partnerSession, isDualRoleTestSession]);
+  }, [isDeliveryPortal, syncedBookings, partnerSession, isDualRoleTestSession, clearedTestKeysSet]);
 
   const requestOpenBooking = useCallback(
     (prefill: BookingModalPrefill) => {
@@ -1243,14 +1369,18 @@ export function App() {
 
   const handleOtpAuthComplete = useCallback(
     (res: VerifyCustomerOtpResponse) => {
-      setCoinsDashboard(res);
-      setPublicCoinSettings(res.settings);
+      setCoinsDashboard((prev) =>
+        normalizeCoinsDashboard(res, prev?.settings ?? DEFAULT_COIN_SETTINGS, prev)
+      );
+      if (res?.settings) {
+        setPublicCoinSettings((prev) => normalizeCoinSettings(res.settings, prev));
+      }
       clearCapturedReferralCode();
       setPendingRefCode('');
-      if (res.newlyAwardedPopups && res.newlyAwardedPopups.length > 0) {
+      if (Array.isArray(res?.newlyAwardedPopups) && res.newlyAwardedPopups.length > 0) {
         setCoinPopupQueue((prev) => [...prev, ...res.newlyAwardedPopups]);
       }
-      if (res.referralRejectedReason) {
+      if (res?.referralRejectedReason) {
         showToast(res.referralRejectedReason);
       }
     },
@@ -1346,10 +1476,14 @@ export function App() {
             originalAmount: rawOriginalAmount,
             redeemCoins: requestedRedeemCoins,
           });
-          verifiedAmount = prepared.order.finalAmount;
-          verifiedCoinsRedeemed = prepared.order.coinsRedeemed;
-          verifiedCoinDiscountInr = prepared.order.coinDiscountInr;
-          setCoinsDashboard(prepared.summary);
+          verifiedAmount = prepared?.order?.finalAmount ?? verifiedAmount;
+          verifiedCoinsRedeemed = prepared?.order?.coinsRedeemed ?? 0;
+          verifiedCoinDiscountInr = prepared?.order?.coinDiscountInr ?? 0;
+          if (prepared?.summary) {
+            setCoinsDashboard((prev) =>
+              normalizeCoinsDashboard(prepared.summary, publicCoinSettings, prev)
+            );
+          }
         } catch (prepErr) {
           if (requestedRedeemCoins > 0) {
             throw prepErr;
@@ -1465,7 +1599,7 @@ export function App() {
           ? `${t.bookingSuccessToast} (-₹${verifiedCoinDiscountInr} · ${verifiedCoinsRedeemed} Coins)`
           : t.bookingSuccessToast
       );
-      void refreshCoinsDashboard();
+      void refreshCoinsDashboard().catch(() => {});
     } catch (err) {
       if (verifiedCoinsRedeemed > 0) {
         void rollbackBookingRedemption(bookingRef.id)
@@ -1753,6 +1887,161 @@ export function App() {
       setIsSubmittingRating(false);
     }
   };
+
+  const [isClearingTestBookings, setIsClearingTestBookings] = useState(false);
+
+  const handleClearTestBookings = useCallback(
+    async (scope: 'partner' | 'orders') => {
+      const candidates: Array<Booking | CourierDispatch> =
+        scope === 'orders'
+          ? [
+              ...myBookings,
+              ...(lastConfirmedBooking && isTestBookingRecord(lastConfirmedBooking)
+                ? [lastConfirmedBooking]
+                : []),
+            ]
+          : [...availableDispatches, ...myPartnerDispatches, ...myPartnerBookings];
+
+      const testItems = candidates.filter(
+        (item) => isTestBookingRecord(item) && !isBookingCleared(item, clearedTestKeysSet)
+      );
+
+      if (testItems.length === 0) {
+        showToast(
+          lang === 'te'
+            ? 'క్లియర్ చేయడానికి టెస్ట్ బుకింగ్‌లు ఏవీ లేవు. అసలు ఆర్డర్లు సురక్షితంగా ఉన్నాయి.'
+            : 'No test bookings found to clear. Production orders are untouched.'
+        );
+        return;
+      }
+
+      setIsClearingTestBookings(true);
+      try {
+        const addedKeys = new Set<string>();
+        const uniqueTargets = new Map<
+          string,
+          {bookingId?: string; docId?: string; orderNumber?: number; status?: BookingStatus}
+        >();
+
+        for (const item of testItems) {
+          for (const k of getBookingMatchKeys(item)) {
+            addedKeys.add(k);
+          }
+          const primaryKey =
+            item.bookingId || item.docId || String(item.orderNumber ?? (item as Booking).id ?? '');
+          if (primaryKey && !uniqueTargets.has(primaryKey)) {
+            uniqueTargets.set(primaryKey, {
+              bookingId: item.bookingId || item.docId,
+              docId: item.docId,
+              orderNumber:
+                typeof item.orderNumber === 'number'
+                  ? item.orderNumber
+                  : typeof (item as Booking).id === 'number'
+                    ? (item as Booking).id
+                    : undefined,
+              status: item.status,
+            });
+          }
+        }
+
+        const nextKeys = Array.from(new Set([...clearedTestKeys, ...addedKeys]));
+        setClearedTestKeys(nextKeys);
+        try {
+          localStorage.setItem(STORAGE_KEYS.clearedTestBookings, JSON.stringify(nextKeys));
+        } catch {
+          // Ignore storage errors
+        }
+
+        const clearFilterSet = new Set(nextKeys);
+        setBookings((prev) =>
+          prev.filter((b) => !(isTestBookingRecord(b) && isBookingCleared(b, clearFilterSet)))
+        );
+        setLegacyBookings((prev) =>
+          prev.filter((b) => !(isTestBookingRecord(b) && isBookingCleared(b, clearFilterSet)))
+        );
+        setDispatches((prev) =>
+          prev.filter((d) => !(isTestBookingRecord(d) && isBookingCleared(d, clearFilterSet)))
+        );
+        setLivePendingBookingsDispatches((prev) =>
+          prev.filter((d) => !(isTestBookingRecord(d) && isBookingCleared(d, clearFilterSet)))
+        );
+        setLiveMyLegacyDispatches((prev) =>
+          prev.filter((d) => !(isTestBookingRecord(d) && isBookingCleared(d, clearFilterSet)))
+        );
+
+        if (
+          lastConfirmedBooking &&
+          isTestBookingRecord(lastConfirmedBooking) &&
+          isBookingCleared(lastConfirmedBooking, clearFilterSet)
+        ) {
+          setLastConfirmedBooking(null);
+        }
+
+        const isAdminSignedIn = Boolean(
+          auth.currentUser?.emailVerified &&
+            auth.currentUser?.email?.toLowerCase() === 'guddetisridhar817@gmail.com'
+        );
+
+        await Promise.allSettled(
+          Array.from(uniqueTargets.values()).map(async (target) => {
+            const validId = (val?: string) => Boolean(val && /^[a-zA-Z0-9_\-]{1,128}$/.test(val));
+            if (isAdminSignedIn) {
+              const idsToDelete = new Set<string>();
+              if (validId(target.docId)) idsToDelete.add(target.docId!);
+              if (validId(target.bookingId)) idsToDelete.add(target.bookingId!);
+              await Promise.allSettled(
+                Array.from(idsToDelete).flatMap((id) => [
+                  deleteDoc(doc(db, SSPART_BOOKINGS_COLLECTION, id)),
+                  deleteDoc(doc(db, BOOKINGS_COLLECTION, id)),
+                  deleteDoc(doc(db, SSPART_COURIER_DISPATCH_COLLECTION, id)),
+                ])
+              );
+              return;
+            }
+            if (
+              target.status === 'pending' ||
+              target.status === 'available' ||
+              target.status === 'searching_rider'
+            ) {
+              await commitLifecycleUpdate(
+                target.bookingId || target.docId || '',
+                target.docId,
+                target.orderNumber,
+                {
+                  status: 'cancelled',
+                  updatedAt: serverTimestamp(),
+                  updatedAtMs: Date.now(),
+                }
+              );
+            }
+          })
+        );
+
+        playSoundEffect('success');
+        const clearedCount = uniqueTargets.size || testItems.length;
+        showToast(
+          lang === 'te'
+            ? `${clearedCount} టెస్ట్ బుకింగ్‌లు క్లియర్ చేయబడ్డాయి. అసలు ఆర్డర్లు సురక్షితంగా ఉన్నాయి.`
+            : `Cleared ${clearedCount} test booking(s). Real production orders are untouched.`
+        );
+      } catch (err) {
+        console.warn('Clear test bookings warning:', err);
+      } finally {
+        setIsClearingTestBookings(false);
+      }
+    },
+    [
+      myBookings,
+      lastConfirmedBooking,
+      availableDispatches,
+      myPartnerDispatches,
+      myPartnerBookings,
+      clearedTestKeys,
+      clearedTestKeysSet,
+      lang,
+      showToast,
+    ]
+  );
 
   const handleSaveProfile = (nextProfile: UserProfile) => {
     setUserProfile(nextProfile);
@@ -2760,7 +3049,7 @@ export function App() {
                 <Coins className="w-3.5 h-3.5 text-amber-600" />
                 <span>
                   {t.coinsNavLabel}
-                  {loggedInPhone ? ` (${coinsDashboard?.wallet.balance ?? 0})` : ''}
+                  {loggedInPhone ? ` (${coinsDashboard?.wallet?.balance ?? 0})` : ''}
                 </span>
               </button>
               <button
@@ -2894,6 +3183,8 @@ export function App() {
             authTabRequest={partnerAuthTabRequest}
             testPortalRole={testPortalRole}
             onChangeTestPortalRole={setTestPortalRole}
+            onClearTestBookings={() => handleClearTestBookings('partner')}
+            isClearingTestBookings={isClearingTestBookings}
           />
         ) : (
           <>
@@ -2901,10 +3192,10 @@ export function App() {
               <HomeView
                 lang={lang}
                 loggedInPhone={loggedInPhone}
-                coinsBalance={coinsDashboard?.wallet.balance ?? 0}
-                welcomeBonusCoins={publicCoinSettings.welcomeBonusCoins}
-                conversionCoins={publicCoinSettings.conversionCoins}
-                conversionDiscountInr={publicCoinSettings.conversionDiscountInr}
+                coinsBalance={coinsDashboard?.wallet?.balance ?? 0}
+                welcomeBonusCoins={publicCoinSettings?.welcomeBonusCoins ?? 20}
+                conversionCoins={publicCoinSettings?.conversionCoins ?? 60}
+                conversionDiscountInr={publicCoinSettings?.conversionDiscountInr ?? 20}
                 onSelectService={handleSelectService}
                 onOpenCourierFlow={() => setShowSpotCourierModal(true)}
                 onOpenTechnicians={() => setView('technicians')}
@@ -2966,6 +3257,8 @@ export function App() {
                 onTrackBooking={(b) => setTrackingBooking(b)}
                 onRebook={(svc) => handleSelectService(svc)}
                 onExploreServices={() => setView('customer')}
+                onClearTestBookings={() => handleClearTestBookings('orders')}
+                isClearingTestBookings={isClearingTestBookings}
               />
             )}
 
@@ -2975,8 +3268,8 @@ export function App() {
                 profile={userProfile}
                 savedAddresses={savedAddresses}
                 loggedInPhone={loggedInPhone}
-                coinsBalance={coinsDashboard?.wallet.balance ?? 0}
-                referralCode={coinsDashboard?.customer.referralCode ?? ''}
+                coinsBalance={coinsDashboard?.wallet?.balance ?? 0}
+                referralCode={coinsDashboard?.customer?.referralCode ?? ''}
                 onSaveProfile={handleSaveProfile}
                 onAddAddress={handleAddAddress}
                 onRemoveAddress={handleRemoveAddress}
@@ -3237,9 +3530,9 @@ export function App() {
             userProfile={userProfile}
             savedAddresses={savedAddresses}
             loggedInPhone={loggedInPhone}
-            walletBalance={coinsDashboard?.wallet.balance ?? 0}
-            conversionCoins={publicCoinSettings.conversionCoins}
-            conversionDiscountInr={publicCoinSettings.conversionDiscountInr}
+            walletBalance={coinsDashboard?.wallet?.balance ?? 0}
+            conversionCoins={publicCoinSettings?.conversionCoins ?? 60}
+            conversionDiscountInr={publicCoinSettings?.conversionDiscountInr ?? 20}
             isSubmitting={isSubmittingBooking}
             onClose={() => setBookingPrefill(null)}
             onConfirm={handleConfirmBooking}
@@ -3262,7 +3555,7 @@ export function App() {
           <CoinsPopupModal
             lang={lang}
             popup={coinPopupQueue[0] ?? null}
-            walletBalance={coinsDashboard?.wallet.balance ?? 0}
+            walletBalance={coinsDashboard?.wallet?.balance ?? 0}
             onClose={() => setCoinPopupQueue((prev) => prev.slice(1))}
             onViewWallet={() => setView('coins')}
             onInviteFriends={() => setView('referrals')}

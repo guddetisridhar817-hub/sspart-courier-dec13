@@ -292,12 +292,13 @@ export function BookingModal({
       : 1;
   const extraKm = effectiveDistKm > 3 ? Math.ceil(effectiveDistKm - 3) : 0;
   const rawFareAmount = isCourier ? calculateCourierFare(effectiveDistKm, courierMode) : 199;
-  const safeConvCoins = Math.max(1, conversionCoins);
-  const safeConvDiscount = Math.max(1, conversionDiscountInr);
+  const safeWalletBalance = Math.max(0, Number(walletBalance ?? 0) || 0);
+  const safeConvCoins = Math.max(1, Number(conversionCoins ?? 60) || 60);
+  const safeConvDiscount = Math.max(1, Number(conversionDiscountInr ?? 20) || 20);
   const maxRedeemUnits =
     isCourier && loggedInPhone
       ? Math.min(
-          Math.floor(Math.max(0, walletBalance) / safeConvCoins),
+          Math.floor(safeWalletBalance / safeConvCoins),
           Math.floor(rawFareAmount / safeConvDiscount)
         )
       : 0;
