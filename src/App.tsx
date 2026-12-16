@@ -9,7 +9,6 @@ import {
   Headphones,
   Home,
   Languages,
-  LayoutGrid,
   Phone,
   ShieldCheck,
   User,
@@ -3075,18 +3074,6 @@ export function App() {
           </div>
         </div>
       </footer>
-
-      {!isDeliveryPortal && view !== 'admin' && !anyModalOpen && (
-        <button
-          type="button"
-          onClick={() => setShowMenuModal(true)}
-          aria-label={lang === 'te' ? 'మెనూ & అన్ని సేవలు' : 'Menu & All Services'}
-          className="menu-fab-pulse fixed right-4 bottom-24 lg:bottom-7 z-40 min-h-[48px] px-4 py-2.5 rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white text-xs font-extrabold shadow-[0_12px_30px_-6px_rgba(37,99,235,0.65)] inline-flex items-center gap-2 cursor-pointer tap-spring"
-        >
-          <LayoutGrid className="w-4 h-4" />
-          <span>{lang === 'te' ? 'అన్ని సేవలు' : 'All Services'}</span>
-        </button>
-      )}
 
       {!isDeliveryPortal && (
         <nav
