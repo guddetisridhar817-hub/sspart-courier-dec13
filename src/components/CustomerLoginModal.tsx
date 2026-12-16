@@ -2,8 +2,10 @@ import {useEffect, useState, type FormEvent} from 'react';
 import {
   CheckCircle2,
   Gift,
+  KeyRound,
   LoaderCircle,
   LogOut,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
   X,
@@ -13,6 +15,8 @@ import {translations} from '../i18n';
 import type {Lang, UserProfile} from '../types';
 import {
   previewReferralCode,
+  sendCustomerOtp,
+  verifyCustomerOtp,
   type VerifyCustomerOtpResponse,
 } from '../utils/coinsApi';
 import {BrandLogo} from './BrandLogo';
@@ -53,6 +57,9 @@ export function CustomerLoginModal({
     referrerFirstName?: string;
     welcomeBonusCoins?: number;
   } | null>(null);
+  const [otpStep, setOtpStep] = useState(false);
+  const [otpInput, setOtpInput] = useState('');
+  const [devOtpPreview, setDevOtpPreview] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [changingNumber, setChangingNumber] = useState(false);
@@ -81,23 +88,25 @@ export function CustomerLoginModal({
     };
   }, [referralInput]);
 
+  const mapAuthError = (err: unknown): string => {
+    if (err instanceof Error && err.message) return err.message;
+    return t.wrongOtpMsg;
+  };
+
   const completeVerifiedSession = async (
+    res: VerifyCustomerOtpResponse,
     digits: string,
     cleanName: string,
-    isDeveloperBypass: boolean,
-    uid?: string
+    isDeveloperBypass: boolean
   ) => {
     if (onOtpAuthComplete) {
-      await onOtpAuthComplete({
-        ok: true,
-        phone: digits,
-        name: cleanName,
-        uid,
-        isDeveloperBypass,
-      } as unknown as VerifyCustomerOtpResponse);
+      await onOtpAuthComplete(res);
     }
     await onLoginSuccess({phone: digits, name: cleanName, isDeveloperBypass});
     setChangingNumber(false);
+    setOtpStep(false);
+    setOtpInput('');
+    setDevOtpPreview('');
   };
 
   const handleDeveloperLogin = async () => {
@@ -105,21 +114,22 @@ export function CustomerLoginModal({
     setSubmitting(true);
     const cleanName = nameInput.trim() || 'S Spot Developer';
     try {
-      await completeVerifiedSession(CARE_DEV_PHONE, cleanName, true);
+      const res = await verifyCustomerOtp({
+        phone: CARE_DEV_PHONE,
+        otp: '000000',
+        name: cleanName,
+        referralCode: referralInput.trim().toUpperCase() || undefined,
+        isDeveloperBypass: true,
+      });
+      await completeVerifiedSession(res, CARE_DEV_PHONE, cleanName, true);
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error && err.message
-          ? err.message
-          : lang === 'te'
-            ? 'లాగిన్ చేయడంలో సమస్య వచ్చింది. మళ్లీ ప్రయత్నించండి.'
-            : 'Unable to sign in right now. Please try again.'
-      );
+      setErrorMsg(mapAuthError(err));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleDirectRegisterLogin = async (e: FormEvent) => {
+  const handleSendOtpSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const digits = phoneInput.replace(/\D/g, '').slice(-10);
     if (digits === CARE_DEV_PHONE) {
@@ -138,16 +148,54 @@ export function CustomerLoginModal({
     setErrorMsg('');
     setSubmitting(true);
     try {
-      const syntheticUid = `cust_${digits}`;
-      await completeVerifiedSession(digits, cleanName, false, syntheticUid);
+      const res = await sendCustomerOtp(digits);
+      setDevOtpPreview(res.devOtpPreview || '');
+      setOtpStep(true);
+      setOtpInput('');
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error && err.message
-          ? err.message
-          : lang === 'te'
-            ? 'రిజిస్టర్/లాగిన్ చేయడంలో సమస్య వచ్చింది. మళ్లీ ప్రయత్నించండి.'
-            : 'Unable to continue right now. Please try again.'
-      );
+      setErrorMsg(mapAuthError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerifyOtpSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const digits = phoneInput.replace(/\D/g, '').slice(-10);
+    const cleanName = nameInput.trim() || 'S Spot Customer';
+    const cleanOtp = otpInput.replace(/\D/g, '').slice(0, 6);
+    if (cleanOtp.length !== 6) {
+      setErrorMsg(t.invalidOtpFormatMsg);
+      return;
+    }
+    setErrorMsg('');
+    setSubmitting(true);
+    try {
+      const res = await verifyCustomerOtp({
+        phone: digits,
+        otp: cleanOtp,
+        name: cleanName,
+        referralCode: referralInput.trim().toUpperCase() || undefined,
+      });
+      await completeVerifiedSession(res, digits, cleanName, false);
+    } catch (err) {
+      setErrorMsg(mapAuthError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    const digits = phoneInput.replace(/\D/g, '').slice(-10);
+    if (digits.length !== 10) return;
+    setErrorMsg('');
+    setSubmitting(true);
+    try {
+      const res = await sendCustomerOtp(digits);
+      setDevOtpPreview(res.devOtpPreview || '');
+      setOtpInput('');
+    } catch (err) {
+      setErrorMsg(mapAuthError(err));
     } finally {
       setSubmitting(false);
     }
@@ -199,8 +247,11 @@ export function CustomerLoginModal({
                 type="button"
                 onClick={() => {
                   setChangingNumber(true);
+                  setOtpStep(false);
                   setNameInput('');
                   setPhoneInput('');
+                  setOtpInput('');
+                  setDevOtpPreview('');
                   setErrorMsg('');
                 }}
                 className="min-h-[46px] flex-1 px-4 py-2.5 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-bold shadow-[0_10px_22px_-8px_rgba(37,99,235,0.45)] transition-colors whitespace-nowrap tap-spring cursor-pointer"
@@ -230,8 +281,98 @@ export function CustomerLoginModal({
               </button>
             )}
           </div>
+        ) : otpStep ? (
+          <form onSubmit={handleVerifyOtpSubmit} className="space-y-4">
+            <div className="flex items-center gap-3 mb-1 pr-8">
+              <BrandLogo className="w-12 h-12 border border-slate-200/80 shadow-2xs shrink-0" />
+              <div className="min-w-0">
+                <h1 className="text-lg font-extrabold text-slate-900 leading-tight">
+                  {t.loginOtpCodeLabel}
+                </h1>
+                <p className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
+                  +91 {phoneInput} · {nameInput.trim()}
+                </p>
+              </div>
+            </div>
+
+            {devOtpPreview && (
+              <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-center space-y-1">
+                <p className="text-[11px] font-semibold text-amber-900">
+                  {lang === 'te' ? 'మొబైల్ OTP (Verification Preview):' : 'Verification OTP Preview:'}
+                </p>
+                <p className="font-mono text-lg font-black tracking-[0.35em] text-amber-950">
+                  {devOtpPreview}
+                </p>
+              </div>
+            )}
+
+            {errorMsg && (
+              <div
+                role="alert"
+                className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800"
+              >
+                {errorMsg}
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="login-otp-code" className="block text-sm font-semibold text-slate-800 mb-1.5">
+                {t.enterOtpLabel}
+              </label>
+              <div className="relative">
+                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="login-otp-code"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={6}
+                  autoFocus
+                  value={otpInput}
+                  onChange={(e) => {
+                    setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    if (errorMsg) setErrorMsg('');
+                  }}
+                  placeholder={t.otpPlaceholder}
+                  className="w-full h-12 pl-10 pr-4 rounded-2xl bg-slate-50/80 border border-slate-200 text-center text-lg font-mono font-bold tracking-[0.3em] tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full min-h-[50px] px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-bold shadow-[0_12px_24px_-8px_rgba(5,150,105,0.45)] transition-colors inline-flex items-center justify-center gap-2 tap-spring cursor-pointer"
+            >
+              {submitting && <LoaderCircle className="w-4 h-4 animate-spin" />}
+              <span>{t.loginVerifyOtpBtn}</span>
+            </button>
+
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleResendOtp()}
+                className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-[#2563EB] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{t.resendOtpBtn}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOtpStep(false);
+                  setOtpInput('');
+                  setDevOtpPreview('');
+                  setErrorMsg('');
+                }}
+                className="min-h-[40px] px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 underline cursor-pointer"
+              >
+                {t.changeNumberBtn}
+              </button>
+            </div>
+          </form>
         ) : (
-          <form onSubmit={handleDirectRegisterLogin} className="space-y-4">
+          <form onSubmit={handleSendOtpSubmit} className="space-y-4">
             <div className="flex items-center gap-3 mb-2 pr-8">
               <BrandLogo className="w-12 h-12 border border-slate-200/80 shadow-2xs shrink-0" />
               <div className="min-w-0">
@@ -248,8 +389,8 @@ export function CustomerLoginModal({
               <Gift className="w-4 h-4 text-amber-600 shrink-0" />
               <span>
                 {lang === 'te'
-                  ? 'కొత్త కస్టమర్లకు రిజిస్ట్రేషన్ పూర్తయిన వెంటనే 20 వెల్‌కమ్ కాయిన్స్ క్రెడిట్ అవుతాయి!'
-                  : 'New customers receive 20 Welcome Coins right after signing up!'}
+                  ? 'కొత్త కస్టమర్లకు OTP వెరిఫికేషన్ తర్వాత 20 వెల్‌కమ్ కాయిన్స్ వెంటనే క్రెడిట్ అవుతాయి!'
+                  : 'New customers receive 20 Welcome Coins right after Mobile OTP verification!'}
               </span>
             </div>
 
@@ -336,7 +477,7 @@ export function CustomerLoginModal({
                   <span>
                     {referralHint.valid
                       ? lang === 'te'
-                        ? `చెల్లుబాటు అయ్యే కోడ్ (${referralHint.referrerFirstName}) — రిజిస్ట్రేషన్ తర్వాత మీకు ${referralHint.welcomeBonusCoins ?? 20} కాయిన్స్!`
+                        ? `చెల్లుబాటు అయ్యే కోడ్ (${referralHint.referrerFirstName}) — OTP తర్వాత మీకు ${referralHint.welcomeBonusCoins ?? 20} కాయిన్స్!`
                         : `Valid code from ${referralHint.referrerFirstName} — you earn ${referralHint.welcomeBonusCoins ?? 20} Welcome Coins!`
                       : lang === 'te'
                         ? 'రెఫరల్ కోడ్ సరిపోలలేదు (మీరు కోడ్ లేకుండా కూడా కొనసాగవచ్చు).'
@@ -352,9 +493,7 @@ export function CustomerLoginModal({
               className="w-full min-h-[50px] px-5 py-3 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-sm font-bold shadow-[0_12px_24px_-8px_rgba(37,99,235,0.45)] transition-colors inline-flex items-center justify-center gap-2 tap-spring cursor-pointer"
             >
               {submitting && <LoaderCircle className="w-4 h-4 animate-spin" />}
-              <span>
-                {lang === 'te' ? 'రిజిస్టర్ / లాగిన్ అవ్వండి' : 'Register / Continue'}
-              </span>
+              <span>{t.loginSendOtpBtn}</span>
             </button>
 
             <div className="pt-2 border-t border-slate-200/80">
@@ -373,6 +512,6 @@ export function CustomerLoginModal({
       </section>
     </div>
   );
-}
+                                }
 
 
