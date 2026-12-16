@@ -42,7 +42,7 @@ export default defineConfig(() => {
               purpose: 'any',
             },
             {
-              src: '/assets/aistudio/pwa-maskable-512x512_225e0621.png',
+              src: '/pwa-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',

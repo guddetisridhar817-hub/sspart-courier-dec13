@@ -150,9 +150,10 @@ export function CareAdminView({
     };
 
     const map = new Map<string, CustomerRecord>();
-    for (const c of customers) {
-      const cleanPhone = normalizePhone(c.phone);
-      const cleanName = c.name.trim();
+    for (const c of Array.isArray(customers) ? customers : []) {
+      if (!c || typeof c !== 'object') continue;
+      const cleanPhone = normalizePhone(c.phone || '');
+      const cleanName = (c.name || '').trim();
       const cleanEmail = (c.email ?? '').trim();
       if (
         !(
@@ -413,14 +414,21 @@ export function CareAdminView({
     s === 'accepted' || s === 'picked_up' || s === 'out_for_delivery';
   const isCompletedStatus = (s: BookingStatus) => s === 'delivered' || s === 'completed';
 
-  const pendingCount = bookings.filter((b) => isPendingStatus(b.status)).length;
-  const acceptedCount = bookings.filter((b) => isAcceptedStatus(b.status)).length;
-  const completedCount = bookings.filter((b) => isCompletedStatus(b.status)).length;
-  const pendingPartnersCount = partners.filter((p) => p.status === 'pending').length;
-  const pendingTechsCount = technicians.filter((tech) => tech.status === 'pending').length;
+  const safeBookings = (Array.isArray(bookings) ? bookings : []).filter(
+    (b): b is Booking => Boolean(b && typeof b === 'object')
+  );
+  const pendingCount = safeBookings.filter((b) => isPendingStatus(b.status)).length;
+  const acceptedCount = safeBookings.filter((b) => isAcceptedStatus(b.status)).length;
+  const completedCount = safeBookings.filter((b) => isCompletedStatus(b.status)).length;
+  const pendingPartnersCount = (Array.isArray(partners) ? partners : []).filter(
+    (p) => Boolean(p && typeof p === 'object') && p.status === 'pending'
+  ).length;
+  const pendingTechsCount = (Array.isArray(technicians) ? technicians : []).filter(
+    (tech) => Boolean(tech && typeof tech === 'object') && tech.status === 'pending'
+  ).length;
   const techRegistrationUrl = getTechnicianRegistrationShareUrl();
 
-  const filteredBookings = bookings.filter((b) => {
+  const filteredBookings = safeBookings.filter((b) => {
     const matchesStatus =
       statusFilter === 'all' ||
       (statusFilter === 'pending' && isPendingStatus(b.status)) ||
@@ -429,11 +437,11 @@ export function CareAdminView({
     const q = searchTerm.trim().toLowerCase();
     const matchesQuery =
       !q ||
-      b.customer.toLowerCase().includes(q) ||
-      b.phone.includes(q) ||
-      b.address.toLowerCase().includes(q) ||
-      b.serviceEn.toLowerCase().includes(q) ||
-      b.serviceTe.toLowerCase().includes(q);
+      (b.customer || '').toLowerCase().includes(q) ||
+      (b.phone || '').includes(q) ||
+      (b.address || '').toLowerCase().includes(q) ||
+      (b.serviceEn || '').toLowerCase().includes(q) ||
+      (b.serviceTe || '').toLowerCase().includes(q);
     return matchesStatus && matchesQuery;
   });
 
@@ -584,7 +592,11 @@ export function CareAdminView({
               <button
                 type="button"
                 onClick={() =>
-                  onUpdateStatus(activeAlertBooking.id, 'accepted', activeAlertBooking.docId)
+                  onUpdateStatus(
+                    activeAlertBooking?.id ?? 0,
+                    'accepted',
+                    activeAlertBooking?.docId ?? activeAlertBooking?.bookingId
+                  )
                 }
                 className="min-h-[42px] px-4 py-2 rounded-xl bg-white text-rose-700 hover:bg-rose-50 text-xs font-bold whitespace-nowrap"
               >
@@ -832,7 +844,7 @@ export function CareAdminView({
             <div className="rounded-2xl bg-[#0F172A] text-white p-4 sm:p-5 shadow-xs">
               <p className="text-xs text-slate-300">{t.totalLeads}</p>
               <p className="font-mono text-2xl sm:text-3xl font-extrabold tabular-nums mt-1">
-                {bookings.length}
+                {safeBookings.length}
               </p>
             </div>
             <div className="dashboard-stat-card p-4 sm:p-5">
@@ -1489,7 +1501,10 @@ export function CareAdminView({
               </div>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {filteredBookings.map((booking) => {
+                {filteredBookings.map((booking, idx) => {
+                  if (!booking || typeof booking !== 'object') return null;
+                  const bookingOrderId = booking?.id ?? booking?.orderNumber ?? idx;
+                  const bookingDocKey = booking?.docId ?? booking?.bookingId;
                   const isCourier = booking.type === 'courier';
                   const toneClass = isPendingStatus(booking.status)
                     ? 'bg-amber-50/50 border-amber-300'
@@ -1500,7 +1515,7 @@ export function CareAdminView({
                         : 'bg-white border-slate-200';
                   return (
                     <article
-                      key={booking.id}
+                      key={bookingDocKey || bookingOrderId}
                       className={`rounded-2xl p-5 flex flex-col justify-between gap-4 border ${toneClass}`}
                     >
                       <div>
@@ -1529,7 +1544,7 @@ export function CareAdminView({
                                 >
                                   {isCourier ? 'Courier' : 'Service'}
                                 </span>{' '}
-                                · <span className="font-mono tabular-nums">#{booking.id}</span> ·{' '}
+                                · <span className="font-mono tabular-nums">#{bookingOrderId}</span> ·{' '}
                                 <span className="font-mono font-semibold tabular-nums text-slate-700">
                                   ₹{booking.estimatedAmount}
                                 </span>
@@ -1629,7 +1644,7 @@ export function CareAdminView({
                         {isPendingStatus(booking.status) && (
                           <button
                             type="button"
-                            onClick={() => onUpdateStatus(booking.id, 'accepted', booking.docId)}
+                            onClick={() => onUpdateStatus(bookingOrderId, 'accepted', bookingDocKey)}
                             className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-[#1D6FB8] hover:bg-[#1557b0] text-white text-xs font-semibold transition-colors whitespace-nowrap"
                           >
                             {t.acceptBtn}
@@ -1638,7 +1653,7 @@ export function CareAdminView({
                         {(isPendingStatus(booking.status) || isAcceptedStatus(booking.status)) && (
                           <button
                             type="button"
-                            onClick={() => onUpdateStatus(booking.id, 'completed', booking.docId)}
+                            onClick={() => onUpdateStatus(bookingOrderId, 'completed', bookingDocKey)}
                             className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                           >
                             <Check className="w-3.5 h-3.5" />
@@ -1660,10 +1675,10 @@ export function CareAdminView({
                         </a>
                         <button
                           type="button"
-                          onClick={() => handleCopy(booking.id, booking.phone)}
+                          onClick={() => handleCopy(bookingOrderId, booking.phone)}
                           className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                         >
-                          {copiedId === booking.id ? (
+                          {copiedId === bookingOrderId ? (
                             <Check className="w-3.5 h-3.5 text-emerald-600" />
                           ) : (
                             <Copy className="w-3.5 h-3.5" />

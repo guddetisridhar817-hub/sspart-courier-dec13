@@ -262,7 +262,12 @@ export function buildBookingPayload(input: BookingCreateInput, ownerUid: string)
   const fareAmount = Math.max(0, Math.min(100000, Math.round(input.estimatedAmount)));
   const trackingId = clampStr(input.trackingId?.trim() || `SSP-${orderNumber}`, 64);
 
+  const cleanBookingId = input.bookingId?.trim()
+    ? clampStr(input.bookingId.trim(), FIELD_LIMITS.ownerUidMax)
+    : undefined;
+
   const payload: Record<string, unknown> = {
+    id: orderNumber,
     orderNumber,
     trackingId,
     ownerUid: cleanOwnerUid,
@@ -296,8 +301,8 @@ export function buildBookingPayload(input: BookingCreateInput, ownerUid: string)
     bookingEpoch: BOOKING_EPOCH,
   };
 
-  if (input.bookingId?.trim()) {
-    payload.bookingId = clampStr(input.bookingId.trim(), FIELD_LIMITS.ownerUidMax);
+  if (cleanBookingId) {
+    payload.bookingId = cleanBookingId;
   }
   if (input.pickupLocality?.trim()) {
     payload.pickupLocality = clampStr(input.pickupLocality, FIELD_LIMITS.localityMax);
@@ -377,6 +382,7 @@ export function buildLegacyBookingPayload(
   const fareAmount = Math.max(0, Math.min(100000, Math.round(input.estimatedAmount)));
 
   const payload: Record<string, unknown> = {
+    id: orderNumber,
     orderNumber,
     bookingId: clampStr(bookingId, FIELD_LIMITS.ownerUidMax),
     trackingId,
@@ -605,7 +611,8 @@ export function buildTechnicianPayload(input: {
 export function buildDispatchPayload(
   bookingId: string,
   input: BookingCreateInput,
-  ownerUid: string
+  ownerUid: string,
+  dispatchId?: string
 ): Record<string, unknown> {
   const cleanOwnerUid = clampStr(ownerUid, FIELD_LIMITS.ownerUidMax);
   if (!FIELD_LIMITS.ownerUidPattern.test(cleanOwnerUid)) {
@@ -622,10 +629,13 @@ export function buildDispatchPayload(
     clampStr(input.dropLocality || 'Hyderabad Drop', DISPATCH_LIMITS.localityMax) ||
     'Hyderabad Drop';
   const fareAmount = Math.max(30, Math.min(100000, Math.round(input.estimatedAmount)));
+  const cleanBookingId = clampStr(bookingId, FIELD_LIMITS.ownerUidMax);
+  const cleanDispatchId = clampStr(dispatchId?.trim() || cleanBookingId, FIELD_LIMITS.ownerUidMax);
 
   const payload: Record<string, unknown> = {
+    id: cleanDispatchId,
     orderNumber,
-    bookingId: clampStr(bookingId, FIELD_LIMITS.ownerUidMax),
+    bookingId: cleanBookingId,
     trackingId,
     ownerUid: cleanOwnerUid,
     customerName: cleanCustomer,
@@ -842,8 +852,13 @@ function normalizeBookingStatus(raw: unknown): BookingStatus {
   }
 }
 
-export function mapBookingDoc(snap: DocumentSnapshot): Booking {
-  const d = snap.data() ?? {};
+export function mapBookingDoc(snap?: DocumentSnapshot | null): Booking | null {
+  if (!snap || typeof snap.data !== 'function') return null;
+  const raw = snap.data();
+  if (!raw || typeof raw !== 'object') return null;
+  const d = raw as Record<string, unknown>;
+  const snapId = typeof snap.id === 'string' && snap.id.trim() ? snap.id.trim() : '';
+
   const ts = d.createdAt;
   const createdAtMs =
     readTimestampMs(ts) ?? (typeof d.createdAtMs === 'number' ? d.createdAtMs : Date.now());
@@ -856,7 +871,18 @@ export function mapBookingDoc(snap: DocumentSnapshot): Booking {
       : undefined;
 
   const orderNumber =
-    typeof d.orderNumber === 'number' ? d.orderNumber : Math.floor(1000 + (createdAtMs % 9000));
+    typeof d.orderNumber === 'number' && !Number.isNaN(d.orderNumber)
+      ? d.orderNumber
+      : typeof d.id === 'number' && !Number.isNaN(d.id)
+        ? d.id
+        : Math.floor(1000 + (createdAtMs % 9000));
+  const docId =
+    snapId ||
+    pickStr(d.docId, d.bookingId, typeof d.id === 'string' ? d.id : undefined) ||
+    `booking_${orderNumber}`;
+  const bookingId =
+    pickStr(d.bookingId, snapId, typeof d.id === 'string' ? d.id : undefined) || docId;
+
   const customerName = pickStr(d.customer, d.customerName) ?? 'Customer';
   const customerPhone = pickStr(d.phone, d.customerPhone) ?? '';
   const pickupLocality = pickStr(d.pickupLocality, d.pickup);
@@ -870,8 +896,8 @@ export function mapBookingDoc(snap: DocumentSnapshot): Booking {
 
   return {
     id: orderNumber,
-    docId: snap.id,
-    bookingId: pickStr(d.bookingId) ?? snap.id,
+    docId,
+    bookingId,
     trackingId: pickStr(d.trackingId) ?? `SSP-${orderNumber}`,
     orderNumber,
     ownerUid: typeof d.ownerUid === 'string' ? d.ownerUid : undefined,
@@ -924,11 +950,13 @@ export function mapBookingDoc(snap: DocumentSnapshot): Booking {
 }
 
 export function mapPartnerDoc(
-  snap: DocumentSnapshot,
+  snap?: DocumentSnapshot | null,
   defaultRole: 'partner' | 'technician' = 'partner'
 ): PartnerProfile | null {
+  if (!snap || typeof snap.data !== 'function') return null;
   const d = snap.data();
-  if (!d) return null;
+  if (!d || typeof d !== 'object') return null;
+  const snapId = typeof snap.id === 'string' ? snap.id : '';
   const createdAtMs =
     readTimestampMs(d.createdAt) ?? (typeof d.createdAtMs === 'number' ? d.createdAtMs : Date.now());
   const updatedAtMs = readTimestampMs(d.updatedAt) ?? createdAtMs;
@@ -942,8 +970,8 @@ export function mapPartnerDoc(
     d.role === 'technician' || defaultRole === 'technician' ? 'technician' : 'partner';
 
   return {
-    docId: snap.id,
-    uid: typeof d.uid === 'string' ? d.uid : snap.id,
+    docId: snapId,
+    uid: typeof d.uid === 'string' ? d.uid : snapId,
     partnerId: typeof d.partnerId === 'string' ? d.partnerId : '',
     role,
     name: typeof d.name === 'string' ? d.name : '',
@@ -971,9 +999,11 @@ export function mapPartnerDoc(
   };
 }
 
-export function mapCustomerDoc(snap: DocumentSnapshot): CustomerRecord | null {
+export function mapCustomerDoc(snap?: DocumentSnapshot | null): CustomerRecord | null {
+  if (!snap || typeof snap.data !== 'function') return null;
   const d = snap.data();
-  if (!d) return null;
+  if (!d || typeof d !== 'object') return null;
+  const snapId = typeof snap.id === 'string' ? snap.id : '';
   const lastActiveMs = readTimestampMs(d.lastActive) ?? Date.now();
   const createdAtMs = readTimestampMs(d.createdAt) ?? lastActiveMs;
   const rawSource = typeof d.source === 'string' ? d.source : 'app_open';
@@ -986,8 +1016,8 @@ export function mapCustomerDoc(snap: DocumentSnapshot): CustomerRecord | null {
       : 'app_open';
 
   return {
-    docId: snap.id,
-    uid: typeof d.uid === 'string' ? d.uid : snap.id,
+    docId: snapId,
+    uid: typeof d.uid === 'string' ? d.uid : snapId,
     name: typeof d.name === 'string' ? d.name : '',
     phone: typeof d.phone === 'string' ? d.phone : '',
     email: typeof d.email === 'string' ? d.email : '',
@@ -1002,15 +1032,29 @@ export function mapCustomerDoc(snap: DocumentSnapshot): CustomerRecord | null {
   };
 }
 
-export function mapDispatchDoc(snap: DocumentSnapshot): CourierDispatch {
-  const d = snap.data() ?? {};
+export function mapDispatchDoc(snap?: DocumentSnapshot | null): CourierDispatch | null {
+  if (!snap || typeof snap.data !== 'function') return null;
+  const raw = snap.data();
+  if (!raw || typeof raw !== 'object') return null;
+  const d = raw as Record<string, unknown>;
+  const snapId = typeof snap.id === 'string' && snap.id.trim() ? snap.id.trim() : '';
+
   const createdAtMs =
     readTimestampMs(d.createdAt) ?? (typeof d.createdAtMs === 'number' ? d.createdAtMs : Date.now());
   const rawMode = d.courierMode;
   const courierMode: CourierMode =
     rawMode === 'SameDayDelivery' || rawMode === 'Courier' ? rawMode : 'SpotDelivery';
   const orderNumber =
-    typeof d.orderNumber === 'number' ? d.orderNumber : Math.floor(1000 + (createdAtMs % 9000));
+    typeof d.orderNumber === 'number' && !Number.isNaN(d.orderNumber)
+      ? d.orderNumber
+      : Math.floor(1000 + (createdAtMs % 9000));
+  const docId =
+    snapId ||
+    pickStr(d.docId, typeof d.id === 'string' ? d.id : undefined, d.bookingId) ||
+    `dispatch_${orderNumber}`;
+  const bookingId =
+    pickStr(d.bookingId, snapId, typeof d.id === 'string' ? d.id : undefined) || docId;
+
   const pickupLocality =
     pickStr(d.pickupLocality, d.pickup, d.pickupAddress, d.address) ?? 'Hyderabad';
   const dropLocality =
@@ -1029,9 +1073,9 @@ export function mapDispatchDoc(snap: DocumentSnapshot): CourierDispatch {
           : 30;
 
   return {
-    docId: snap.id,
+    docId,
     orderNumber,
-    bookingId: pickStr(d.bookingId) ?? snap.id,
+    bookingId,
     trackingId: pickStr(d.trackingId) ?? `SSP-${orderNumber}`,
     ownerUid: typeof d.ownerUid === 'string' ? d.ownerUid : '',
     bookingType,

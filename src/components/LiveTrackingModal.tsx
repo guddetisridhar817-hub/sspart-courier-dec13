@@ -65,9 +65,9 @@ export function LiveTrackingModal({booking, lang, onClose}: LiveTrackingModalPro
           setPartner(null);
           return;
         }
-        const d = snap.data();
+        const d = snap.data() || {};
         setPartner({
-          uid: typeof d.uid === 'string' ? d.uid : snap.id,
+          uid: typeof d.uid === 'string' ? d.uid : snap?.id ?? partnerDocId,
           partnerId: typeof d.partnerId === 'string' ? d.partnerId : '',
           name: typeof d.name === 'string' ? d.name : '',
           phone: typeof d.phone === 'string' ? d.phone : '',
@@ -126,7 +126,7 @@ export function LiveTrackingModal({booking, lang, onClose}: LiveTrackingModalPro
     [partner?.lat, partner?.lng]
   );
 
-  const mapKey = booking?.docId || (booking ? String(booking.id) : '');
+  const mapKey = booking?.docId || booking?.bookingId || (booking?.id !== undefined ? String(booking.id) : '');
 
   useEffect(() => {
     if (!mapKey) return;
@@ -265,7 +265,7 @@ export function LiveTrackingModal({booking, lang, onClose}: LiveTrackingModalPro
                 id="customer-tracking-modal-title"
                 className="text-base sm:text-lg font-bold tracking-tight mt-1 truncate"
               >
-                {t.trackingModalTitle} (#SSP-{booking.id})
+                {t.trackingModalTitle} (#SSP-{booking?.id ?? booking?.orderNumber ?? ''})
               </h2>
               <p className="text-xs text-emerald-100 mt-0.5">{t.trackingModalSub}</p>
             </div>

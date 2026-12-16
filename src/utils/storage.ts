@@ -21,7 +21,17 @@ export const STORAGE_KEYS = {
 export function loadFromStorage<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed === null || parsed === undefined) return fallback;
+    if (Array.isArray(fallback)) {
+      if (!Array.isArray(parsed)) return fallback;
+      return parsed.filter((item) => item !== null && item !== undefined) as unknown as T;
+    }
+    if (typeof fallback === 'object' && fallback !== null) {
+      if (typeof parsed !== 'object' || Array.isArray(parsed)) return fallback;
+    }
+    return parsed as T;
   } catch {
     return fallback;
   }

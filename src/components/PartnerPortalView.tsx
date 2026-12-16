@@ -213,7 +213,9 @@ export function PartnerPortalView({
   const [showPendingInfo, setShowPendingInfo] = useState(false);
 
   const [leaveRequests, setLeaveRequests] = useState<PartnerLeaveEntry[]>(() =>
-    loadFromStorage<PartnerLeaveEntry[]>(STORAGE_KEYS.partnerLeaves, [])
+    loadFromStorage<PartnerLeaveEntry[]>(STORAGE_KEYS.partnerLeaves, []).filter(
+      (entry): entry is PartnerLeaveEntry => Boolean(entry && typeof entry === 'object' && entry.id)
+    )
   );
   const [leaveDate, setLeaveDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [leaveDuration, setLeaveDuration] = useState<'full_day' | 'half_day' | 'multiple_days'>(
@@ -287,31 +289,53 @@ export function PartnerPortalView({
   const isDeliveredDone = (status: CourierDispatch['status']) =>
     status === 'delivered' || status === 'completed';
 
-  const activeAcceptedDispatches = useMemo(
-    () => myDispatches.filter((d) => isAssignedActive(d.status)),
+  const safeMyDispatches = useMemo(
+    () =>
+      (Array.isArray(myDispatches) ? myDispatches : []).filter((d): d is CourierDispatch =>
+        Boolean(d && typeof d === 'object')
+      ),
     [myDispatches]
+  );
+  const safeAvailableDispatches = useMemo(
+    () =>
+      (Array.isArray(availableDispatches) ? availableDispatches : []).filter(
+        (d): d is CourierDispatch => Boolean(d && typeof d === 'object')
+      ),
+    [availableDispatches]
+  );
+  const safeAcceptedBookings = useMemo(
+    () =>
+      (Array.isArray(acceptedBookings) ? acceptedBookings : []).filter((b): b is Booking =>
+        Boolean(b && typeof b === 'object')
+      ),
+    [acceptedBookings]
+  );
+
+  const activeAcceptedDispatches = useMemo(
+    () => safeMyDispatches.filter((d) => isAssignedActive(d.status)),
+    [safeMyDispatches]
   );
   const activeCount = activeAcceptedDispatches.length;
   const completedCount = useMemo(
-    () => myDispatches.filter((d) => isDeliveredDone(d.status)).length,
-    [myDispatches]
+    () => safeMyDispatches.filter((d) => isDeliveredDone(d.status)).length,
+    [safeMyDispatches]
   );
   const totalEarnings = useMemo(
     () =>
-      myDispatches.reduce(
+      safeMyDispatches.reduce(
         (sum, d) =>
           isAssignedActive(d.status) || isDeliveredDone(d.status)
             ? sum + (d.estimatedAmount || 0)
             : sum,
         0
       ),
-    [myDispatches]
+    [safeMyDispatches]
   );
   const todayEarnings = useMemo(() => {
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
     const cutoff = startOfToday.getTime();
-    return myDispatches.reduce(
+    return safeMyDispatches.reduce(
       (sum, d) =>
         (isAssignedActive(d.status) || isDeliveredDone(d.status)) &&
         (d.createdAtMs ?? 0) >= cutoff
@@ -319,16 +343,16 @@ export function PartnerPortalView({
           : sum,
       0
     );
-  }, [myDispatches]);
+  }, [safeMyDispatches]);
   const myLeaveRequests = useMemo(() => {
     if (!partnerProfile?.uid) return [];
     return leaveRequests.filter((entry) => entry.partnerUid === partnerProfile.uid);
   }, [leaveRequests, partnerProfile?.uid]);
   const filteredMyDispatches = useMemo(() => {
-    if (bookingFilter === 'all') return myDispatches;
-    if (bookingFilter === 'accepted') return myDispatches.filter((d) => isAssignedActive(d.status));
-    return myDispatches.filter((d) => isDeliveredDone(d.status));
-  }, [myDispatches, bookingFilter]);
+    if (bookingFilter === 'all') return safeMyDispatches;
+    if (bookingFilter === 'accepted') return safeMyDispatches.filter((d) => isAssignedActive(d.status));
+    return safeMyDispatches.filter((d) => isDeliveredDone(d.status));
+  }, [safeMyDispatches, bookingFilter]);
 
   const isApprovedPartner = Boolean(isPartnerLoggedIn && partnerProfile?.status === 'approved');
   const isDutyOnline = partnerProfile?.isOnline !== false;
@@ -362,7 +386,7 @@ export function PartnerPortalView({
     : partnerProfile?.partnerId || '';
 
   const nearbyAvailable = useMemo(() => {
-    const mapped = availableDispatches.map((order) => ({
+    const mapped = safeAvailableDispatches.map((order) => ({
       order,
       awayKm:
         riderCoords && typeof order.pickupLat === 'number' && typeof order.pickupLng === 'number'
@@ -375,7 +399,7 @@ export function PartnerPortalView({
         : (b.order.createdAtMs ?? 0) - (a.order.createdAtMs ?? 0)
     );
     return mapped;
-  }, [availableDispatches, riderCoords]);
+  }, [safeAvailableDispatches, riderCoords]);
 
   const incomingAlertItem = useMemo(
     () =>
@@ -727,9 +751,13 @@ export function PartnerPortalView({
   const hasSession = Boolean(partnerProfile && isPartnerLoggedIn);
 
   const renderDispatchCard = (dispatch: CourierDispatch, prefix: string) => {
-    if (!partnerProfile) return null;
-    const matchedBooking = acceptedBookings.find(
-      (b) => b.docId === dispatch.bookingId || b.orderNumber === dispatch.orderNumber
+    if (!partnerProfile || !dispatch || typeof dispatch !== 'object') return null;
+    const matchedBooking = safeAcceptedBookings.find(
+      (b) =>
+        Boolean(b && typeof b === 'object') &&
+        ((b.docId && b.docId === dispatch.bookingId) ||
+          (b.bookingId && b.bookingId === dispatch.bookingId) ||
+          (typeof dispatch.orderNumber === 'number' && b.orderNumber === dispatch.orderNumber))
     );
     const pickupLabel = matchedBooking?.pickupLocality || dispatch.pickupLocality || dispatch.pickup || '';
     const dropLabel = matchedBooking?.dropLocality || dispatch.dropLocality || dispatch.drop || '';
@@ -1719,8 +1747,12 @@ export function PartnerPortalView({
               const isAcceptedOrder = Boolean(activeAcceptedDispatches[0]);
               const isSvc = mapOrder?.bookingType === 'service';
               const matchedMapBooking = mapOrder
-                ? acceptedBookings.find(
-                    (b) => b.docId === mapOrder.bookingId || b.orderNumber === mapOrder.orderNumber
+                ? safeAcceptedBookings.find(
+                    (b) =>
+                      Boolean(b && typeof b === 'object') &&
+                      ((b.docId && b.docId === mapOrder.bookingId) ||
+                        (b.bookingId && b.bookingId === mapOrder.bookingId) ||
+                        b.orderNumber === mapOrder.orderNumber)
                   )
                 : undefined;
               const mapPickupLabel =
@@ -1988,15 +2020,15 @@ export function PartnerPortalView({
                 <h3 className="text-sm font-extrabold text-slate-900">
                   {lang === 'te' ? 'ఆర్డర్ వారీ ఆదాయం' : 'Order Earnings History'}
                 </h3>
-                {myDispatches.length === 0 ? (
+                {safeMyDispatches.length === 0 ? (
                   <p className="text-sm text-slate-500 py-4 text-center">
                     {t.partnerNoAcceptedOrders}
                   </p>
                 ) : (
                   <div className="divide-y divide-slate-100">
-                    {myDispatches.map((order) => (
+                    {safeMyDispatches.map((order, idx) => (
                       <div
-                        key={`earn-${order.bookingId}`}
+                        key={`earn-${order?.docId || order?.bookingId || idx}`}
                         className="py-3 flex items-center justify-between gap-3"
                       >
                         <div className="min-w-0">
@@ -2281,7 +2313,8 @@ export function PartnerPortalView({
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-                    {nearbyAvailable.map(({order, awayKm}) => {
+                    {nearbyAvailable.map(({order, awayKm}, idx) => {
+                      if (!order || typeof order !== 'object') return null;
                       const isServiceOrder = order.bookingType === 'service';
                       const matchesTrade =
                         isTechnicianSession &&
@@ -2289,7 +2322,7 @@ export function PartnerPortalView({
                         order.serviceId === partnerProfile.serviceId;
                       return (
                         <article
-                          key={order.docId || order.bookingId}
+                          key={order?.docId || order?.bookingId || order?.orderNumber || idx}
                           className={`bento-card bento-card-interactive p-5 sm:p-6 flex flex-col justify-between gap-4 ${
                             matchesTrade ? 'border-indigo-400 ring-1 ring-indigo-200' : ''
                           }`}
@@ -2442,7 +2475,7 @@ export function PartnerPortalView({
                             : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
-                        {lang === 'te' ? 'అన్నీ' : 'All'} ({myDispatches.length})
+                        {lang === 'te' ? 'అన్నీ' : 'All'} ({safeMyDispatches.length})
                       </button>
                       <button
                         type="button"
@@ -3429,14 +3462,14 @@ export function PartnerPortalView({
                   <button
                     type="button"
                     disabled={
-                      claimingDispatchId === incomingAlertItem.order.docId ||
-                      claimingDispatchId === incomingAlertItem.order.bookingId
+                      claimingDispatchId === incomingAlertItem?.order?.docId ||
+                      claimingDispatchId === incomingAlertItem?.order?.bookingId
                     }
-                    onClick={() => void handleAcceptOrder(incomingAlertItem.order)}
+                    onClick={() => incomingAlertItem?.order && void handleAcceptOrder(incomingAlertItem.order)}
                     className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-sm font-extrabold shadow-lg shadow-emerald-600/30 transition-colors cursor-pointer tap-spring"
                   >
-                    {claimingDispatchId === incomingAlertItem.order.docId ||
-                    claimingDispatchId === incomingAlertItem.order.bookingId
+                    {claimingDispatchId === incomingAlertItem?.order?.docId ||
+                    claimingDispatchId === incomingAlertItem?.order?.bookingId
                       ? t.partnerAcceptingLabel
                       : t.partnerAcceptActionBtn}
                   </button>

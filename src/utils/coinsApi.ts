@@ -73,6 +73,18 @@ export interface VerifyCustomerOtpResponse extends CustomerCoinsDashboard {
   referralRejectedReason?: string;
 }
 
+export function directCustomerLogin(payload: {
+  phone: string;
+  name: string;
+  referralCode?: string;
+  isDeveloperBypass?: boolean;
+}): Promise<VerifyCustomerOtpResponse> {
+  return apiJson<VerifyCustomerOtpResponse>('/api/customer/direct-login', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
 export function verifyCustomerOtp(payload: {
   phone: string;
   otp: string;

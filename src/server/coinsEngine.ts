@@ -576,7 +576,277 @@ export function registerCoinsRoutes(
     });
   });
 
-  // Step 1: Send Customer Mobile OTP
+  const completeCustomerLogin = async (
+    req: Request,
+    res: Response,
+    params: {
+      phone: string;
+      name: string;
+      referralCode: string;
+      isDevBypass: boolean;
+    }
+  ) => {
+    const {phone, name, referralCode: rawRefCode, isDevBypass} = params;
+    const result = await deps.withStoreLock(() => {
+      const store = deps.readStore();
+      const settings = store.coin_settings;
+      const nowIso = new Date().toISOString();
+
+      let account = store.customer_accounts.find((a) => a.phone === phone);
+      let isNewAccount = false;
+      const newlyAwardedPopups: Array<{
+        eventType: CoinNotificationEventType;
+        title: string;
+        message: string;
+        messageTe: string;
+        coinsDelta: number;
+      }> = [];
+
+      let referrerPopupPayload: {
+        referrerId: string;
+        notification: CoinNotification;
+      } | null = null;
+
+      if (!account) {
+        isNewAccount = true;
+        const existingCodes = new Set(
+          store.customer_accounts.map((a) => a.referralCode.toUpperCase())
+        );
+        account = {
+          id: `custacc_${crypto.randomUUID().slice(0, 12)}`,
+          phone,
+          name: name || (isDevBypass ? 'S Spot Developer' : 'S Spot Customer'),
+          referralCode: generateReferralCode(existingCodes),
+          referredByCustomerId: null,
+          referredByCode: null,
+          walletBalance: 0,
+          totalEarned: 0,
+          totalRedeemed: 0,
+          welcomeBonusCredited: false,
+          firstDeliveryCompleted: false,
+          firstDeliveryRewardCredited: false,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          lastLoginAt: nowIso,
+        };
+        store.customer_accounts.unshift(account);
+      } else {
+        if (name) account.name = name;
+        account.lastLoginAt = nowIso;
+        account.updatedAt = nowIso;
+      }
+
+      // Welcome Coins strictly once per customer account
+      if (!account.welcomeBonusCredited && settings.welcomeBonusCoins > 0) {
+        const welcomeCoins = settings.welcomeBonusCoins;
+        account.walletBalance += welcomeCoins;
+        account.totalEarned += welcomeCoins;
+        account.welcomeBonusCredited = true;
+        account.updatedAt = nowIso;
+
+        const tx: CoinTransaction = {
+          id: `ctx_${crypto.randomUUID().slice(0, 10)}`,
+          customerId: account.id,
+          phone: account.phone,
+          type: 'welcome_bonus',
+          amount: welcomeCoins,
+          balanceAfter: account.walletBalance,
+          description: `Welcome Bonus — ${welcomeCoins} Welcome Coins Added`,
+          descriptionTe: `వెల్‌కమ్ బోనస్ — ${welcomeCoins} కాయిన్స్ జమ అయ్యాయి`,
+          createdBy: 'system',
+          createdAt: nowIso,
+        };
+        store.coin_transactions.unshift(tx);
+
+        const notif: CoinNotification = {
+          id: `cn_${crypto.randomUUID().slice(0, 10)}`,
+          customerId: account.id,
+          eventType: 'welcome_bonus',
+          title: 'Welcome Coins Added!',
+          message: `Congratulations! ${welcomeCoins} Welcome Coins Added to Your Wallet!`,
+          messageTe: `అభినందనలు! మీ వాలెట్‌లో ${welcomeCoins} వెల్‌కమ్ కాయిన్స్ జమ అయ్యాయి!`,
+          coinsDelta: welcomeCoins,
+          read: false,
+          createdAt: nowIso,
+        };
+        store.coin_notifications.unshift(notif);
+
+        newlyAwardedPopups.push({
+          eventType: 'welcome_bonus',
+          title: notif.title,
+          message: notif.message,
+          messageTe: notif.messageTe,
+          coinsDelta: welcomeCoins,
+        });
+      }
+
+      // Referral credit ONLY for new registration, non-self-referral, referralEnabled
+      let referralRejectedReason: string | undefined;
+      if (rawRefCode && isNewAccount && !account.referredByCustomerId) {
+        if (!settings.referralEnabled) {
+          referralRejectedReason = 'Referral program is currently paused.';
+        } else {
+          const referrer = store.customer_accounts.find(
+            (a) => a.referralCode.toUpperCase() === rawRefCode
+          );
+          if (!referrer) {
+            referralRejectedReason = 'Referral code not found.';
+          } else if (referrer.id === account.id || referrer.phone === account.phone) {
+            referralRejectedReason = 'Self-referral is not allowed.';
+          } else {
+            account.referredByCustomerId = referrer.id;
+            account.referredByCode = referrer.referralCode;
+            account.updatedAt = nowIso;
+
+            const regCoins = settings.referralRegCoins;
+            if (regCoins > 0) {
+              referrer.walletBalance += regCoins;
+              referrer.totalEarned += regCoins;
+              referrer.updatedAt = nowIso;
+
+              const refTx: CoinTransaction = {
+                id: `ctx_${crypto.randomUUID().slice(0, 10)}`,
+                customerId: referrer.id,
+                phone: referrer.phone,
+                type: 'referral_registration',
+                amount: regCoins,
+                balanceAfter: referrer.walletBalance,
+                description: `Referral Joined (${maskPhoneNumber(account.phone)}) — ${regCoins} Coins Added`,
+                descriptionTe: `మీ మిత్రుడు జాయిన్ అయ్యారు (${maskPhoneNumber(account.phone)}) — ${regCoins} కాయిన్స్ జమ`,
+                referenceId: account.id,
+                createdBy: 'system',
+                createdAt: nowIso,
+              };
+              store.coin_transactions.unshift(refTx);
+
+              const refNotif: CoinNotification = {
+                id: `cn_${crypto.randomUUID().slice(0, 10)}`,
+                customerId: referrer.id,
+                eventType: 'referral_registration',
+                title: 'Referral Reward Credited!',
+                message: `Your friend joined S Spot Courier! ${regCoins} Coins Added!`,
+                messageTe: `మీ మిత్రుడు S Spot Courier లో చేరారు! ${regCoins} కాయిన్స్ జమ అయ్యాయి!`,
+                coinsDelta: regCoins,
+                read: false,
+                createdAt: nowIso,
+              };
+              store.coin_notifications.unshift(refNotif);
+              referrerPopupPayload = {referrerId: referrer.id, notification: refNotif};
+            }
+
+            const maskedPhone = maskPhoneNumber(account.phone);
+            const existingInviteIdx = store.referrals.findIndex(
+              (r) =>
+                r.referrerCustomerId === referrer.id &&
+                r.status === 'invited' &&
+                ((r.referredPhone && r.referredPhone === account!.phone) ||
+                  r.referredPhoneMasked === maskedPhone)
+            );
+
+            if (existingInviteIdx !== -1) {
+              const prev = store.referrals[existingInviteIdx];
+              store.referrals[existingInviteIdx] = {
+                ...prev,
+                referredCustomerId: account.id,
+                referredPhone: account.phone,
+                referredPhoneMasked: maskedPhone,
+                referredName: account.name || prev.referredName || 'Friend',
+                status: 'registered',
+                registrationRewardCoins: regCoins,
+                registrationRewardCredited: regCoins > 0,
+                registeredAt: nowIso,
+              };
+            } else {
+              const referralRecord: ReferralRecord = {
+                id: `ref_${crypto.randomUUID().slice(0, 10)}`,
+                referrerCustomerId: referrer.id,
+                referrerPhone: referrer.phone,
+                referredCustomerId: account.id,
+                referredPhone: account.phone,
+                referredPhoneMasked: maskedPhone,
+                referredName: account.name || 'Friend',
+                referralCode: referrer.referralCode,
+                status: 'registered',
+                registrationRewardCoins: regCoins,
+                registrationRewardCredited: regCoins > 0,
+                deliveryRewardCoins: settings.firstDeliveryCoins,
+                deliveryRewardCredited: false,
+                createdAt: nowIso,
+                registeredAt: nowIso,
+              };
+              store.referrals.unshift(referralRecord);
+            }
+          }
+        }
+      } else if (rawRefCode && !isNewAccount && account.referralCode.toUpperCase() === rawRefCode) {
+        referralRejectedReason = 'Self-referral is not allowed.';
+      }
+
+      deps.writeStore(store);
+      return {
+        account,
+        summary: buildCustomerSummary(store, account),
+        isNewAccount,
+        newlyAwardedPopups,
+        referrerPopupPayload,
+        referralRejectedReason,
+      };
+    });
+
+    const sessionToken = signCustomerToken(result.account);
+    setSessionCookie(req, res, CUSTOMER_COOKIE_NAME, sessionToken, deps.tokenTtlMs);
+
+    if (result.referrerPopupPayload) {
+      const {referrerId, notification} = result.referrerPopupPayload;
+      emitCustomerEvent(referrerId, 'coin_event', {
+        type: 'referral_registration',
+        notification,
+      });
+    }
+
+    res.json({
+      ok: true,
+      isNewAccount: result.isNewAccount,
+      sessionToken,
+      newlyAwardedPopups: result.newlyAwardedPopups,
+      referralRejectedReason: result.referralRejectedReason,
+      ...result.summary,
+    });
+  };
+
+  // Direct Name + Phone Customer Login (No SMS OTP required)
+  app.post('/api/customer/direct-login', async (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const phone = normalizePhone10(body.phone);
+    const name = sanitizeText(body.name, 100);
+    const referralCode = sanitizeText(body.referralCode, 24).toUpperCase();
+    const isDevBypass =
+      phone === deps.carePhone &&
+      (body.isDeveloperBypass === true || body.isDeveloperBypass === undefined);
+
+    if (phone.length !== 10) {
+      res.status(400).json({detail: 'Enter a valid 10-digit mobile number.'});
+      return;
+    }
+    if (!isDevBypass && !name) {
+      res.status(400).json({detail: 'Please enter your name.'});
+      return;
+    }
+
+    try {
+      await completeCustomerLogin(req, res, {
+        phone,
+        name: name || (isDevBypass ? 'S Spot Developer' : 'S Spot Customer'),
+        referralCode,
+        isDevBypass,
+      });
+    } catch (err) {
+      console.error('Direct customer login error:', err);
+      res.status(500).json({detail: 'Could not complete customer sign-in.'});
+    }
+  });
+
+  // Step 1: Send Customer Mobile OTP (retained for API compatibility)
   app.post('/api/customer/otp/send', (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const phone = normalizePhone10(body.phone);
@@ -608,13 +878,13 @@ export function registerCoinsRoutes(
     });
   });
 
-  // Step 2: Verify Customer OTP -> Create/Login Account -> Atomic Welcome & Referral Credits
+  // Step 2: Verify Customer OTP (retained for API compatibility)
   app.post('/api/customer/otp/verify', async (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const phone = normalizePhone10(body.phone);
     const name = sanitizeText(body.name, 100);
     const otp = sanitizeText(body.otp, 10);
-    const rawRefCode = sanitizeText(body.referralCode, 24).toUpperCase();
+    const referralCode = sanitizeText(body.referralCode, 24).toUpperCase();
     const isDevBypass = body.isDeveloperBypass === true && phone === deps.carePhone;
 
     if (phone.length !== 10) {
@@ -644,230 +914,11 @@ export function registerCoinsRoutes(
     }
 
     try {
-      const result = await deps.withStoreLock(() => {
-        const store = deps.readStore();
-        const settings = store.coin_settings;
-        const nowIso = new Date().toISOString();
-
-        let account = store.customer_accounts.find((a) => a.phone === phone);
-        let isNewAccount = false;
-        const newlyAwardedPopups: Array<{
-          eventType: CoinNotificationEventType;
-          title: string;
-          message: string;
-          messageTe: string;
-          coinsDelta: number;
-        }> = [];
-
-        let referrerPopupPayload: {
-          referrerId: string;
-          notification: CoinNotification;
-        } | null = null;
-
-        if (!account) {
-          isNewAccount = true;
-          const existingCodes = new Set(
-            store.customer_accounts.map((a) => a.referralCode.toUpperCase())
-          );
-          account = {
-            id: `custacc_${crypto.randomUUID().slice(0, 12)}`,
-            phone,
-            name: name || 'S Spot Customer',
-            referralCode: generateReferralCode(existingCodes),
-            referredByCustomerId: null,
-            referredByCode: null,
-            walletBalance: 0,
-            totalEarned: 0,
-            totalRedeemed: 0,
-            welcomeBonusCredited: false,
-            firstDeliveryCompleted: false,
-            firstDeliveryRewardCredited: false,
-            createdAt: nowIso,
-            updatedAt: nowIso,
-            lastLoginAt: nowIso,
-          };
-          store.customer_accounts.unshift(account);
-        } else {
-          if (name) account.name = name;
-          account.lastLoginAt = nowIso;
-          account.updatedAt = nowIso;
-        }
-
-        // Welcome Coins strictly once per verified customer account
-        if (!account.welcomeBonusCredited && settings.welcomeBonusCoins > 0) {
-          const welcomeCoins = settings.welcomeBonusCoins;
-          account.walletBalance += welcomeCoins;
-          account.totalEarned += welcomeCoins;
-          account.welcomeBonusCredited = true;
-          account.updatedAt = nowIso;
-
-          const tx: CoinTransaction = {
-            id: `ctx_${crypto.randomUUID().slice(0, 10)}`,
-            customerId: account.id,
-            phone: account.phone,
-            type: 'welcome_bonus',
-            amount: welcomeCoins,
-            balanceAfter: account.walletBalance,
-            description: `Welcome Bonus — ${welcomeCoins} Welcome Coins Added`,
-            descriptionTe: `వెల్‌కమ్ బోనస్ — ${welcomeCoins} కాయిన్స్ జమ అయ్యాయి`,
-            createdBy: 'system',
-            createdAt: nowIso,
-          };
-          store.coin_transactions.unshift(tx);
-
-          const notif: CoinNotification = {
-            id: `cn_${crypto.randomUUID().slice(0, 10)}`,
-            customerId: account.id,
-            eventType: 'welcome_bonus',
-            title: 'Welcome Coins Added!',
-            message: `Congratulations! ${welcomeCoins} Welcome Coins Added to Your Wallet!`,
-            messageTe: `అభినందనలు! మీ వాలెట్‌లో ${welcomeCoins} వెల్‌కమ్ కాయిన్స్ జమ అయ్యాయి!`,
-            coinsDelta: welcomeCoins,
-            read: false,
-            createdAt: nowIso,
-          };
-          store.coin_notifications.unshift(notif);
-
-          newlyAwardedPopups.push({
-            eventType: 'welcome_bonus',
-            title: notif.title,
-            message: notif.message,
-            messageTe: notif.messageTe,
-            coinsDelta: welcomeCoins,
-          });
-        }
-
-        // Referral credit ONLY for new registration, non-self-referral, referralEnabled
-        let referralRejectedReason: string | undefined;
-        if (rawRefCode && isNewAccount && !account.referredByCustomerId) {
-          if (!settings.referralEnabled) {
-            referralRejectedReason = 'Referral program is currently paused.';
-          } else {
-            const referrer = store.customer_accounts.find(
-              (a) => a.referralCode.toUpperCase() === rawRefCode
-            );
-            if (!referrer) {
-              referralRejectedReason = 'Referral code not found.';
-            } else if (referrer.id === account.id || referrer.phone === account.phone) {
-              referralRejectedReason = 'Self-referral is not allowed.';
-            } else {
-              account.referredByCustomerId = referrer.id;
-              account.referredByCode = referrer.referralCode;
-              account.updatedAt = nowIso;
-
-              const regCoins = settings.referralRegCoins;
-              if (regCoins > 0) {
-                referrer.walletBalance += regCoins;
-                referrer.totalEarned += regCoins;
-                referrer.updatedAt = nowIso;
-
-                const refTx: CoinTransaction = {
-                  id: `ctx_${crypto.randomUUID().slice(0, 10)}`,
-                  customerId: referrer.id,
-                  phone: referrer.phone,
-                  type: 'referral_registration',
-                  amount: regCoins,
-                  balanceAfter: referrer.walletBalance,
-                  description: `Referral Joined (${maskPhoneNumber(account.phone)}) — ${regCoins} Coins Added`,
-                  descriptionTe: `మీ మిత్రుడు జాయిన్ అయ్యారు (${maskPhoneNumber(account.phone)}) — ${regCoins} కాయిన్స్ జమ`,
-                  referenceId: account.id,
-                  createdBy: 'system',
-                  createdAt: nowIso,
-                };
-                store.coin_transactions.unshift(refTx);
-
-                const refNotif: CoinNotification = {
-                  id: `cn_${crypto.randomUUID().slice(0, 10)}`,
-                  customerId: referrer.id,
-                  eventType: 'referral_registration',
-                  title: 'Referral Reward Credited!',
-                  message: `Your friend joined S Spot Courier! ${regCoins} Coins Added!`,
-                  messageTe: `మీ మిత్రుడు S Spot Courier లో చేరారు! ${regCoins} కాయిన్స్ జమ అయ్యాయి!`,
-                  coinsDelta: regCoins,
-                  read: false,
-                  createdAt: nowIso,
-                };
-                store.coin_notifications.unshift(refNotif);
-                referrerPopupPayload = {referrerId: referrer.id, notification: refNotif};
-              }
-
-              const maskedPhone = maskPhoneNumber(account.phone);
-              const existingInviteIdx = store.referrals.findIndex(
-                (r) =>
-                  r.referrerCustomerId === referrer.id &&
-                  r.status === 'invited' &&
-                  ((r.referredPhone && r.referredPhone === account!.phone) ||
-                    r.referredPhoneMasked === maskedPhone)
-              );
-
-              if (existingInviteIdx !== -1) {
-                const prev = store.referrals[existingInviteIdx];
-                store.referrals[existingInviteIdx] = {
-                  ...prev,
-                  referredCustomerId: account.id,
-                  referredPhone: account.phone,
-                  referredPhoneMasked: maskedPhone,
-                  referredName: account.name || prev.referredName || 'Friend',
-                  status: 'registered',
-                  registrationRewardCoins: regCoins,
-                  registrationRewardCredited: regCoins > 0,
-                  registeredAt: nowIso,
-                };
-              } else {
-                const referralRecord: ReferralRecord = {
-                  id: `ref_${crypto.randomUUID().slice(0, 10)}`,
-                  referrerCustomerId: referrer.id,
-                  referrerPhone: referrer.phone,
-                  referredCustomerId: account.id,
-                  referredPhone: account.phone,
-                  referredPhoneMasked: maskedPhone,
-                  referredName: account.name || 'Friend',
-                  referralCode: referrer.referralCode,
-                  status: 'registered',
-                  registrationRewardCoins: regCoins,
-                  registrationRewardCredited: regCoins > 0,
-                  deliveryRewardCoins: settings.firstDeliveryCoins,
-                  deliveryRewardCredited: false,
-                  createdAt: nowIso,
-                  registeredAt: nowIso,
-                };
-                store.referrals.unshift(referralRecord);
-              }
-            }
-          }
-        } else if (rawRefCode && !isNewAccount && account.referralCode.toUpperCase() === rawRefCode) {
-          referralRejectedReason = 'Self-referral is not allowed.';
-        }
-
-        deps.writeStore(store);
-        return {
-          account,
-          summary: buildCustomerSummary(store, account),
-          isNewAccount,
-          newlyAwardedPopups,
-          referrerPopupPayload,
-          referralRejectedReason,
-        };
-      });
-
-      const sessionToken = signCustomerToken(result.account);
-      setSessionCookie(req, res, CUSTOMER_COOKIE_NAME, sessionToken, deps.tokenTtlMs);
-
-      if (result.referrerPopupPayload) {
-        const {referrerId, notification} = result.referrerPopupPayload;
-        emitCustomerEvent(referrerId, 'coin_event', {
-          type: 'referral_registration',
-          notification,
-        });
-      }
-
-      res.json({
-        ok: true,
-        isNewAccount: result.isNewAccount,
-        sessionToken,
-        newlyAwardedPopups: result.newlyAwardedPopups,
-        referralRejectedReason: result.referralRejectedReason,
-        ...result.summary,
+      await completeCustomerLogin(req, res, {
+        phone,
+        name,
+        referralCode,
+        isDevBypass,
       });
     } catch (err) {
       console.error('OTP verify error:', err);

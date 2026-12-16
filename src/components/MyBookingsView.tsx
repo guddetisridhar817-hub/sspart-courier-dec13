@@ -45,16 +45,22 @@ export function MyBookingsView({
   const t = translations[lang];
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'accepted' | 'completed'>('all');
 
+  const safeBookings = (Array.isArray(bookings) ? bookings : []).filter(
+    (b): b is Booking => Boolean(b && typeof b === 'object' && (b.id !== undefined || b.docId || b.bookingId))
+  );
+  const safeLastConfirmed =
+    lastConfirmedBooking && typeof lastConfirmedBooking === 'object' ? lastConfirmedBooking : null;
+
   const isPendingLike = (s: BookingStatus) =>
     s === 'pending' || s === 'available' || s === 'searching_rider';
   const isAcceptedLike = (s: BookingStatus) =>
     s === 'accepted' || s === 'picked_up' || s === 'out_for_delivery';
   const isCompletedLike = (s: BookingStatus) => s === 'delivered' || s === 'completed';
 
-  const pendingCount = bookings.filter((b) => isPendingLike(b.status)).length;
-  const acceptedCount = bookings.filter((b) => isAcceptedLike(b.status)).length;
-  const completedCount = bookings.filter((b) => isCompletedLike(b.status)).length;
-  const filteredBookings = bookings.filter((b) => {
+  const pendingCount = safeBookings.filter((b) => isPendingLike(b.status)).length;
+  const acceptedCount = safeBookings.filter((b) => isAcceptedLike(b.status)).length;
+  const completedCount = safeBookings.filter((b) => isCompletedLike(b.status)).length;
+  const filteredBookings = safeBookings.filter((b) => {
     if (filterStatus === 'all') return true;
     if (filterStatus === 'pending') return isPendingLike(b.status);
     if (filterStatus === 'accepted') return isAcceptedLike(b.status);
@@ -126,7 +132,7 @@ export function MyBookingsView({
   };
 
   const formatSlot = (slotId: string) => {
-    const slot = TIME_SLOTS.find((s) => s.id === slotId);
+    const slot = TIME_SLOTS.find((s) => s?.id === slotId);
     return slot ? (lang === 'te' ? slot.te : slot.en) : slotId;
   };
 
@@ -168,7 +174,7 @@ export function MyBookingsView({
         </div>
       </div>
 
-      {bookings.length > 0 && (
+      {safeBookings.length > 0 && (
         <div className="grid grid-cols-3 gap-3 sm:gap-4">
           <div className="dashboard-stat-card p-3.5 sm:p-4">
             <p className="text-[11px] sm:text-xs font-medium text-slate-500 truncate">
@@ -197,7 +203,7 @@ export function MyBookingsView({
         </div>
       )}
 
-      {lastConfirmedBooking && (
+      {safeLastConfirmed && (
         <div
           role="status"
           className="p-5 sm:p-6 rounded-3xl bg-emerald-50/95 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm"
@@ -217,24 +223,24 @@ export function MyBookingsView({
                 </span>
               </div>
               <p className="text-sm sm:text-base font-extrabold text-emerald-950 font-mono tabular-nums">
-                #SSP-{lastConfirmedBooking.id} ·{' '}
+                #SSP-{safeLastConfirmed?.id ?? safeLastConfirmed?.orderNumber ?? '0000'} ·{' '}
                 <span className="font-sans">
-                  {lang === 'te' ? lastConfirmedBooking.serviceTe : lastConfirmedBooking.serviceEn}
+                  {lang === 'te' ? safeLastConfirmed.serviceTe : safeLastConfirmed.serviceEn}
                 </span>{' '}
-                (₹{lastConfirmedBooking.estimatedAmount})
+                (₹{safeLastConfirmed.estimatedAmount})
               </p>
               <p className="text-xs text-emerald-900/90 leading-relaxed">
-                {lastConfirmedBooking.address}
+                {safeLastConfirmed.address}
               </p>
               <p className="text-xs font-medium text-emerald-800 leading-relaxed">
                 {t.bookingDispatchedNote}
               </p>
-              {lastConfirmedBooking.pickupOtp && (
+              {safeLastConfirmed.pickupOtp && (
                 <div className="mt-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-100/90 border border-amber-300 text-xs font-extrabold text-amber-950">
                   <KeyRound className="w-3.5 h-3.5 text-amber-700 shrink-0" />
                   <span>
                     {lang === 'te' ? 'కస్టమర్ OTP' : 'Customer OTP'}:{' '}
-                    <span className="font-mono tracking-widest">{lastConfirmedBooking.pickupOtp}</span>{' '}
+                    <span className="font-mono tracking-widest">{safeLastConfirmed.pickupOtp}</span>{' '}
                     <span className="font-semibold text-amber-900">
                       ({lang === 'te'
                         ? 'డెలివరీ అబ్బాయి ఐటెం రిసీవ్ చేసుకున్నప్పుడు చెప్పండి'
@@ -279,11 +285,14 @@ export function MyBookingsView({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
           {filteredBookings.map((booking) => {
+            if (!booking || typeof booking !== 'object') return null;
             const isCourier = booking.type === 'courier';
-            const serviceObj = SERVICES.find((s) => s.id === booking.serviceId);
+            const serviceObj = SERVICES.find((s) => s?.id === booking.serviceId);
+            const displayOrderId = booking?.id ?? booking?.orderNumber ?? booking?.docId ?? '0000';
+            const itemKey = booking?.docId || booking?.bookingId || String(displayOrderId);
             return (
               <article
-                key={booking.id}
+                key={itemKey}
                 className="bento-card bento-card-interactive p-5 sm:p-6 flex flex-col justify-between gap-4"
               >
                 <div>
@@ -303,7 +312,7 @@ export function MyBookingsView({
                           {lang === 'te' ? booking.serviceTe : booking.serviceEn}
                         </h2>
                         <p className="text-xs text-slate-500 font-mono tabular-nums mt-0.5">
-                          #SSP-{booking.id} · {booking.createdAtLabel}
+                          #SSP-{displayOrderId} · {booking.createdAtLabel}
                         </p>
                       </div>
                     </div>
@@ -578,7 +587,7 @@ export function MyBookingsView({
                       )}
                     {(booking.status === 'completed' || booking.status === 'delivered') &&
                       !booking.rating &&
-                      booking.docId && (
+                      booking?.docId && (
                         <button
                           type="button"
                           onClick={() => onRateBooking(booking)}
@@ -591,7 +600,9 @@ export function MyBookingsView({
                     {isPendingLike(booking.status) && (
                       <button
                         type="button"
-                        onClick={() => onCancelBooking(booking.id, booking.docId)}
+                        onClick={() =>
+                          onCancelBooking(booking?.id ?? booking?.orderNumber ?? 0, booking?.docId)
+                        }
                         className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-slate-200 hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 text-xs font-semibold text-slate-600 transition-colors whitespace-nowrap cursor-pointer tap-spring"
                       >
                         {t.cancelBooking}

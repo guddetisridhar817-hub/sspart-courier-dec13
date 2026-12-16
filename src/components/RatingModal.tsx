@@ -75,8 +75,9 @@ export function RatingModal({
     });
   };
 
+  const bookingOrderDisplay = booking?.id ?? booking?.orderNumber ?? '';
   const whatsappText = encodeURIComponent(
-    `⭐ *Sspart - కొత్త రేటింగ్ (Customer Rating)*\nబుకింగ్ ID: #${booking.id}\nసర్వీస్: ${serviceTitle}\nరేటింగ్: ${rating || 5}/5 ⭐\nట్యాగ్స్: ${selectedTags.join(', ') || 'లేవు'}\nకామెంట్: ${comment.trim() || 'లేదు'}`
+    `⭐ *Sspart - కొత్త రేటింగ్ (Customer Rating)*\nబుకింగ్ ID: #${bookingOrderDisplay}\nసర్వీస్: ${serviceTitle}\nరేటింగ్: ${rating || 5}/5 ⭐\nట్యాగ్స్: ${selectedTags.join(', ') || 'లేవు'}\nకామెంట్: ${comment.trim() || 'లేదు'}`
   );
 
   return (
@@ -111,7 +112,7 @@ export function RatingModal({
           </h2>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
             {lang === 'te' ? 'బుకింగ్ ID' : 'Booking ID'}:{' '}
-            <span className="font-mono font-semibold tabular-nums">#{booking.id}</span> ·{' '}
+            <span className="font-mono font-semibold tabular-nums">#{bookingOrderDisplay}</span> ·{' '}
             {serviceTitle} ({booking.customer})
           </p>
         </div>

@@ -422,7 +422,9 @@ export function ProfileView({
           )}
 
           <div className="divide-y divide-slate-100">
-            {savedAddresses.map((addr) => (
+            {(Array.isArray(savedAddresses) ? savedAddresses : [])
+              .filter((addr) => Boolean(addr && typeof addr === 'object' && addr.id))
+              .map((addr) => (
               <div
                 key={addr.id}
                 className="py-3.5 first:pt-0 last:pb-0 flex items-start justify-between gap-4"

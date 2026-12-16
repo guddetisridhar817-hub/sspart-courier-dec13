@@ -96,7 +96,7 @@ export function BookingModal({
   const [courierPayMethod, setCourierPayMethod] = useState<'online_card' | 'cod'>('online_card');
   const [techPayMethod, setTechPayMethod] = useState<'online' | 'cash'>('cash');
   const [redeemUnits, setRedeemUnits] = useState(0);
-  const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[0].id);
+  const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[0]?.id ?? 'now');
   const [notes, setNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [livePickupCoord, setLivePickupCoord] = useState<Coord | null>(null);
@@ -236,7 +236,7 @@ export function BookingModal({
     setCourierPayMethod('online_card');
     setTechPayMethod('cash');
     setRedeemUnits(0);
-    setTimeSlot(TIME_SLOTS[0].id);
+    setTimeSlot(TIME_SLOTS[0]?.id ?? 'now');
     setNotes(initialNotes || '');
     setErrorMsg('');
     setLivePickupCoord(initialPickupCoord ?? null);
@@ -281,6 +281,9 @@ export function BookingModal({
 
   if (!service) return null;
 
+  const safeSavedAddresses = (Array.isArray(savedAddresses) ? savedAddresses : []).filter(
+    (addr) => Boolean(addr && typeof addr === 'object' && addr.id)
+  );
   const isCourier = service.type === 'courier';
   const parsedDist = Number(distanceInput);
   const effectiveDistKm =
@@ -777,9 +780,9 @@ export function BookingModal({
                 {gpsStatus && (
                   <p className="text-[11px] font-medium text-sky-700 mt-1">{gpsStatus}</p>
                 )}
-                {savedAddresses.length > 0 && (
+                {safeSavedAddresses.length > 0 && (
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {savedAddresses.map((addr) => (
+                    {safeSavedAddresses.map((addr) => (
                       <button
                         key={addr.id}
                         type="button"
@@ -818,11 +821,11 @@ export function BookingModal({
                 }
                 className="w-full p-3 border border-slate-200 rounded-xl mt-1 text-sm bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
               />
-              {savedAddresses.length > 0 && (
+              {safeSavedAddresses.length > 0 && (
                 <div className="mt-1.5">
                   <p className="text-[11px] text-slate-500 mb-1">{t.quickFillAddress}</p>
                   <div className="flex flex-wrap gap-2">
-                    {savedAddresses.map((addr) => (
+                    {safeSavedAddresses.map((addr) => (
                       <button
                         key={`drop-${addr.id}`}
                         type="button"

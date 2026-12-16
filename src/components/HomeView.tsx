@@ -26,7 +26,10 @@ import {
 import {translations} from '../i18n';
 import type {CourierMode, Lang, ServiceItem} from '../types';
 import {BrandLogo} from './BrandLogo';
+import {EvScooterRentalSection} from './EvScooterRentalSection';
 import {GoldCoinStackIcon} from './CoinsPopupModal';
+import {GoodsAutoTrolleySection} from './GoodsAutoTrolleySection';
+import {InstallAppCard} from './InstallAppCard';
 import {MyCoinsBadge} from './MyCoinsBadge';
 import {ServiceIcon} from './ServiceIcon';
 
@@ -124,7 +127,7 @@ export function HomeView({
       )}
 
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
-        <div className="lg:col-span-7 relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] text-white p-5 sm:p-8 flex flex-col justify-between gap-6 shadow-[0_24px_54px_-18px_rgba(11,17,32,0.55)] border border-slate-800/80">
+        <div className="lg:col-span-7 relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] text-white p-4 sm:p-8 flex flex-col justify-between gap-6 shadow-[0_24px_54px_-18px_rgba(11,17,32,0.55)] border border-slate-800/80">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-blue-500/20 blur-3xl"
@@ -134,8 +137,8 @@ export function HomeView({
             className="pointer-events-none absolute -bottom-24 -left-20 w-64 h-64 rounded-full bg-emerald-500/15 blur-3xl"
           />
 
-          {/* 1. Top Customer Care Number (9491954341), Booking Options & All Services */}
-          <div className="relative z-10 p-4 sm:p-5 bg-white/[0.08] backdrop-blur-xl border border-white/15 rounded-2xl flex flex-col gap-3.5">
+          {/* 1. Top Customer Care Number (9491954341), Booking Options, All Services & Install App */}
+          <div className="relative z-10 p-3.5 sm:p-5 bg-white/[0.08] backdrop-blur-xl border border-white/15 rounded-2xl flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/20 text-sky-300 flex items-center justify-center shrink-0">
@@ -175,7 +178,7 @@ export function HomeView({
                 <span>{t.heroTechnicianBookBtn}</span>
               </button>
 
-              <div className="flex items-stretch gap-2.5 w-full">
+              <div className="grid grid-cols-2 gap-2 sm:gap-2.5 w-full">
                 <MyCoinsBadge
                   coins={loggedInPhone ? coinsBalance : welcomeBonusCoins}
                   subLabel={t.coinsHeroBadgeLabel}
@@ -187,13 +190,15 @@ export function HomeView({
                   <button
                     type="button"
                     onClick={onOpenMenuModal}
-                    className="flex-1 min-w-0 min-h-[46px] px-[14px] py-2 rounded-[14px] bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-display text-[15px] font-bold leading-[1.2] inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-[0_8px_20px_-6px_rgba(37,99,235,0.6)] cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+                    className="flex-1 min-w-0 min-h-[46px] px-2.5 sm:px-3.5 py-2 rounded-[14px] bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-display text-[13px] sm:text-[15px] font-bold leading-[1.2] inline-flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap overflow-hidden shadow-[0_8px_20px_-6px_rgba(37,99,235,0.6)] cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
                   >
                     <LayoutGrid className="w-4 h-4 shrink-0" />
-                    <span>{lang === 'te' ? 'అన్ని సేవలు' : 'All Services'}</span>
+                    <span className="truncate">{lang === 'te' ? 'అన్ని సేవలు' : 'All Services'}</span>
                   </button>
                 )}
               </div>
+
+              <InstallAppCard lang={lang} onNotify={onNotify} />
             </div>
           </div>
 
@@ -348,8 +353,8 @@ export function HomeView({
                     ? 'డెలివరీ బుకింగ్‌లో నేరుగా తగ్గింపు పొందండి'
                     : 'Redeem directly for instant discount on Courier bookings'
                   : lang === 'te'
-                    ? `రిజిస్టర్ అయి ${welcomeBonusCoins} వెల్‌కమ్ కాయిన్స్ పొందండి`
-                    : `Register with mobile OTP to claim ${welcomeBonusCoins} Welcome Coins`}
+                    ? `సైన్ ఇన్ అయి ${welcomeBonusCoins} వెల్‌కమ్ కాయిన్స్ పొందండి`
+                    : `Sign in with Name & Phone to claim ${welcomeBonusCoins} Welcome Coins`}
               </p>
             </div>
           </div>
@@ -451,6 +456,14 @@ export function HomeView({
               </div>
             </a>
           </div>
+
+          <GoodsAutoTrolleySection
+            lang={lang}
+            defaultPhone={loggedInPhone ?? ''}
+            onNotify={onNotify}
+          />
+
+          <EvScooterRentalSection lang={lang} onNotify={onNotify} />
 
           <div className="space-y-3.5 pt-2">
             <div className="flex items-center justify-between gap-2">
