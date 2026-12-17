@@ -222,9 +222,9 @@ export function GoodsAutoTrolleySection({
               <button
                 type="button"
                 onClick={openModal}
-                className="w-full sm:w-auto min-h-[46px] px-5 py-2.5 rounded-2xl bg-[#16a34a] hover:bg-[#15803d] text-white font-bold text-xs sm:text-sm shadow-[0_10px_24px_-8px_rgba(22,163,74,0.5)] inline-flex items-center justify-center gap-2 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16a34a]"
+                className="w-full sm:w-auto min-h-[52px] px-5 py-3 rounded-2xl bg-gradient-to-r from-[#059669] via-[#10B981] to-[#047857] hover:brightness-110 border-2 border-[#FACC15]/75 text-white font-extrabold text-sm shadow-[0_10px_24px_-8px_rgba(16,185,129,0.55)] inline-flex items-center justify-center gap-2.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
               >
-                <Truck className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+                <Truck className="w-[18px] h-[18px] text-[#FDE047] shrink-0" strokeWidth={2.2} />
                 <span>
                   {lang === 'te'
                     ? 'గూడ్స్ ఆటో ట్రాలీ బుక్ చేయండి'

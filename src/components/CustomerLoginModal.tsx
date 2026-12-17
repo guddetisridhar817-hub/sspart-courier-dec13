@@ -257,7 +257,7 @@ export function CustomerLoginModal({
               </div>
             </div>
 
-            <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 flex items-center gap-2.5 text-xs font-bold text-amber-950">
+            <div className="p-3 rounded-2xl bg-[#FFFBEB] border border-[#FACC15] flex items-center gap-2.5 text-xs font-bold text-slate-900">
               <Gift className="w-4 h-4 text-amber-600 shrink-0" />
               <span>
                 {lang === 'te'
@@ -373,9 +373,9 @@ export function CustomerLoginModal({
                 type="button"
                 onClick={() => void handleDeveloperLogin()}
                 disabled={submitting}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer tap-spring"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-[#0B1120] hover:bg-[#172554] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer tap-spring"
               >
-                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                <ShieldCheck className="w-4 h-4 text-[#FACC15] shrink-0" />
                 <span>{t.devBypassBtn}</span>
               </button>
             </div>

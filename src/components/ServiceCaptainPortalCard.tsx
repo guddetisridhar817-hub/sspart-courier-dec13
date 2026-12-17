@@ -141,8 +141,8 @@ export function ServiceCaptainPortalCard({
               : 'Quick onboarding & sign in for Bike Ride, Delivery, and Technician Captains'}
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-sky-100 border border-sky-200 text-sky-900 text-xs font-extrabold whitespace-nowrap shrink-0">
-          <ShieldCheck className="w-3.5 h-3.5 text-sky-700" />
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#FACC15] border border-amber-300 text-slate-950 text-xs font-extrabold whitespace-nowrap shrink-0">
+          <ShieldCheck className="w-3.5 h-3.5 text-slate-950" />
           <span>Service Captain</span>
         </span>
       </div>
@@ -156,8 +156,8 @@ export function ServiceCaptainPortalCard({
           }}
           className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer tap-spring ${
             mode === 'register'
-              ? 'bg-[#0284C7] text-white border-[#0284C7] shadow-xs'
-              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-sky-50'
+              ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
+              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-blue-50'
           }`}
         >
           <Bike className="w-4 h-4 shrink-0" />
@@ -172,8 +172,8 @@ export function ServiceCaptainPortalCard({
           }}
           className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer tap-spring ${
             mode === 'login'
-              ? 'bg-[#0284C7] text-white border-[#0284C7] shadow-xs'
-              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-sky-50'
+              ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
+              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-blue-50'
           }`}
         >
           <KeyRound className="w-4 h-4 shrink-0" />

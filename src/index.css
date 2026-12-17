@@ -60,8 +60,10 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #f6f8fc;
-    color: #0f172a;
+    background-color: #0b1120;
+    background-image: linear-gradient(180deg, #0b1120 0%, #0f172a 48%, #111c35 100%);
+    background-attachment: fixed;
+    color: #f8fafc;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -71,43 +73,45 @@
   }
 
   ::selection {
-    background: #fbbf24;
-    color: #0b0f17;
+    background: #facc15;
+    color: #0b1120;
   }
 }
 
 @layer components {
   .glass-header {
-    background: rgba(255, 255, 255, 0.8);
+    background: rgba(11, 17, 32, 0.9);
     backdrop-filter: blur(18px) saturate(165%);
     -webkit-backdrop-filter: blur(18px) saturate(165%);
-    border-bottom: 1px solid rgba(226, 232, 240, 0.78);
-    box-shadow: 0 6px 24px -12px rgba(15, 23, 42, 0.1);
+    border-bottom: 1px solid rgba(250, 204, 21, 0.22);
+    box-shadow: 0 10px 30px -12px rgba(2, 6, 23, 0.72);
   }
 
   .glass-bottom-nav {
-    background: rgba(255, 255, 255, 0.86);
+    background: rgba(11, 17, 32, 0.95);
     backdrop-filter: blur(20px) saturate(175%);
     -webkit-backdrop-filter: blur(20px) saturate(175%);
-    border-top: 1px solid rgba(226, 232, 240, 0.82);
-    box-shadow: 0 -10px 32px -12px rgba(15, 23, 42, 0.14);
+    border-top: 1px solid rgba(250, 204, 21, 0.22);
+    box-shadow: 0 -10px 32px -10px rgba(2, 6, 23, 0.75);
   }
 
   .glass-surface {
-    background: rgba(255, 255, 255, 0.74);
+    background: rgba(255, 255, 255, 0.95);
     backdrop-filter: blur(16px) saturate(150%);
     -webkit-backdrop-filter: blur(16px) saturate(150%);
-    border: 1px solid rgba(255, 255, 255, 0.6);
-    box-shadow: 0 12px 32px -14px rgba(15, 23, 42, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    color: #0f172a;
+    box-shadow: 0 16px 36px -14px rgba(2, 6, 23, 0.55);
   }
 
   .bento-card {
-    background-color: rgba(255, 255, 255, 0.96);
-    border: 1px solid rgba(226, 232, 240, 0.85);
+    background-color: #ffffff;
+    color: #0f172a;
+    border: 1px solid rgba(226, 232, 240, 0.92);
     border-radius: 1.25rem;
     box-shadow:
-      0 8px 28px -12px rgba(15, 23, 42, 0.08),
-      0 2px 6px -1px rgba(15, 23, 42, 0.03);
+      0 20px 44px -18px rgba(2, 6, 23, 0.72),
+      0 4px 12px -2px rgba(2, 6, 23, 0.22);
     transition:
       transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
       box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -116,16 +120,18 @@
 
   .bento-card-interactive:hover {
     transform: translateY(-2px);
+    border-color: rgba(250, 204, 21, 0.65);
     box-shadow:
-      0 18px 40px -14px rgba(15, 23, 42, 0.14),
-      0 4px 12px -2px rgba(15, 23, 42, 0.05);
+      0 24px 48px -16px rgba(2, 6, 23, 0.82),
+      0 0 0 1px rgba(250, 204, 21, 0.28);
   }
 
   .dashboard-stat-card {
     background-color: #ffffff;
+    color: #0f172a;
     border: 1px solid rgba(226, 232, 240, 0.95);
     border-radius: 1.25rem;
-    box-shadow: 0 4px 14px -6px rgba(15, 23, 42, 0.06);
+    box-shadow: 0 14px 32px -14px rgba(2, 6, 23, 0.6);
     transition:
       transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
       border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -134,8 +140,8 @@
 
   .dashboard-stat-card:hover {
     transform: translateY(-1px);
-    border-color: rgba(148, 163, 184, 0.7);
-    box-shadow: 0 12px 26px -12px rgba(15, 23, 42, 0.12);
+    border-color: rgba(250, 204, 21, 0.65);
+    box-shadow: 0 18px 36px -14px rgba(2, 6, 23, 0.72);
   }
 
   .tap-spring {

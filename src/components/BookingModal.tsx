@@ -421,46 +421,48 @@ export function BookingModal({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-[0_24px_60px_-15px_rgba(15,23,42,0.35)] border border-slate-200/90 max-h-[92vh] flex flex-col overflow-hidden animate-[slideUpModal_0.22s_cubic-bezier(0.16,1,0.3,1)]"
+        className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-[0_24px_60px_-15px_rgba(2,6,23,0.75)] border border-slate-200/90 max-h-[92vh] flex flex-col overflow-hidden animate-[slideUpModal_0.22s_cubic-bezier(0.16,1,0.3,1)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sm:hidden w-10 h-1.5 bg-slate-300 rounded-full mx-auto mt-3" />
+        <div className="bg-gradient-to-r from-[#0B1120] via-[#0F172A] to-[#172554] text-white px-5 pt-3 pb-4 sm:py-4 border-b border-[#FACC15]/25 shrink-0">
+          <div className="sm:hidden w-10 h-1.5 bg-white/30 rounded-full mx-auto mb-3" />
 
-        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-slate-100 bg-slate-50/60">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="relative shrink-0">
-              <div
-                className={`w-11 h-11 rounded-2xl flex items-center justify-center ${
-                  isCourier
-                    ? 'bg-blue-50 text-[#2563EB] border border-blue-200/80'
-                    : 'bg-orange-50 text-[#EA580C] border border-orange-200/80'
-                }`}
-              >
-                <ServiceIcon serviceId={service.id} className="w-5 h-5" />
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="relative shrink-0">
+                <div
+                  className={`w-11 h-11 rounded-2xl flex items-center justify-center ${
+                    isCourier
+                      ? 'bg-amber-400/15 text-[#FACC15] border border-[#FACC15]/45'
+                      : 'bg-orange-500/20 text-amber-300 border border-amber-300/45'
+                  }`}
+                >
+                  <ServiceIcon serviceId={service.id} className="w-5 h-5" />
+                </div>
+                <BrandLogo className="w-5 h-5 ring-2 ring-[#0F172A] absolute -bottom-1 -right-1 shadow-xs" />
               </div>
-              <BrandLogo className="w-5 h-5 ring-2 ring-white absolute -bottom-1 -right-1 shadow-xs" />
+              <div className="min-w-0">
+                <h2 id="booking-modal-title" className="text-base font-extrabold text-white truncate">
+                  {lang === 'te' ? service.te : service.en}
+                </h2>
+                <p className="text-xs text-slate-300 mt-0.5">
+                  {t.bookingModalTitle} ·{' '}
+                  <span className="font-mono font-extrabold tabular-nums text-[#FACC15]">
+                    ₹{estimatedAmount}
+                  </span>
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h2 id="booking-modal-title" className="text-base font-extrabold text-slate-900 truncate">
-                {lang === 'te' ? service.te : service.en}
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {t.bookingModalTitle} ·{' '}
-                <span className="font-mono font-semibold tabular-nums text-slate-700">
-                  ₹{estimatedAmount}
-                </span>
-              </p>
-            </div>
-          </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t.cancelBtn}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors tap-spring cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t.cancelBtn}
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white transition-colors tap-spring cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         <div className="px-5 py-3 bg-white border-b border-slate-100 space-y-2 shrink-0">
@@ -479,7 +481,7 @@ export function BookingModal({
             className="h-2 w-full rounded-full bg-slate-100 overflow-hidden"
           >
             <div
-              className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[#2563EB] via-indigo-500 to-emerald-500 transition-transform duration-200 ease-out"
+              className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[#2563EB] via-[#FACC15] to-emerald-500 transition-transform duration-200 ease-out"
               style={{transform: `scaleX(${progressPercent / 100})`}}
             />
           </div>

@@ -477,14 +477,14 @@ export function CareAdminView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] text-white p-5 sm:p-6 shadow-[0_20px_48px_-18px_rgba(15,23,42,0.5)]">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] border border-[#FACC15]/30 text-white p-5 sm:p-6 shadow-[0_20px_48px_-18px_rgba(2,6,23,0.75)]">
         <div className="flex items-center gap-3.5 min-w-0">
-          <BrandLogo className="w-12 h-12 sm:w-14 sm:h-14 ring-2 ring-white/90 shadow-md" />
+          <BrandLogo className="w-12 h-12 sm:w-14 sm:h-14 ring-2 ring-[#FACC15]/85 shadow-md" />
           <div className="min-w-0">
             <h1 className="text-lg sm:text-xl font-extrabold text-white truncate">
               {t.carePanelTitle}
             </h1>
-            <p className="text-xs font-bold text-sky-300">S Spot Courier - sspartcourier.online</p>
+            <p className="text-xs font-bold text-[#FDE047]">S Spot Courier - sspartcourier.online</p>
             <p className="text-xs sm:text-sm font-medium text-emerald-300 mt-0.5 flex flex-wrap items-center gap-2">
               <span>
                 {t.careOnlineStatus} · <span className="font-mono tabular-nums">{CARE_PHONE}</span>
@@ -852,9 +852,9 @@ export function CareAdminView({
       {!showCustomers && !showCoinsAdmin && (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <div className="rounded-2xl bg-[#0F172A] text-white p-4 sm:p-5 shadow-xs">
+            <div className="rounded-2xl bg-[#0F172A] border-2 border-[#FACC15]/60 text-white p-4 sm:p-5 shadow-[0_14px_32px_-12px_rgba(2,6,23,0.65)]">
               <p className="text-xs text-slate-300">{t.totalLeads}</p>
-              <p className="font-mono text-2xl sm:text-3xl font-extrabold tabular-nums mt-1">
+              <p className="font-mono text-2xl sm:text-3xl font-extrabold tabular-nums text-[#FACC15] mt-1">
                 {safeBookings.length}
               </p>
             </div>
@@ -1636,7 +1636,7 @@ export function CareAdminView({
               />
             </div>
 
-            <div className="inline-flex items-center gap-1 p-1 bg-slate-100 border border-slate-200 rounded-xl self-start md:self-auto overflow-x-auto max-w-full">
+            <div className="inline-flex items-center gap-1 p-1 bg-white/10 border border-white/15 rounded-xl self-start md:self-auto overflow-x-auto max-w-full">
               {(
                 [
                   {id: 'all', label: t.statusAll},
@@ -1649,10 +1649,10 @@ export function CareAdminView({
                   key={tab.id}
                   type="button"
                   onClick={() => setStatusFilter(tab.id)}
-                  className={`min-h-[38px] px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                  className={`min-h-[38px] px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     statusFilter === tab.id
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[#FACC15] text-slate-950 shadow-xs'
+                      : 'text-slate-200 hover:text-white hover:bg-white/10'
                   }`}
                 >
                   {tab.label}
@@ -1662,7 +1662,7 @@ export function CareAdminView({
           </div>
 
           <section aria-labelledby="leads-heading">
-            <h2 id="leads-heading" className="text-base font-bold text-slate-900 mb-3">
+            <h2 id="leads-heading" className="text-base font-bold text-white mb-3">
               {t.newBookings} ({filteredBookings.length})
             </h2>
 

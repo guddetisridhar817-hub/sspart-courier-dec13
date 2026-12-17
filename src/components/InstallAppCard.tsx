@@ -110,17 +110,17 @@ export function InstallAppCard({lang = 'te', onNotify}: InstallAppCardProps) {
       <button
         type="button"
         onClick={() => void handleInstallClick()}
-        className="w-full min-h-[54px] text-left rounded-2xl px-3.5 sm:px-4 py-3 bg-gradient-to-r from-[#F59E0B] via-[#FBBF24] to-[#D97706] text-white shadow-[0_0_24px_rgba(251,191,36,0.35)] border border-amber-200/70 hover:brightness-105 tap-spring transition-all flex items-center justify-between gap-2.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
+        className="w-full min-w-0 min-h-[52px] text-left rounded-2xl px-4 py-3 bg-gradient-to-r from-[#FACC15] via-[#FBBF24] to-[#F59E0B] text-slate-950 shadow-[0_10px_24px_-8px_rgba(250,204,21,0.48)] border-2 border-[#FEF08A]/85 hover:brightness-105 tap-spring transition-all flex items-center justify-between gap-2.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE047]"
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
-            <Download className="w-5 h-5 text-white" strokeWidth={2.4} />
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-slate-950/15 border border-slate-950/20 flex items-center justify-center shrink-0">
+            <Download className="w-[18px] h-[18px] text-slate-950" strokeWidth={2.4} />
           </div>
           <div className="min-w-0">
-            <p className="text-base sm:text-lg font-extrabold leading-tight tracking-tight text-white truncate">
+            <p className="text-sm sm:text-base font-extrabold leading-tight tracking-tight text-slate-950 truncate">
               {isInstalled ? 'App Installed' : 'Install App'}
             </p>
-            <p className="text-[11px] sm:text-xs font-medium text-amber-50/95 truncate mt-0.5">
+            <p className="text-[11px] sm:text-xs font-bold text-slate-900/90 truncate mt-0.5">
               {lang === 'te'
                 ? 'యాప్ ఇన్‌స్టాల్ చేసుకోండి · Get Fast Delivery & Updates'
                 : 'Install App · Get Fast Delivery & Updates'}
@@ -128,7 +128,7 @@ export function InstallAppCard({lang = 'te', onNotify}: InstallAppCardProps) {
           </div>
         </div>
 
-        <span className="px-2.5 py-1 rounded-lg bg-rose-500 text-white text-[11px] font-extrabold uppercase tracking-wide shrink-0 shadow-xs">
+        <span className="px-2.5 py-1 rounded-xl bg-slate-950 text-[#FACC15] text-[11px] font-extrabold uppercase tracking-wide shrink-0 shadow-xs">
           {isInstalled ? 'READY' : 'FREE'}
         </span>
       </button>

@@ -49,13 +49,13 @@ export function PartnerPortalChooserModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-[0_24px_70px_-15px_rgba(15,23,42,0.55)] border border-slate-200 overflow-hidden animate-[slideUpModal_0.2s_cubic-bezier(0.16,1,0.3,1)]"
+        className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-[0_24px_70px_-15px_rgba(2,6,23,0.75)] border border-[#FACC15]/30 overflow-hidden animate-[slideUpModal_0.2s_cubic-bezier(0.16,1,0.3,1)]"
       >
-        <div className="bg-gradient-to-br from-[#0B1120] via-[#172554] to-[#1D4ED8] text-white px-5 pt-3 pb-5 sm:py-5">
+        <div className="bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] text-white px-5 pt-3 pb-5 sm:py-5 border-b border-[#FACC15]/25">
           <div aria-hidden="true" className="sm:hidden w-10 h-1.5 rounded-full bg-white/25 mx-auto mb-3" />
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <BrandLogo className="w-11 h-11 ring-2 ring-white/80 shadow-md shrink-0" />
+              <BrandLogo className="w-11 h-11 ring-2 ring-[#FACC15]/85 shadow-md shrink-0" />
               <div className="min-w-0">
                 <h2
                   id="partner-portal-chooser-title"
@@ -63,7 +63,7 @@ export function PartnerPortalChooserModal({
                 >
                   {lang === 'te' ? 'సర్వీస్ కెప్టెన్' : 'Service Captain'}
                 </h2>
-                <p className="text-xs text-sky-200 mt-0.5">
+                <p className="text-xs text-[#FDE047] mt-0.5">
                   {lang === 'te'
                     ? 'డెలివరీ, బైక్ రైడ్ లేదా టెక్నీషియన్ సర్వీస్ కెప్టెన్ ఎంచుకోండి'
                     : 'Choose Delivery, Bike Ride, or Technician Service Captain'}
@@ -86,14 +86,14 @@ export function PartnerPortalChooserModal({
             <button
               type="button"
               onClick={onSelectServiceCaptain}
-              className="group w-full text-left rounded-2xl bg-white hover:bg-sky-50/70 border-2 border-sky-200 hover:border-[#0284C7] p-4 shadow-xs transition-all flex items-center justify-between gap-3.5 cursor-pointer tap-spring min-h-[72px]"
+              className="group w-full text-left rounded-2xl bg-white hover:bg-amber-50/50 border-2 border-[#FACC15] hover:border-[#F59E0B] p-4 shadow-xs transition-all flex items-center justify-between gap-3.5 cursor-pointer tap-spring min-h-[72px]"
             >
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-12 h-12 rounded-2xl bg-sky-50 border border-sky-200 text-[#0284C7] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <ShieldCheck className="w-6 h-6" strokeWidth={2.2} />
+                <div className="w-12 h-12 rounded-2xl bg-[#FFFBEB] border border-[#FACC15] text-slate-950 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <ShieldCheck className="w-6 h-6 text-[#2563EB]" strokeWidth={2.2} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm sm:text-base font-extrabold text-slate-900 group-hover:text-[#0284C7] transition-colors">
+                  <p className="text-sm sm:text-base font-extrabold text-slate-900 group-hover:text-[#2563EB] transition-colors">
                     {lang === 'te' ? 'సర్వీస్ కెప్టెన్ పోర్టల్' : 'Service Captain Portal'}
                   </p>
                   <p className="text-xs text-slate-600 mt-0.5 leading-snug">
@@ -103,7 +103,7 @@ export function PartnerPortalChooserModal({
                   </p>
                 </div>
               </div>
-              <ArrowRight className="w-5 h-5 text-[#0284C7] shrink-0 group-hover:translate-x-0.5 transition-transform" />
+              <ArrowRight className="w-5 h-5 text-[#2563EB] shrink-0 group-hover:translate-x-0.5 transition-transform" />
             </button>
           )}
 

@@ -163,17 +163,17 @@ export function MyBookingsView({
     <div className="space-y-6 sm:space-y-7">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <BrandLogo className="w-11 h-11 sm:w-12 sm:h-12 ring-1 ring-slate-200 shadow-xs" />
+          <BrandLogo className="w-11 h-11 sm:w-12 sm:h-12 ring-2 ring-[#FACC15]/60 shadow-sm" />
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
               {t.bookingsHistory}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-600 mt-0.5">{t.bookingsSub}</p>
+            <p className="text-xs sm:text-sm text-slate-300 mt-0.5">{t.bookingsSub}</p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto max-w-full">
-          <div className="inline-flex items-center gap-1 p-1.5 bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-x-auto max-w-full">
+          <div className="inline-flex items-center gap-1 p-1.5 bg-white/10 border border-white/15 rounded-2xl shadow-xs overflow-x-auto max-w-full">
             {(
               [
                 {id: 'all', label: t.statusAll},
@@ -188,8 +188,8 @@ export function MyBookingsView({
                 onClick={() => setFilterStatus(tab.id)}
                 className={`min-h-[38px] px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer tap-spring ${
                   filterStatus === tab.id
-                    ? 'bg-[#0F172A] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                    ? 'bg-[#FACC15] text-slate-950 shadow-xs'
+                    : 'text-slate-200 hover:text-white hover:bg-white/10'
                 }`}
               >
                 {tab.label}
@@ -208,7 +208,7 @@ export function MyBookingsView({
                 }
                 setConfirmClearOpen(true);
               }}
-              className="min-h-[40px] px-3.5 py-2 rounded-2xl border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-60 text-rose-700 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
+              className="min-h-[40px] px-3.5 py-2 rounded-2xl border border-rose-400/40 bg-rose-500/20 hover:bg-rose-500/30 disabled:opacity-60 text-rose-200 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
             >
               <Trash2 className="w-3.5 h-3.5 shrink-0" />
               <span>

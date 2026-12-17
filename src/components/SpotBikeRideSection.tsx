@@ -377,10 +377,10 @@ export function SpotBikeRideBookingPanel({
           <button
             type="submit"
             disabled={isSubmitting}
-            className="flex-1 min-h-[48px] px-5 py-3 rounded-2xl bg-[#16a34a] hover:bg-[#15803d] disabled:bg-slate-400 text-white font-extrabold text-sm shadow-[0_10px_24px_-8px_rgba(22,163,74,0.5)] flex items-center justify-center gap-2 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16a34a]"
+            className="flex-1 min-w-0 min-h-[52px] px-5 py-3 rounded-2xl bg-gradient-to-r from-[#059669] via-[#10B981] to-[#047857] hover:brightness-110 disabled:bg-slate-400 border-2 border-[#FACC15]/75 text-white font-extrabold text-sm shadow-[0_10px_24px_-8px_rgba(16,185,129,0.55)] flex items-center justify-center gap-2.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
           >
-            <Bike className="w-4 h-4 shrink-0" />
-            <span>
+            <Bike className="w-[18px] h-[18px] text-[#FDE047] shrink-0" strokeWidth={2.2} />
+            <span className="truncate">
               {isSubmitting
                 ? lang === 'te'
                   ? 'డ్రైవర్లకు పంపబడుతోంది...'
@@ -395,9 +395,9 @@ export function SpotBikeRideBookingPanel({
             href={`https://wa.me/91${CARE_PHONE}?text=${whatsappCareMsg}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="min-h-[48px] px-4 py-3 rounded-2xl bg-slate-100 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-slate-800 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            className="min-h-[52px] px-4 py-3 rounded-2xl bg-slate-100 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-slate-800 text-sm font-extrabold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors tap-spring"
           >
-            <MessageCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+            <MessageCircle className="w-[18px] h-[18px] text-emerald-600 shrink-0" strokeWidth={2.2} />
             <span>{lang === 'te' ? 'WhatsApp కేర్' : 'WhatsApp Care'}</span>
           </a>
         </div>

@@ -265,12 +265,10 @@ export function LiveTrackingModal({booking, lang, onClose}: LiveTrackingModalPro
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-xl bg-white rounded-t-3xl sm:rounded-3xl shadow-[0_24px_60px_-15px_rgba(15,23,42,0.4)] border border-slate-200/90 max-h-[94vh] flex flex-col overflow-hidden"
+        className="w-full sm:max-w-xl bg-white rounded-t-3xl sm:rounded-3xl shadow-[0_24px_60px_-15px_rgba(2,6,23,0.75)] border border-[#FACC15]/30 max-h-[94vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sm:hidden w-10 h-1.5 bg-slate-300 rounded-full mx-auto mt-3" />
-
-        <div className="px-5 py-4 bg-gradient-to-r from-[#059669] to-emerald-700 text-white flex items-start justify-between gap-3">
+        <div className="bg-gradient-to-r from-[#0B1120] via-[#0F172A] to-[#059669] text-white px-5 pt-3 pb-4 sm:py-4 flex items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
             <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-md flex items-center justify-center shrink-0">
               <Bike className="w-6 h-6 text-white" />

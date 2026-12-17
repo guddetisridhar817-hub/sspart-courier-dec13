@@ -2382,14 +2382,14 @@ export function PartnerPortalView({
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <div className="inline-flex items-center gap-1 p-1.5 bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-x-auto max-w-full">
+                <div className="inline-flex items-center gap-1 p-1.5 bg-white/10 border border-white/15 rounded-2xl shadow-xs overflow-x-auto max-w-full">
                   <button
                     type="button"
                     onClick={() => setWorkTab('available')}
                     className={`min-h-[40px] px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer tap-spring ${
                       workTab === 'available'
-                        ? 'bg-[#0F172A] text-white shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+                        ? 'bg-[#FACC15] text-slate-950 shadow-xs'
+                        : 'text-slate-200 hover:text-white hover:bg-white/10'
                     }`}
                   >
                     {isDualRoleTest && activePortalRole === 'all'
@@ -2406,8 +2406,8 @@ export function PartnerPortalView({
                     onClick={() => setWorkTab('mine')}
                     className={`min-h-[40px] px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer tap-spring ${
                       workTab === 'mine'
-                        ? 'bg-[#0F172A] text-white shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+                        ? 'bg-[#FACC15] text-slate-950 shadow-xs'
+                        : 'text-slate-200 hover:text-white hover:bg-white/10'
                     }`}
                   >
                     <ClipboardList className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -2426,7 +2426,7 @@ export function PartnerPortalView({
                       }
                       setConfirmClearTestOpen(true);
                     }}
-                    className="min-h-[40px] px-3.5 py-2 rounded-2xl border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-60 text-rose-700 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
+                    className="min-h-[40px] px-3.5 py-2 rounded-2xl border border-rose-400/40 bg-rose-500/20 hover:bg-rose-500/30 disabled:opacity-60 text-rose-200 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
                   >
                     <Trash2 className="w-3.5 h-3.5 shrink-0" />
                     <span>
@@ -2701,19 +2701,19 @@ export function PartnerPortalView({
               ) : (
                 <div id="partner-my-bookings-panel" className="space-y-4 scroll-mt-20">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-extrabold text-slate-900">
+                    <h3 className="text-sm font-extrabold text-white">
                       {lang === 'te'
                         ? 'నా బుకింగ్స్ (అసైన్ అయినవి & పూర్తయినవి)'
                         : 'My Bookings (Assigned & Completed)'}
                     </h3>
-                    <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200">
+                    <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white/10 border border-white/15">
                       <button
                         type="button"
                         onClick={() => setBookingFilter('all')}
-                        className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                           bookingFilter === 'all'
-                            ? 'bg-white text-slate-900 shadow-2xs'
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-[#FACC15] text-slate-950 shadow-2xs'
+                            : 'text-slate-200 hover:text-white hover:bg-white/10'
                         }`}
                       >
                         {lang === 'te' ? 'అన్నీ' : 'All'} ({safeMyDispatches.length})
@@ -2721,10 +2721,10 @@ export function PartnerPortalView({
                       <button
                         type="button"
                         onClick={() => setBookingFilter('accepted')}
-                        className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                           bookingFilter === 'accepted'
-                            ? 'bg-white text-[#1D6FB8] shadow-2xs'
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-[#FACC15] text-slate-950 shadow-2xs'
+                            : 'text-slate-200 hover:text-white hover:bg-white/10'
                         }`}
                       >
                         {lang === 'te' ? 'అసైన్ అయినవి' : 'Assigned'} ({activeCount})
@@ -2732,10 +2732,10 @@ export function PartnerPortalView({
                       <button
                         type="button"
                         onClick={() => setBookingFilter('completed')}
-                        className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                           bookingFilter === 'completed'
-                            ? 'bg-white text-emerald-700 shadow-2xs'
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-[#FACC15] text-slate-950 shadow-2xs'
+                            : 'text-slate-200 hover:text-white hover:bg-white/10'
                         }`}
                       >
                         {lang === 'te' ? 'పూర్తయినవి' : 'Completed'} ({completedCount})
@@ -2865,8 +2865,8 @@ export function PartnerPortalView({
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 px-1">
-                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                    <span className="w-8 h-8 rounded-xl bg-orange-100 text-[#EA580C] inline-flex items-center justify-center shrink-0">
+                  <h2 className="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
+                    <span className="w-8 h-8 rounded-xl bg-amber-400/15 border border-[#FACC15]/45 text-[#FACC15] inline-flex items-center justify-center shrink-0">
                       <Wrench className="w-4 h-4" />
                     </span>
                     <span>
@@ -3797,8 +3797,8 @@ export function PartnerPortalView({
               onClick={() => setPartnerNavTab('bookings')}
               className={`w-full min-w-0 min-h-[46px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer tap-spring ${
                 partnerNavTab === 'bookings'
-                  ? 'bg-[#0284c7] text-white shadow-sm'
-                  : 'bg-white/80 text-slate-700 hover:bg-slate-100 border border-slate-200/80'
+                  ? 'bg-[#FACC15] text-slate-950 shadow-sm'
+                  : 'bg-white/10 text-slate-200 hover:bg-white/20 hover:text-white border border-white/15'
               }`}
             >
               <ClipboardList className="w-4 h-4 shrink-0" />
@@ -3812,8 +3812,8 @@ export function PartnerPortalView({
               onClick={() => setPartnerNavTab('map')}
               className={`w-full min-w-0 min-h-[46px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer tap-spring ${
                 partnerNavTab === 'map'
-                  ? 'bg-[#0284c7] text-white shadow-sm'
-                  : 'bg-white/80 text-slate-700 hover:bg-slate-100 border border-slate-200/80'
+                  ? 'bg-[#FACC15] text-slate-950 shadow-sm'
+                  : 'bg-white/10 text-slate-200 hover:bg-white/20 hover:text-white border border-white/15'
               }`}
             >
               <MapPin className="w-4 h-4 shrink-0" />
@@ -3827,8 +3827,8 @@ export function PartnerPortalView({
               onClick={() => setPartnerNavTab('earnings')}
               className={`w-full min-w-0 min-h-[46px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer tap-spring ${
                 partnerNavTab === 'earnings'
-                  ? 'bg-[#0284c7] text-white shadow-sm'
-                  : 'bg-white/80 text-slate-700 hover:bg-slate-100 border border-slate-200/80'
+                  ? 'bg-[#FACC15] text-slate-950 shadow-sm'
+                  : 'bg-white/10 text-slate-200 hover:bg-white/20 hover:text-white border border-white/15'
               }`}
             >
               <IndianRupee className="w-4 h-4 shrink-0" />
@@ -3842,8 +3842,8 @@ export function PartnerPortalView({
               onClick={() => setPartnerNavTab('leaves')}
               className={`w-full min-w-0 min-h-[46px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer tap-spring ${
                 partnerNavTab === 'leaves'
-                  ? 'bg-[#0284c7] text-white shadow-sm'
-                  : 'bg-white/80 text-slate-700 hover:bg-slate-100 border border-slate-200/80'
+                  ? 'bg-[#FACC15] text-slate-950 shadow-sm'
+                  : 'bg-white/10 text-slate-200 hover:bg-white/20 hover:text-white border border-white/15'
               }`}
             >
               <CalendarDays className="w-4 h-4 shrink-0" />

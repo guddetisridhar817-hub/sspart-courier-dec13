@@ -135,9 +135,9 @@ export function EvScooterRentalSection({lang, onNotify}: EvScooterRentalSectionP
                     : `Opening WhatsApp for ${selectedPlan} EV Rental...`
                 )
               }
-              className="w-full min-h-[48px] px-5 py-3 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5d] text-slate-950 font-extrabold text-xs sm:text-sm shadow-[0_10px_24px_-10px_rgba(37,211,102,0.55)] flex items-center justify-center gap-2 transition-colors tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16a34a]"
+              className="w-full min-w-0 min-h-[52px] px-5 py-3 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5d] border border-emerald-700/20 text-slate-950 font-extrabold text-sm shadow-[0_10px_24px_-8px_rgba(37,211,102,0.55)] flex items-center justify-center gap-2.5 transition-colors tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16a34a]"
             >
-              <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={2.4} />
+              <MessageCircle className="w-[18px] h-[18px] shrink-0" strokeWidth={2.4} />
               <span className="truncate">
                 {lang === 'te'
                   ? 'WhatsApp లో సంప్రదించండి (94919 54341)'

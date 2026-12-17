@@ -152,31 +152,31 @@ export function ReferralTrackingPage({
           <button
             type="button"
             onClick={onBackToHome}
-            className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>{t.backToCustomer}</span>
           </button>
           <div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-white">
               {t.referralPageTitle}
             </h1>
-            <p className="text-xs text-slate-500">{t.referralPageSub}</p>
+            <p className="text-xs text-slate-300">{t.referralPageSub}</p>
           </div>
         </div>
 
         <button
           type="button"
           onClick={onOpenWallet}
-          className="min-h-[42px] px-4 py-2 rounded-2xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+          className="min-h-[42px] px-4 py-2 rounded-2xl bg-[#FACC15] hover:bg-[#FDE047] text-slate-950 text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer shadow-sm"
         >
-          <Gift className="w-4 h-4 text-amber-300" />
+          <Gift className="w-4 h-4 text-slate-950" />
           <span className="font-mono tabular-nums">{walletBalance} Coins</span>
         </button>
       </div>
 
       {/* Share Code & Link Card */}
-      <section className="rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] text-white p-6 sm:p-8 shadow-xl space-y-5">
+      <section className="rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] text-white p-6 sm:p-8 shadow-xl border-2 border-[#FACC15]/50 space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <GoldCoinStackIcon className="w-14 h-14 shrink-0" />

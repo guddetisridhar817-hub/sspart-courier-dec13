@@ -3411,17 +3411,17 @@ export function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-[#0B1120] bg-gradient-to-b from-[#0B1120] via-[#0F172A] to-[#111C35] text-slate-50 flex flex-col">
       {showSplash && (
         <div
           onClick={() => setShowSplash(false)}
           className="fixed inset-0 z-[10000] bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] flex flex-col items-center justify-center p-6 text-white cursor-pointer"
         >
-          <BrandLogo className="w-24 h-24 sm:w-28 sm:h-28 ring-4 ring-white/80 shadow-[0_24px_60px_-10px_rgba(37,99,235,0.65)] animate-pulse" />
+          <BrandLogo className="w-24 h-24 sm:w-28 sm:h-28 ring-4 ring-[#FACC15]/90 shadow-[0_24px_60px_-10px_rgba(250,204,21,0.4)] animate-pulse" />
           <h1 className="mt-5 text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
             S Spot Courier
           </h1>
-          <p className="mt-1.5 text-xs sm:text-sm font-semibold text-sky-300">
+          <p className="mt-1.5 text-xs sm:text-sm font-semibold text-[#FDE047]">
             sspartcourier.online · Hyderabad
           </p>
         </div>
@@ -3490,12 +3490,12 @@ export function App() {
         <div className="max-w-6xl mx-auto px-3.5 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2.5">
           {isDeliveryPortal ? (
             <div className="flex items-center gap-2.5 min-w-0 text-left">
-              <BrandLogo className="w-9 h-9 sm:w-10 sm:h-10 ring-1 ring-slate-200 shadow-xs" />
+              <BrandLogo className="w-9 h-9 sm:w-10 sm:h-10 ring-1 ring-[#FACC15]/55 shadow-sm" />
               <div className="min-w-0">
-                <p className="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 truncate">
+                <p className="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">
                   {t.brand}
                 </p>
-                <p className="text-[11px] font-bold text-[#1D6FB8] truncate">
+                <p className="text-[11px] font-bold text-[#FACC15] truncate">
                   {t.partnerPortalTitle}
                 </p>
               </div>
@@ -3506,12 +3506,12 @@ export function App() {
               onClick={() => setView('customer')}
               className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer tap-spring"
             >
-              <BrandLogo className="w-9 h-9 sm:w-10 sm:h-10 ring-1 ring-slate-200 shadow-xs" />
+              <BrandLogo className="w-9 h-9 sm:w-10 sm:h-10 ring-1 ring-[#FACC15]/55 shadow-sm" />
               <div className="min-w-0">
-                <p className="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 truncate">
+                <p className="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">
                   {t.brand}
                 </p>
-                <p className="text-[11px] font-medium text-slate-500 truncate">{t.subtitle}</p>
+                <p className="text-[11px] font-medium text-slate-300 truncate">{t.subtitle}</p>
               </div>
             </button>
           )}
@@ -3523,8 +3523,8 @@ export function App() {
                 onClick={() => setView('customer')}
                 className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer tap-spring whitespace-nowrap ${
                   view === 'customer'
-                    ? 'bg-blue-50 text-[#2563EB]'
-                    : 'text-slate-600 hover:bg-slate-100/80'
+                    ? 'bg-[#FACC15] text-slate-950 shadow-sm'
+                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 {t.navHome}
@@ -3534,8 +3534,8 @@ export function App() {
                 onClick={() => setView('my-bookings')}
                 className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer tap-spring whitespace-nowrap ${
                   view === 'my-bookings'
-                    ? 'bg-blue-50 text-[#2563EB]'
-                    : 'text-slate-600 hover:bg-slate-100/80'
+                    ? 'bg-[#FACC15] text-slate-950 shadow-sm'
+                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 {t.navBookings}
@@ -3545,8 +3545,8 @@ export function App() {
                 onClick={() => setView('technicians')}
                 className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer tap-spring whitespace-nowrap ${
                   view === 'technicians'
-                    ? 'bg-blue-50 text-[#2563EB]'
-                    : 'text-slate-600 hover:bg-slate-100/80'
+                    ? 'bg-[#FACC15] text-slate-950 shadow-sm'
+                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 {lang === 'te' ? 'టెక్నీషియన్లు' : 'Technicians'}
@@ -3556,11 +3556,15 @@ export function App() {
                 onClick={() => setView('coins')}
                 className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer tap-spring whitespace-nowrap inline-flex items-center gap-1.5 ${
                   view === 'coins' || view === 'referrals'
-                    ? 'bg-amber-50 text-amber-800 border border-amber-300'
-                    : 'text-slate-600 hover:bg-slate-100/80'
+                    ? 'bg-[#FACC15] text-slate-950 shadow-sm'
+                    : 'text-amber-200 hover:bg-white/10 border border-amber-400/30'
                 }`}
               >
-                <Coins className="w-3.5 h-3.5 text-amber-600" />
+                <Coins
+                  className={`w-3.5 h-3.5 ${
+                    view === 'coins' || view === 'referrals' ? 'text-slate-950' : 'text-[#FACC15]'
+                  }`}
+                />
                 <span>
                   {t.coinsNavLabel}
                   {loggedInPhone ? ` (${coinsDashboard?.wallet?.balance ?? 0})` : ''}
@@ -3571,8 +3575,8 @@ export function App() {
                 onClick={() => setView('admin')}
                 className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer tap-spring whitespace-nowrap ${
                   view === 'admin'
-                    ? 'bg-blue-50 text-[#2563EB]'
-                    : 'text-slate-600 hover:bg-slate-100/80'
+                    ? 'bg-[#FACC15] text-slate-950 shadow-sm'
+                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 {t.navAdmin}
@@ -3581,7 +3585,7 @@ export function App() {
                 href="https://play.google.com/store/apps/details?id=com.ridego.passenger"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-slate-900 text-xs font-extrabold inline-flex items-center gap-1.5 tap-spring whitespace-nowrap"
+                className="px-3 py-1.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-[#FACC15]/60 text-[#FDE047] text-xs font-extrabold inline-flex items-center gap-1.5 tap-spring whitespace-nowrap"
               >
                 <img
                   src={RIDEGO_LOGO_URL}
@@ -3625,7 +3629,7 @@ export function App() {
                 type="button"
                 onClick={() => setShowNotificationsModal(true)}
                 aria-label={t.coinsNotificationsTitle}
-                className="relative min-h-[38px] min-w-[38px] rounded-xl border border-slate-200 bg-white hover:bg-amber-50 text-slate-700 flex items-center justify-center cursor-pointer tap-spring"
+                className="relative min-h-[38px] min-w-[38px] rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer tap-spring"
               >
                 <Bell className="w-4 h-4" />
                 {(coinsDashboard?.unreadCount ?? 0) > 0 && (
@@ -3640,7 +3644,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setView('customer')}
-                className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer tap-spring"
+                className="min-h-[38px] px-3 py-1.5 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer tap-spring"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>{t.backToCustomer}</span>
@@ -3649,7 +3653,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setView(loggedInPhone ? 'profile' : 'login')}
-                className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#2563EB] to-[#EA580C] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer tap-spring"
+                className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] ring-1 ring-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer tap-spring"
               >
                 <User className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">{loggedInPhone ? t.navProfile : t.navLogin}</span>
@@ -3851,19 +3855,19 @@ export function App() {
         </div>
       </main>
 
-      <footer className="hidden lg:block border-t border-slate-200 bg-white py-6 px-6">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4 text-xs text-slate-600">
+      <footer className="hidden lg:block border-t border-white/10 bg-[#0B1120]/95 py-6 px-6">
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4 text-xs text-slate-300">
           <div className="flex items-center gap-3">
-            <BrandLogo className="w-8 h-8 ring-1 ring-slate-200" />
+            <BrandLogo className="w-8 h-8 ring-1 ring-[#FACC15]/50" />
             <div>
-              <p className="font-bold text-slate-900">S Spot Courier · sspartcourier.online</p>
-              <p>{t.cityTag}</p>
+              <p className="font-bold text-white">S Spot Courier · sspartcourier.online</p>
+              <p className="text-slate-400">{t.cityTag}</p>
             </div>
           </div>
           <div className="flex items-center gap-4">
             <a
               href={`tel:${CARE_PHONE}`}
-              className="inline-flex items-center gap-1.5 font-bold text-emerald-700 hover:underline"
+              className="inline-flex items-center gap-1.5 font-bold text-emerald-400 hover:underline"
             >
               <Phone className="w-3.5 h-3.5" />
               <span>{CARE_PHONE}</span>
@@ -3873,7 +3877,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setShowPartnerPortalChooser(true)}
-                  className="font-bold text-emerald-700 hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+                  className="font-bold text-[#FACC15] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Bike className="w-3.5 h-3.5" />
                   <span>{lang === 'te' ? 'సర్వీస్ కెప్టెన్' : 'Service Captain'}</span>
@@ -3881,7 +3885,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setShowAppInfoRates(true)}
-                  className="font-semibold text-[#2563EB] hover:underline cursor-pointer"
+                  className="font-semibold text-sky-300 hover:underline cursor-pointer"
                 >
                   App Info &amp; Rates
                 </button>
@@ -3900,7 +3904,7 @@ export function App() {
             type="button"
             onClick={() => setView('customer')}
             className={`w-full min-w-0 min-h-[44px] px-1 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
-              view === 'customer' ? 'text-[#2563EB] bg-blue-50/75' : 'text-slate-500'
+              view === 'customer' ? 'text-[#FACC15] bg-white/10' : 'text-slate-300 hover:text-white'
             }`}
           >
             <Home className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={view === 'customer' ? 2.4 : 2} />
@@ -3911,7 +3915,7 @@ export function App() {
             href="https://play.google.com/store/apps/details?id=com.ridego.passenger"
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full min-w-0 flex flex-col items-center justify-center -mt-3.5 px-0.5 text-[10px] font-extrabold text-amber-800 tap-spring"
+            className="w-full min-w-0 flex flex-col items-center justify-center -mt-3.5 px-0.5 text-[10px] font-extrabold text-[#FDE047] tap-spring"
           >
             <div className="w-9 h-9 rounded-full bg-white border-2 border-[#facc15] shadow-md overflow-hidden flex items-center justify-center mb-0.5 shrink-0">
               <img
@@ -3928,7 +3932,7 @@ export function App() {
             type="button"
             onClick={() => setView('technicians')}
             className={`w-full min-w-0 min-h-[44px] px-1 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
-              view === 'technicians' ? 'text-[#2563EB] bg-blue-50/75' : 'text-slate-500'
+              view === 'technicians' ? 'text-[#FACC15] bg-white/10' : 'text-slate-300 hover:text-white'
             }`}
           >
             <Wrench className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={view === 'technicians' ? 2.4 : 2} />
@@ -3940,8 +3944,8 @@ export function App() {
             onClick={() => setShowPartnerPortalChooser(true)}
             className={`w-full min-w-0 min-h-[44px] px-1 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-extrabold cursor-pointer tap-spring ${
               showPartnerPortalChooser
-                ? 'text-emerald-700 bg-emerald-50/90'
-                : 'text-emerald-700 hover:bg-emerald-50/60'
+                ? 'text-emerald-300 bg-white/10'
+                : 'text-emerald-400 hover:bg-white/10'
             }`}
           >
             <Bike className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={2.3} />
@@ -3952,7 +3956,7 @@ export function App() {
             type="button"
             onClick={() => setView('admin')}
             className={`w-full min-w-0 min-h-[44px] px-1 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
-              view === 'admin' ? 'text-[#2563EB] bg-blue-50/75' : 'text-slate-500'
+              view === 'admin' ? 'text-[#FACC15] bg-white/10' : 'text-slate-300 hover:text-white'
             }`}
           >
             <Headphones className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={view === 'admin' ? 2.4 : 2} />
@@ -3964,8 +3968,8 @@ export function App() {
             onClick={() => setView(loggedInPhone ? 'my-bookings' : 'login')}
             className={`w-full min-w-0 min-h-[44px] px-1 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
               view === 'login' || view === 'my-bookings' || view === 'profile'
-                ? 'text-[#2563EB] bg-blue-50/75'
-                : 'text-slate-500'
+                ? 'text-[#FACC15] bg-white/10'
+                : 'text-slate-300 hover:text-white'
             }`}
           >
             {loggedInPhone ? (
