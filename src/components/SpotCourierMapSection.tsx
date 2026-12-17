@@ -24,7 +24,7 @@ import {
 import {translations} from '../i18n';
 import type {Coord, CourierMode, Lang, RouteSummary} from '../types';
 
-interface PlaceSuggestion {
+export interface PlaceSuggestion {
   label: string;
   coord: Coord;
 }
@@ -88,7 +88,7 @@ function nearestLocalityName(coord: Coord): string {
   return bestName;
 }
 
-async function reverseGeocodeSpotCoord(coord: Coord, lang: Lang): Promise<string> {
+export async function reverseGeocodeSpotCoord(coord: Coord, lang: Lang): Promise<string> {
   try {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 4500);
@@ -143,7 +143,7 @@ async function reverseGeocodeSpotCoord(coord: Coord, lang: Lang): Promise<string
   return `${near}, Hyderabad (${coord.lat.toFixed(4)}, ${coord.lng.toFixed(4)})`;
 }
 
-async function searchOsmNominatim(queryText: string, lang: Lang): Promise<PlaceSuggestion[]> {
+export async function searchOsmNominatim(queryText: string, lang: Lang): Promise<PlaceSuggestion[]> {
   const q = queryText.trim();
   const localMatches: PlaceSuggestion[] = HYDERABAD_LOCALITIES.filter((loc) =>
     loc.toLowerCase().includes(q.toLowerCase())
@@ -241,6 +241,45 @@ async function fetchOsrmRoute(pickup: Coord, drop: Coord): Promise<RouteSummary>
       [drop.lat, drop.lng],
     ],
   };
+}
+
+export async function fetchActualRoadDistance(
+  pickup: Coord,
+  drop: Coord
+): Promise<{distanceKm: number; durationMin: number | null} | null> {
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 6500);
+    const url = `https://router.project-osrm.org/route/v1/driving/${pickup.lng},${pickup.lat};${drop.lng},${drop.lat}?overview=false`;
+    const res = await fetch(url, {signal: controller.signal});
+    window.clearTimeout(timer);
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      code?: string;
+      routes?: {
+        distance?: number;
+        duration?: number;
+      }[];
+    };
+    const route = json.routes?.[0];
+    if (
+      json.code === 'Ok' &&
+      route &&
+      typeof route.distance === 'number' &&
+      Number.isFinite(route.distance) &&
+      route.distance > 0
+    ) {
+      const distanceKm = Math.max(0.1, Math.round((route.distance / 1000) * 10) / 10);
+      const durationMin =
+        typeof route.duration === 'number' && Number.isFinite(route.duration)
+          ? Math.max(1, Math.round(route.duration / 60))
+          : null;
+      return {distanceKm, durationMin};
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 export function SpotCourierMapSection({

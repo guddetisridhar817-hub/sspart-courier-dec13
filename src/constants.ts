@@ -503,6 +503,14 @@ export function calculateCourierFare(distanceKm: number, _mode: string = 'SpotDe
   return 30 + Math.ceil(distanceKm - 3) * 8;
 }
 
+export function calculateBikeRideFare(distanceKm: number): number {
+  if (!Number.isFinite(distanceKm) || distanceKm <= 0) return 30;
+  const normalizedKm = Math.round(distanceKm * 10) / 10;
+  if (normalizedKm <= 3) return 30;
+  const extraStartedKm = Math.ceil(Number((normalizedKm - 3).toFixed(2)));
+  return 30 + extraStartedKm * 10;
+}
+
 function toRad(deg: number): number {
   return (deg * Math.PI) / 180;
 }

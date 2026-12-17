@@ -32,8 +32,10 @@ import {ProfileView} from './components/ProfileView';
 import {RatingModal} from './components/RatingModal';
 import {ReferralTrackingPage} from './components/ReferralTrackingPage';
 import {SpotCourierModal} from './components/SpotCourierModal';
+import {fetchActualRoadDistance} from './components/SpotCourierMapSection';
 import {TechniciansPage} from './components/TechniciansPage';
 import {
+  calculateBikeRideFare,
   calculateCourierFare,
   CARE_PHONE,
   CELEBRATION_BANNER_URL,
@@ -1759,6 +1761,10 @@ export function App() {
       phone: string;
       pickupLat?: number;
       pickupLng?: number;
+      dropLat?: number;
+      dropLng?: number;
+      distanceKm?: number;
+      estimatedAmount?: number;
     }): Promise<{ok: boolean; booking?: Booking; error?: string}> => {
       const cleanPhone = input.phone.replace(/\D/g, '').slice(-10);
       const cleanPickup = input.pickup.trim();
@@ -1773,6 +1779,49 @@ export function App() {
         };
       }
 
+      const parsedPickup =
+        typeof input.pickupLat === 'number' && typeof input.pickupLng === 'number'
+          ? {lat: input.pickupLat, lng: input.pickupLng}
+          : tryResolveLocalityCoord(cleanPickup);
+      const parsedDrop =
+        typeof input.dropLat === 'number' && typeof input.dropLng === 'number'
+          ? {lat: input.dropLat, lng: input.dropLng}
+          : tryResolveLocalityCoord(cleanDrop);
+
+      if (!parsedPickup || !parsedDrop) {
+        return {
+          ok: false,
+          error:
+            lang === 'te'
+              ? 'దయచేసి సరైన పికప్ మరియు డ్రాప్ లొకేషన్లు ఎంచుకోండి.'
+              : 'Please select valid pickup and drop locations.',
+        };
+      }
+
+      let distanceKm =
+        typeof input.distanceKm === 'number' &&
+        Number.isFinite(input.distanceKm) &&
+        input.distanceKm > 0
+          ? Math.round(input.distanceKm * 10) / 10
+          : null;
+
+      if (distanceKm === null) {
+        const roadRoute = await fetchActualRoadDistance(parsedPickup, parsedDrop);
+        if (roadRoute && roadRoute.distanceKm > 0) {
+          distanceKm = roadRoute.distanceKm;
+        }
+      }
+
+      if (distanceKm === null || distanceKm <= 0) {
+        return {
+          ok: false,
+          error:
+            lang === 'te'
+              ? 'వాస్తవ రోడ్డు దూరం లెక్కించడం సాధ్యం కాలేదు. దయచేసి మళ్లీ ప్రయత్నించండి.'
+              : 'Unable to verify actual road distance. Please try again.',
+        };
+      }
+
       setIsSubmittingBooking(true);
       const bookingRef = doc(collection(db, SSPART_BOOKINGS_COLLECTION));
       const legacyBookingRef = doc(db, BOOKINGS_COLLECTION, bookingRef.id);
@@ -1783,14 +1832,7 @@ export function App() {
       const timeLabel = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
       const createdAtLabel = `Today, ${timeLabel}`;
 
-      const parsedPickup =
-        typeof input.pickupLat === 'number' && typeof input.pickupLng === 'number'
-          ? {lat: input.pickupLat, lng: input.pickupLng}
-          : tryResolveLocalityCoord(cleanPickup) ?? resolveLocalityCoord(cleanPickup);
-      const parsedDrop = tryResolveLocalityCoord(cleanDrop) ?? resolveLocalityCoord(cleanDrop);
-      const rawDist = haversineKm(parsedPickup.lat, parsedPickup.lng, parsedDrop.lat, parsedDrop.lng);
-      const distanceKm = Math.max(2, rawDist || 3);
-      const fareInr = calculateCourierFare(distanceKm, 'SpotDelivery');
+      const fareInr = calculateBikeRideFare(distanceKm);
 
       const customerName =
         (userProfile.name || '').trim() || (lang === 'te' ? 'బైక్ రైడ్ కస్టమర్' : 'Bike Ride Customer');

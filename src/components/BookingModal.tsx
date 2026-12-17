@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react';
 import {Check, Coins, CreditCard, Crosshair, Info, LoaderCircle, MapPin, Minus, Plus, QrCode, ShieldCheck, X} from 'lucide-react';
 import {
+  calculateBikeRideFare,
   calculateCourierFare,
   DEFAULT_HYD_COORD,
   haversineKm,
@@ -13,6 +14,7 @@ import {translations} from '../i18n';
 import type {Coord, CourierMode, Lang, SavedAddress, ServiceItem, UserProfile} from '../types';
 import {BrandLogo} from './BrandLogo';
 import {ServiceIcon} from './ServiceIcon';
+import {fetchActualRoadDistance} from './SpotCourierMapSection';
 import {TechTermsBox} from './TechTermsBox';
 import {TechVisitQrBox} from './TechVisitQrBox';
 
@@ -264,6 +266,17 @@ export function BookingModal({
     const c1 = tryResolveLocalityCoord(pickupLocality);
     const c2 = tryResolveLocalityCoord(dropLocality);
     if (c1 && c2 && (c1.lat !== c2.lat || c1.lng !== c2.lng)) {
+      if (service.id === 'spot_bike_ride') {
+        let cancelled = false;
+        void fetchActualRoadDistance(c1, c2).then((res) => {
+          if (!cancelled && res && res.distanceKm > 0) {
+            setDistanceInput(String(res.distanceKm));
+          }
+        });
+        return () => {
+          cancelled = true;
+        };
+      }
       const straight = haversineKm(c1.lat, c1.lng, c2.lat, c2.lng);
       const estRoad = Math.max(1, Math.min(200, Math.round(straight * 1.25 * 10) / 10));
       setDistanceInput(String(estRoad));
@@ -285,13 +298,18 @@ export function BookingModal({
     (addr) => Boolean(addr && typeof addr === 'object' && addr.id)
   );
   const isCourier = service.type === 'courier';
+  const isBikeRide = service.id === 'spot_bike_ride';
   const parsedDist = Number(distanceInput);
   const effectiveDistKm =
     distanceInput.trim() !== '' && !Number.isNaN(parsedDist) && parsedDist > 0
       ? Math.max(1, Math.min(200, Math.round(parsedDist * 10) / 10))
       : 1;
   const extraKm = effectiveDistKm > 3 ? Math.ceil(effectiveDistKm - 3) : 0;
-  const rawFareAmount = isCourier ? calculateCourierFare(effectiveDistKm, courierMode) : 199;
+  const rawFareAmount = isCourier
+    ? isBikeRide
+      ? calculateBikeRideFare(effectiveDistKm)
+      : calculateCourierFare(effectiveDistKm, courierMode)
+    : 199;
   const safeWalletBalance = Math.max(0, Number(walletBalance ?? 0) || 0);
   const safeConvCoins = Math.max(1, Number(conversionCoins ?? 60) || 60);
   const safeConvDiscount = Math.max(1, Number(conversionDiscountInr ?? 20) || 20);
@@ -572,8 +590,14 @@ export function BookingModal({
                 />
                 <div className="flex justify-between text-[11px] text-slate-500 font-mono tabular-nums">
                   <span>1–3 km (₹30)</span>
-                  <span>15 km (₹{calculateCourierFare(15, courierMode)})</span>
-                  <span>35 km (₹{calculateCourierFare(35, courierMode)})</span>
+                  <span>
+                    15 km (₹
+                    {isBikeRide ? calculateBikeRideFare(15) : calculateCourierFare(15, courierMode)})
+                  </span>
+                  <span>
+                    35 km (₹
+                    {isBikeRide ? calculateBikeRideFare(35) : calculateCourierFare(35, courierMode)})
+                  </span>
                 </div>
               </div>
 
@@ -589,11 +613,15 @@ export function BookingModal({
                   </div>
                   <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-right">
                     <span className="block text-[11px] font-medium text-emerald-800">
-                      {courierMode === 'SameDayDelivery'
-                        ? t.sameDayRateBreakdownLabel
-                        : courierMode === 'Courier'
-                          ? t.courierPerKmChargeLabel
-                          : t.totalDeliveryChargeLabel}
+                      {isBikeRide
+                        ? lang === 'te'
+                          ? 'బైక్ రైడ్ ఛార్జీ'
+                          : 'Bike Ride Fare'
+                        : courierMode === 'SameDayDelivery'
+                          ? t.sameDayRateBreakdownLabel
+                          : courierMode === 'Courier'
+                            ? t.courierPerKmChargeLabel
+                            : t.totalDeliveryChargeLabel}
                     </span>
                     <span className="font-mono text-lg font-extrabold tabular-nums text-emerald-900">
                       {coinDiscountInr > 0 && (
@@ -607,8 +635,10 @@ export function BookingModal({
                 </div>
                 <p className="text-[11px] text-slate-600 font-mono">
                   {extraKm === 0
-                    ? `${courierMode === 'SameDayDelivery' ? t.sameDayFareRuleSub : t.courierPerKmSub} (≤ 3 km → ₹30)`
-                    : `₹30 + (${extraKm} extra km × ₹8) = ₹${rawFareAmount}`}
+                    ? isBikeRide
+                      ? 'Bike Ride: Min ₹30 (≤ 3 km) + ₹10/extra km'
+                      : `${courierMode === 'SameDayDelivery' ? t.sameDayFareRuleSub : t.courierPerKmSub} (≤ 3 km → ₹30)`
+                    : `₹30 + (${extraKm} extra km × ₹${isBikeRide ? 10 : 8}) = ₹${rawFareAmount}`}
                 </p>
               </div>
 

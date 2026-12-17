@@ -1,8 +1,9 @@
-import {type FormEvent, type RefObject, useEffect, useState} from 'react';
+import {type FormEvent, type RefObject, useEffect, useRef, useState} from 'react';
 import {
   Bike,
   CheckCircle2,
   Clock,
+  LoaderCircle,
   LocateFixed,
   MapPin,
   MessageCircle,
@@ -11,8 +12,17 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import {CARE_PHONE} from '../constants';
+import {
+  calculateBikeRideFare,
+  CARE_PHONE,
+  tryResolveLocalityCoord,
+} from '../constants';
 import type {Booking, Coord, Lang} from '../types';
+import {
+  fetchActualRoadDistance,
+  type PlaceSuggestion,
+  searchOsmNominatim,
+} from './SpotCourierMapSection';
 
 export interface DirectBikeRideInput {
   pickup: string;
@@ -20,6 +30,10 @@ export interface DirectBikeRideInput {
   phone: string;
   pickupLat?: number;
   pickupLng?: number;
+  dropLat?: number;
+  dropLng?: number;
+  distanceKm?: number;
+  estimatedAmount?: number;
 }
 
 interface SpotBikeRidePanelProps {
@@ -90,12 +104,36 @@ export function SpotBikeRideBookingPanel({
   const [pickup, setPickup] = useState('');
   const [pickupCoord, setPickupCoord] = useState<Coord | null>(null);
   const [drop, setDrop] = useState('');
+  const [dropCoord, setDropCoord] = useState<Coord | null>(null);
   const [phone, setPhone] = useState(() => defaultPhone.replace(/\D/g, '').slice(-10));
+  const [pickupSuggestions, setPickupSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [dropSuggestions, setDropSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [showPickupSuggestions, setShowPickupSuggestions] = useState(false);
+  const [showDropSuggestions, setShowDropSuggestions] = useState(false);
+  const [isCalculatingRoute, setIsCalculatingRoute] = useState(false);
+  const [routeDistanceKm, setRouteDistanceKm] = useState<number | null>(null);
+  const [routeDurationMin, setRouteDurationMin] = useState<number | null>(null);
+  const [calculatedFareInr, setCalculatedFareInr] = useState<number | null>(null);
+  const [routeError, setRouteError] = useState('');
+  const [routeNonce, setRouteNonce] = useState(0);
   const [statusMessage, setStatusMessage] = useState('');
   const [statusTone, setStatusTone] = useState<'info' | 'success' | 'error'>('info');
   const [isLocating, setIsLocating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [lastDispatchedRide, setLastDispatchedRide] = useState<Booking | null>(null);
+
+  const pickupEditSeqRef = useRef(0);
+  const dropEditSeqRef = useRef(0);
+  const manualPickupRef = useRef(false);
+  const watchIdRef = useRef<number | null>(null);
+  const watchStopTimerRef = useRef<number | null>(null);
+  const bestAccuracyRef = useRef<number>(Number.POSITIVE_INFINITY);
+  const didMountLocRef = useRef(false);
+  const langRef = useRef(lang);
+  const onNotifyRef = useRef(onNotify);
+
+  langRef.current = lang;
+  onNotifyRef.current = onNotify;
 
   useEffect(() => {
     const cleanDefault = defaultPhone.replace(/\D/g, '').slice(-10);
@@ -104,55 +142,344 @@ export function SpotBikeRideBookingPanel({
     }
   }, [defaultPhone, phone]);
 
-  const requestLiveLocation = () => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setStatusTone('error');
+  const stopGpsWatch = () => {
+    if (watchStopTimerRef.current !== null) {
+      window.clearTimeout(watchStopTimerRef.current);
+      watchStopTimerRef.current = null;
+    }
+    if (
+      watchIdRef.current !== null &&
+      typeof navigator !== 'undefined' &&
+      navigator.geolocation
+    ) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => stopGpsWatch();
+  }, []);
+
+  const applyGpsPosition = (pos: GeolocationPosition, notifyUser: boolean) => {
+    if (manualPickupRef.current) return;
+    const latNum = Number(pos.coords.latitude.toFixed(6));
+    const lngNum = Number(pos.coords.longitude.toFixed(6));
+    const accuracy =
+      typeof pos.coords.accuracy === 'number' && Number.isFinite(pos.coords.accuracy)
+        ? pos.coords.accuracy
+        : 9999;
+
+    bestAccuracyRef.current = Math.min(bestAccuracyRef.current, accuracy);
+    const capturedCoord = {lat: latNum, lng: lngNum};
+    const googleMapsLink = `https://maps.google.com/?q=${latNum},${lngNum}`;
+    pickupEditSeqRef.current += 1;
+
+    setPickupCoord(capturedCoord);
+    setPickup(googleMapsLink);
+    setPickupSuggestions([]);
+    setShowPickupSuggestions(false);
+    setIsLocating(false);
+
+    if (notifyUser) {
+      const msg =
+        langRef.current === 'te'
+          ? 'లైవ్ GPS లొకేషన్ లింక్ సెట్ అయింది!'
+          : 'Live GPS location link captured!';
+      setStatusTone('success');
+      setStatusMessage(msg);
+      onNotifyRef.current?.(msg);
+    } else {
+      setStatusMessage('');
+    }
+  };
+
+  const capturePickupLocation = (silent: boolean) => {
+    if (!silent) {
+      manualPickupRef.current = false;
+      setIsLocating(true);
+      setStatusTone('info');
       setStatusMessage(
+        langRef.current === 'te'
+          ? 'ఖచ్చితమైన లైవ్ GPS లొకేషన్ తీసుకుంటోంది...'
+          : 'Fetching exact live GPS location...'
+      );
+    }
+
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setIsLocating(false);
+      if (!silent) {
+        setStatusTone('info');
+        setStatusMessage(
+          langRef.current === 'te'
+            ? 'ఈ బ్రౌజర్‌లో GPS సపోర్ట్ లేదు. దయచేసి పికప్ ప్రాంతం టైప్ చేయండి.'
+            : 'GPS is not supported in this browser. Please type your pickup area.'
+        );
+      }
+      return;
+    }
+
+    stopGpsWatch();
+    bestAccuracyRef.current = Number.POSITIVE_INFINITY;
+    let lockedInThisRun = false;
+    let notifiedInThisRun = false;
+
+    const handlePos = (pos: GeolocationPosition, isWatch: boolean) => {
+      if (manualPickupRef.current) {
+        stopGpsWatch();
+        return;
+      }
+      const accuracy =
+        typeof pos.coords.accuracy === 'number' && Number.isFinite(pos.coords.accuracy)
+          ? pos.coords.accuracy
+          : 9999;
+
+      if (lockedInThisRun && isWatch && accuracy > bestAccuracyRef.current && accuracy > 50) {
+        return;
+      }
+
+      const shouldNotify = !silent && !notifiedInThisRun;
+      lockedInThisRun = true;
+      if (shouldNotify) notifiedInThisRun = true;
+      applyGpsPosition(pos, shouldNotify);
+
+      if (isWatch && accuracy <= 35) {
+        stopGpsWatch();
+      }
+    };
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        handlePos(pos, false);
+      },
+      (err) => {
+        if (lockedInThisRun) return;
+        if (err.code === err.PERMISSION_DENIED) {
+          stopGpsWatch();
+          setIsLocating(false);
+          if (!silent) {
+            setStatusTone('info');
+            setStatusMessage(
+              langRef.current === 'te'
+                ? 'దయచేసి బ్రౌజర్‌లో Location (GPS) అనుమతి Allow చేయండి లేదా పికప్ ప్రాంతం టైప్ చేయండి.'
+                : 'Please allow Location (GPS) permission in your browser or type your pickup area.'
+            );
+          }
+          return;
+        }
+
+        // High-accuracy GPS timed out or unavailable; try device network/Wi-Fi geolocation without third-party IP guessing
+        navigator.geolocation.getCurrentPosition(
+          (pos2) => {
+            if (!lockedInThisRun) {
+              handlePos(pos2, false);
+            }
+          },
+          () => {
+            if (!lockedInThisRun) {
+              setIsLocating(false);
+              if (!silent) {
+                setStatusTone('info');
+                setStatusMessage(
+                  langRef.current === 'te'
+                    ? 'GPS సిగ్నల్ అందలేదు. దయచేసి Location ఆన్ చేసి మళ్లీ నొక్కండి లేదా పికప్ టైప్ చేయండి.'
+                    : 'Could not lock GPS signal yet. Please enable device Location and retry, or type pickup.'
+                );
+              }
+            }
+          },
+          {enableHighAccuracy: false, timeout: 10000, maximumAge: 60000}
+        );
+      },
+      {enableHighAccuracy: true, timeout: 15000, maximumAge: 0}
+    );
+
+    try {
+      watchIdRef.current = navigator.geolocation.watchPosition(
+        (pos) => {
+          handlePos(pos, true);
+        },
+        () => {
+          // Keep getCurrentPosition fallback active; clear watch cleanly
+          stopGpsWatch();
+        },
+        {enableHighAccuracy: true, timeout: 20000, maximumAge: 0}
+      );
+      watchStopTimerRef.current = window.setTimeout(() => {
+        stopGpsWatch();
+      }, 20000);
+    } catch {
+      // Ignore watchPosition errors in restricted environments
+    }
+  };
+
+  useEffect(() => {
+    if (!didMountLocRef.current) {
+      didMountLocRef.current = true;
+      capturePickupLocation(triggerLocationNonce <= 0);
+      return;
+    }
+    if (triggerLocationNonce > 0) {
+      capturePickupLocation(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [triggerLocationNonce]);
+
+  useEffect(() => {
+    if (!pickupCoord || !dropCoord) {
+      setIsCalculatingRoute(false);
+      setRouteDistanceKm(null);
+      setRouteDurationMin(null);
+      setCalculatedFareInr(null);
+      return;
+    }
+
+    const tooClose =
+      Math.abs(pickupCoord.lat - dropCoord.lat) < 0.0002 &&
+      Math.abs(pickupCoord.lng - dropCoord.lng) < 0.0002;
+    if (tooClose) {
+      setIsCalculatingRoute(false);
+      setRouteDistanceKm(null);
+      setRouteDurationMin(null);
+      setCalculatedFareInr(null);
+      setRouteError(
         lang === 'te'
-          ? 'ఈ బ్రౌజర్‌లో GPS సపోర్ట్ లేదు. పికప్ లొకేషన్ చేతితో రాయండి.'
-          : 'GPS is not supported in this browser. Please enter pickup location manually.'
+          ? 'పికప్ మరియు డ్రాప్ లొకేషన్లు వేర్వేరుగా ఉండాలి.'
+          : 'Pickup and drop locations must be different.'
       );
       return;
     }
 
-    setIsLocating(true);
-    setStatusTone('info');
-    setStatusMessage(
-      lang === 'te' ? 'లైవ్ లొకేషన్ తీసుకుంటోంది...' : 'Fetching your live location...'
-    );
+    let cancelled = false;
+    setIsCalculatingRoute(true);
+    setRouteError('');
+    setRouteDistanceKm(null);
+    setRouteDurationMin(null);
+    setCalculatedFareInr(null);
 
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const latNum = Number(pos.coords.latitude.toFixed(6));
-        const lngNum = Number(pos.coords.longitude.toFixed(6));
-        setPickupCoord({lat: latNum, lng: lngNum});
-        setPickup(`https://maps.google.com/?q=${latNum},${lngNum}`);
-        setIsLocating(false);
-        setStatusTone('success');
-        const msg =
-          lang === 'te' ? 'లైవ్ లొకేషన్ సెట్ అయింది!' : 'Live pickup location captured!';
-        setStatusMessage(msg);
-        onNotify?.(msg);
-      },
-      () => {
-        setIsLocating(false);
-        setStatusTone('error');
-        setStatusMessage(
+    void fetchActualRoadDistance(pickupCoord, dropCoord).then((result) => {
+      if (cancelled) return;
+      setIsCalculatingRoute(false);
+      if (result && result.distanceKm > 0) {
+        setRouteDistanceKm(result.distanceKm);
+        setRouteDurationMin(result.durationMin);
+        setCalculatedFareInr(calculateBikeRideFare(result.distanceKm));
+        setRouteError('');
+      } else {
+        setRouteDistanceKm(null);
+        setRouteDurationMin(null);
+        setCalculatedFareInr(null);
+        setRouteError(
           lang === 'te'
-            ? 'లొకేషన్ పర్మిషన్ ఇవ్వండి లేదా పికప్ లొకేషన్ రాయండి.'
-            : 'Please allow location access or type your pickup location.'
+            ? 'వాస్తవ రోడ్డు దూరం లెక్కించలేకపోయాము. దయచేసి సూచనల నుండి సరైన లొకేషన్ ఎంచుకుని మళ్లీ ప్రయత్నించండి.'
+            : 'Unable to calculate road distance. Please select a valid location from suggestions or retry.'
         );
-      },
-      {enableHighAccuracy: true, timeout: 10000, maximumAge: 10000}
-    );
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pickupCoord, dropCoord, lang, routeNonce]);
+
+  const handlePickupInputChange = (val: string) => {
+    manualPickupRef.current = true;
+    const seq = ++pickupEditSeqRef.current;
+    setPickup(val);
+    setRouteError('');
+    setRouteDistanceKm(null);
+    setRouteDurationMin(null);
+    setCalculatedFareInr(null);
+
+    const directCoord = tryResolveLocalityCoord(val);
+    setPickupCoord(directCoord);
+
+    const trimmed = val.trim();
+    if (trimmed.length < 2) {
+      setPickupSuggestions([]);
+      setShowPickupSuggestions(false);
+      return;
+    }
+
+    setShowPickupSuggestions(true);
+    window.setTimeout(() => {
+      if (pickupEditSeqRef.current !== seq) return;
+      void searchOsmNominatim(trimmed, lang).then((items) => {
+        if (pickupEditSeqRef.current !== seq) return;
+        setPickupSuggestions(items);
+        if (!directCoord && items.length > 0) {
+          const exact = items.find(
+            (item) => item.label.toLowerCase() === trimmed.toLowerCase()
+          );
+          if (exact) {
+            setPickupCoord(exact.coord);
+          } else if (trimmed.length >= 3) {
+            setPickupCoord(items[0].coord);
+          }
+        }
+      });
+    }, 280);
   };
 
-  useEffect(() => {
-    if (triggerLocationNonce > 0) {
-      requestLiveLocation();
+  const handleDropInputChange = (val: string) => {
+    const seq = ++dropEditSeqRef.current;
+    setDrop(val);
+    setDropCoord(null);
+    setRouteError('');
+    setRouteDistanceKm(null);
+    setRouteDurationMin(null);
+    setCalculatedFareInr(null);
+
+    const directCoord = tryResolveLocalityCoord(val);
+    const trimmed = val.trim();
+    if (trimmed.length < 2) {
+      setDropSuggestions([]);
+      setShowDropSuggestions(false);
+      return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [triggerLocationNonce]);
+
+    setShowDropSuggestions(true);
+    window.setTimeout(() => {
+      if (dropEditSeqRef.current !== seq) return;
+      if (directCoord) {
+        setDropCoord(directCoord);
+      }
+      void searchOsmNominatim(trimmed, lang).then((items) => {
+        if (dropEditSeqRef.current !== seq) return;
+        setDropSuggestions(items);
+        if (!directCoord && items.length > 0 && trimmed.length >= 3) {
+          setDropCoord(items[0].coord);
+        }
+      });
+    }, 320);
+  };
+
+  const handleSelectPickupSuggestion = (item: PlaceSuggestion) => {
+    manualPickupRef.current = true;
+    pickupEditSeqRef.current += 1;
+    setPickup(item.label);
+    setPickupCoord(item.coord);
+    setPickupSuggestions([]);
+    setShowPickupSuggestions(false);
+    setRouteError('');
+  };
+
+  const handleSelectDropSuggestion = (item: PlaceSuggestion) => {
+    dropEditSeqRef.current += 1;
+    setDrop(item.label);
+    setDropCoord(item.coord);
+    setDropSuggestions([]);
+    setShowDropSuggestions(false);
+    setRouteError('');
+  };
+
+  const hasValidRouteAndFare =
+    Boolean(pickupCoord && dropCoord) &&
+    !isCalculatingRoute &&
+    routeDistanceKm !== null &&
+    routeDistanceKm > 0 &&
+    calculatedFareInr !== null &&
+    !routeError;
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -166,6 +493,27 @@ export function SpotBikeRideBookingPanel({
         lang === 'te'
           ? 'దయచేసి పికప్, డ్రాప్ లొకేషన్ మరియు 10 అంకెల ఫోన్ నంబర్ నింపండి.'
           : 'Please enter pickup, drop location, and a valid 10-digit phone number.'
+      );
+      return;
+    }
+
+    if (
+      isCalculatingRoute ||
+      !pickupCoord ||
+      !dropCoord ||
+      routeDistanceKm === null ||
+      routeDistanceKm <= 0 ||
+      calculatedFareInr === null
+    ) {
+      setStatusTone('error');
+      setStatusMessage(
+        isCalculatingRoute
+          ? lang === 'te'
+            ? 'రోడ్డు దూరం మరియు ఛార్జీ లెక్కింపు పూర్తయ్యే వరకు వేచి ఉండండి.'
+            : 'Please wait until road distance and fare calculation completes.'
+          : lang === 'te'
+            ? 'దయచేసి సరైన పికప్ మరియు డ్రాప్ లొకేషన్లు ఎంచుకోండి (దూరం లెక్కింపు అవసరం).'
+            : 'Please select valid pickup and drop locations from suggestions so fare can be calculated.'
       );
       return;
     }
@@ -184,19 +532,28 @@ export function SpotBikeRideBookingPanel({
       pickup: trimmedPickup,
       drop: trimmedDrop,
       phone: cleanPhone,
-      pickupLat: pickupCoord?.lat,
-      pickupLng: pickupCoord?.lng,
+      pickupLat: pickupCoord.lat,
+      pickupLng: pickupCoord.lng,
+      dropLat: dropCoord.lat,
+      dropLng: dropCoord.lng,
+      distanceKm: routeDistanceKm,
+      estimatedAmount: calculatedFareInr,
     });
     setIsSubmitting(false);
 
     if (res.ok && res.booking) {
       setLastDispatchedRide(res.booking);
       setDrop('');
+      setDropCoord(null);
+      setRouteDistanceKm(null);
+      setRouteDurationMin(null);
+      setCalculatedFareInr(null);
+      setRouteError('');
       setStatusTone('success');
       setStatusMessage(
         lang === 'te'
-          ? `బుకింగ్ #${res.booking.trackingId || `SSP-${res.booking.orderNumber}`} డైరెక్ట్‌గా ఆన్‌లైన్ డ్రైవర్లకు పంపబడింది! డ్రైవర్ యాక్సెప్ట్ చేసిన వెంటనే ఇక్కడే వివరాలు వస్తాయి.`
-          : `Ride #${res.booking.trackingId || `SSP-${res.booking.orderNumber}`} sent directly to online drivers! Driver details will appear live below.`
+          ? `బుకింగ్ #${res.booking.trackingId || `SSP-${res.booking.orderNumber}`} (₹${res.booking.estimatedAmount}) డైరెక్ట్‌గా ఆన్‌లైన్ డ్రైవర్లకు పంపబడింది! డ్రైవర్ యాక్సెప్ట్ చేసిన వెంటనే ఇక్కడే వివరాలు వస్తాయి.`
+          : `Ride #${res.booking.trackingId || `SSP-${res.booking.orderNumber}`} (₹${res.booking.estimatedAmount}) sent directly to online drivers! Driver details will appear live below.`
       );
     } else {
       setStatusTone('error');
@@ -235,11 +592,16 @@ export function SpotBikeRideBookingPanel({
       'స్పాట్ బైక్ రైడ్ సాయం:',
       pickup.trim() ? `• పికప్: ${pickup.trim()}` : '',
       drop.trim() ? `• డ్రాప్: ${drop.trim()}` : '',
+      routeDistanceKm !== null ? `• అంచనా దూరం: ${routeDistanceKm} km` : '',
+      calculatedFareInr !== null ? `• బైక్ రైడ్ ఛార్జీ: ₹${calculatedFareInr}` : '',
       phone.trim() ? `• ఫోన్: ${phone.trim()}` : '',
     ]
       .filter(Boolean)
       .join('\n')
   );
+
+  const showRouteSummaryBox =
+    Boolean(pickup.trim() || drop.trim() || isCalculatingRoute || routeError);
 
   return (
     <div
@@ -273,7 +635,7 @@ export function SpotBikeRideBookingPanel({
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg">
-            {lang === 'te' ? 'డైరెక్ట్ డిస్పాచ్' : 'Direct Dispatch'}
+            {lang === 'te' ? '₹30 (≤3km) + ₹10/km' : '₹30 ≤3km + ₹10/km'}
           </span>
           {onClose && (
             <button
@@ -289,9 +651,9 @@ export function SpotBikeRideBookingPanel({
       </div>
 
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
-        <div>
+        <div className="relative">
           <label
-            htmlFor="spot-bike-pickup"
+            htmlFor={compact ? 'spot-bike-hero-pickup' : 'spot-bike-pickup'}
             className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1"
           >
             <MapPin className="w-3.5 h-3.5 text-[#2563EB]" />
@@ -299,95 +661,269 @@ export function SpotBikeRideBookingPanel({
           </label>
           <div className="flex flex-col sm:flex-row gap-2">
             <input
-              id="spot-bike-pickup"
+              id={compact ? 'spot-bike-hero-pickup' : 'spot-bike-pickup'}
               type="text"
               value={pickup}
-              onChange={(e) => {
-                setPickup(e.target.value);
-                setPickupCoord(null);
+              onChange={(e) => handlePickupInputChange(e.target.value)}
+              onFocus={() => {
+                if (pickupSuggestions.length > 0) setShowPickupSuggestions(true);
+              }}
+              onBlur={() => {
+                window.setTimeout(() => setShowPickupSuggestions(false), 180);
               }}
               placeholder={
                 lang === 'te'
                   ? 'లైవ్ లొకేషన్ తీసుకోండి లేదా పికప్ రాయండి'
-                  : 'Tap Live Location or enter pickup'
+                  : 'Tap Live Location or search pickup area'
               }
               className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
             />
             <button
               type="button"
               disabled={isLocating}
-              onClick={requestLiveLocation}
+              onClick={() => capturePickupLocation(false)}
               className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
             >
-              <LocateFixed className="w-4 h-4 shrink-0" />
-              <span>{lang === 'te' ? 'లైవ్ లొకేషన్' : 'Live Location'}</span>
+              {isLocating ? (
+                <LoaderCircle className="w-4 h-4 animate-spin shrink-0" />
+              ) : (
+                <LocateFixed className="w-4 h-4 shrink-0" />
+              )}
+              <span>
+                {isLocating
+                  ? lang === 'te'
+                    ? 'లొకేషన్ తీసుకుంటోంది...'
+                    : 'Locating...'
+                  : lang === 'te'
+                    ? 'లైవ్ లొకేషన్'
+                    : 'Live Location'}
+              </span>
             </button>
           </div>
+          {pickup.trim().startsWith('https://maps.google.com/') && (
+            <div className="mt-1 flex items-center justify-between gap-2 text-[11px] font-bold text-emerald-700">
+              <span className="truncate">
+                {lang === 'te'
+                  ? '✓ లైవ్ GPS గూగుల్ లింక్ సెట్ అయింది'
+                  : '✓ Live GPS Google Maps link active'}
+              </span>
+              <a
+                href={pickup.trim()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#2563EB] underline whitespace-nowrap shrink-0"
+              >
+                {lang === 'te' ? 'మ్యాప్‌లో చూడండి ↗' : 'View Map ↗'}
+              </a>
+            </div>
+          )}
+          {showPickupSuggestions && pickupSuggestions.length > 0 && (
+            <div className="absolute left-0 right-0 top-full mt-1 z-[60] bg-white border border-slate-200 rounded-xl shadow-lg max-h-44 overflow-y-auto">
+              {pickupSuggestions.map((item) => (
+                <button
+                  key={`pickup-${item.label}`}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    handleSelectPickupSuggestion(item);
+                  }}
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-blue-50 flex items-center gap-2 border-b border-slate-100 last:border-none cursor-pointer"
+                >
+                  <MapPin className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label
-              htmlFor="spot-bike-drop"
-              className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1"
-            >
-              <MapPin className="w-3.5 h-3.5 text-orange-600" />
-              <span>
-                {lang === 'te'
-                  ? 'డ్రాప్ లొకేషన్ (ఎక్కడికి వెళ్ళాలి?)'
-                  : 'Drop Location (Where to?)'}
-              </span>
-            </label>
-            <input
-              id="spot-bike-drop"
-              type="text"
-              value={drop}
-              onChange={(e) => setDrop(e.target.value)}
-              placeholder={
-                lang === 'te' ? 'మీరు వెళ్ళాల్సిన ప్రాంతం రాయండి' : 'Enter drop area or address'
-              }
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-            />
-          </div>
+        <div className="relative">
+          <label
+            htmlFor={compact ? 'spot-bike-hero-drop' : 'spot-bike-drop'}
+            className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1"
+          >
+            <MapPin className="w-3.5 h-3.5 text-orange-600" />
+            <span>
+              {lang === 'te'
+                ? 'డ్రాప్ లొకేషన్ (ఎక్కడికి వెళ్ళాలి?)'
+                : 'Drop Location (Where to?)'}
+            </span>
+          </label>
+          <input
+            id={compact ? 'spot-bike-hero-drop' : 'spot-bike-drop'}
+            type="text"
+            value={drop}
+            onChange={(e) => handleDropInputChange(e.target.value)}
+            onFocus={() => {
+              if (dropSuggestions.length > 0) setShowDropSuggestions(true);
+            }}
+            onBlur={() => {
+              window.setTimeout(() => setShowDropSuggestions(false), 180);
+            }}
+            placeholder={
+              lang === 'te'
+                ? 'డ్రాప్ ప్రాంతం టైప్ చేసి ఎంచుకోండి (ఉదా: LB Nagar)'
+                : 'Search & select drop location (e.g. LB Nagar)'
+            }
+            className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+          />
+          {showDropSuggestions && dropSuggestions.length > 0 && (
+            <div className="absolute left-0 right-0 top-full mt-1 z-[60] bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto">
+              {dropSuggestions.map((item) => (
+                <button
+                  key={`drop-${item.label}`}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    handleSelectDropSuggestion(item);
+                  }}
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-orange-50 flex items-center gap-2 border-b border-slate-100 last:border-none cursor-pointer"
+                >
+                  <MapPin className="w-3.5 h-3.5 text-orange-600 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
-          <div>
-            <label
-              htmlFor="spot-bike-phone"
-              className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1"
-            >
-              <Phone className="w-3.5 h-3.5 text-slate-500" />
-              <span>{lang === 'te' ? 'ఫోన్ నంబర్' : 'Phone Number'}</span>
-            </label>
-            <input
-              id="spot-bike-phone"
-              type="tel"
-              inputMode="numeric"
-              maxLength={10}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-              placeholder={
-                lang === 'te' ? '10 అంకెల మొబైల్ నంబర్' : '10-digit mobile number'
-              }
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-            />
+        {showRouteSummaryBox && (
+          <div className="rounded-2xl bg-[#0F172A] border border-[#FACC15]/45 p-3.5 text-white space-y-2.5 shadow-sm">
+            {isCalculatingRoute ? (
+              <div className="flex items-center gap-2 text-xs font-bold text-[#FDE047]">
+                <LoaderCircle className="w-4 h-4 animate-spin shrink-0" />
+                <span>
+                  {lang === 'te'
+                    ? 'వాస్తవ రోడ్డు దూరం మరియు బైక్ రైడ్ ఛార్జీ లెక్కిస్తోంది...'
+                    : 'Calculating actual road distance & Bike Ride fare...'}
+                </span>
+              </div>
+            ) : routeError ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-rose-300 font-semibold">{routeError}</span>
+                {pickupCoord && dropCoord && (
+                  <button
+                    type="button"
+                    onClick={() => setRouteNonce((n) => n + 1)}
+                    className="px-2.5 py-1 rounded-lg bg-[#FACC15] text-slate-950 font-extrabold text-[11px] cursor-pointer shrink-0"
+                  >
+                    {lang === 'te' ? 'మళ్లీ ప్రయత్నించండి' : 'Retry'}
+                  </button>
+                )}
+              </div>
+            ) : !pickupCoord || !dropCoord ? (
+              <p className="text-xs text-slate-300 font-medium">
+                {!pickupCoord
+                  ? lang === 'te'
+                    ? 'దూరం & ఛార్జీ కోసం లైవ్ లొకేషన్ నొక్కండి లేదా పికప్ లొకేషన్ ఎంచుకోండి.'
+                    : 'Tap Live Location or select a pickup location to calculate road fare.'
+                  : lang === 'te'
+                    ? 'ఛార్జీ చూడటానికి సూచనల నుండి డ్రాప్ లొకేషన్ ఎంచుకోండి.'
+                    : 'Select a valid drop location from the suggestions to calculate fare.'}
+              </p>
+            ) : null}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs border-t border-white/10 pt-2.5">
+              <div className="min-w-0">
+                <span className="block text-[10.5px] uppercase tracking-wide text-slate-400 font-bold">
+                  {lang === 'te' ? 'పికప్ లొకేషన్' : 'Pickup Location'}
+                </span>
+                <span className="font-semibold text-white truncate block">
+                  {pickup.trim() || '—'}
+                </span>
+              </div>
+              <div className="min-w-0">
+                <span className="block text-[10.5px] uppercase tracking-wide text-slate-400 font-bold">
+                  {lang === 'te' ? 'డ్రాప్ లొకేషన్' : 'Drop Location'}
+                </span>
+                <span className="font-semibold text-white truncate block">
+                  {drop.trim() || '—'}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 border-t border-white/10 pt-2.5 items-center">
+              <div className="min-w-0">
+                <span className="block text-[10.5px] uppercase tracking-wide text-slate-400 font-bold">
+                  {lang === 'te' ? 'అంచనా దూరం (రోడ్డు)' : 'Estimated Distance'}
+                </span>
+                <span className="font-mono text-sm font-extrabold text-sky-300 tabular-nums">
+                  {isCalculatingRoute
+                    ? '...'
+                    : routeDistanceKm !== null
+                      ? `${routeDistanceKm} km${routeDurationMin ? ` (~${routeDurationMin} min)` : ''}`
+                      : '—'}
+                </span>
+              </div>
+              <div className="text-right min-w-0">
+                <span className="block text-[10.5px] uppercase tracking-wide text-slate-400 font-bold">
+                  {lang === 'te' ? 'బైక్ రైడ్ ఛార్జీ' : 'Bike Ride Fare'}
+                </span>
+                <span className="font-mono text-lg font-black text-[#FACC15] tabular-nums">
+                  {isCalculatingRoute
+                    ? '...'
+                    : calculatedFareInr !== null
+                      ? `₹${calculatedFareInr}`
+                      : '—'}
+                </span>
+              </div>
+            </div>
           </div>
+        )}
+
+        <div>
+          <label
+            htmlFor={compact ? 'spot-bike-hero-phone' : 'spot-bike-phone'}
+            className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1"
+          >
+            <Phone className="w-3.5 h-3.5 text-slate-500" />
+            <span>{lang === 'te' ? 'ఫోన్ నంబర్' : 'Phone Number'}</span>
+          </label>
+          <input
+            id={compact ? 'spot-bike-hero-phone' : 'spot-bike-phone'}
+            type="tel"
+            inputMode="numeric"
+            maxLength={10}
+            value={phone}
+            onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+            placeholder={
+              lang === 'te' ? '10 అంకెల మొబైల్ నంబర్' : '10-digit mobile number'
+            }
+            className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+          />
         </div>
 
         <div className="flex flex-col sm:flex-row gap-2.5">
           <button
             type="submit"
-            disabled={isSubmitting}
-            className="flex-1 min-w-0 min-h-[52px] px-5 py-3 rounded-2xl bg-gradient-to-r from-[#059669] via-[#10B981] to-[#047857] hover:brightness-110 disabled:bg-slate-400 border-2 border-[#FACC15]/75 text-white font-extrabold text-sm shadow-[0_10px_24px_-8px_rgba(16,185,129,0.55)] flex items-center justify-center gap-2.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
+            disabled={isSubmitting || !hasValidRouteAndFare}
+            className={`flex-1 min-w-0 min-h-[52px] px-5 py-3 rounded-2xl border-2 text-white font-extrabold text-sm flex items-center justify-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15] ${
+              isSubmitting || !hasValidRouteAndFare
+                ? 'bg-slate-400 border-slate-300 cursor-not-allowed opacity-85'
+                : 'bg-gradient-to-r from-[#059669] via-[#10B981] to-[#047857] hover:brightness-110 border-[#FACC15]/75 shadow-[0_10px_24px_-8px_rgba(16,185,129,0.55)] cursor-pointer tap-spring'
+            }`}
           >
-            <Bike className="w-[18px] h-[18px] text-[#FDE047] shrink-0" strokeWidth={2.2} />
+            {isCalculatingRoute ? (
+              <LoaderCircle className="w-[18px] h-[18px] text-[#FDE047] animate-spin shrink-0" />
+            ) : (
+              <Bike className="w-[18px] h-[18px] text-[#FDE047] shrink-0" strokeWidth={2.2} />
+            )}
             <span className="truncate">
               {isSubmitting
                 ? lang === 'te'
                   ? 'డ్రైవర్లకు పంపబడుతోంది...'
                   : 'Dispatching Ride...'
-                : lang === 'te'
-                  ? 'డైరెక్ట్ బైక్ రైడ్ బుక్ చేయండి'
-                  : 'Book Direct Bike Ride'}
+                : isCalculatingRoute
+                  ? lang === 'te'
+                    ? 'ఛార్జీ లెక్కిస్తోంది...'
+                    : 'Calculating Fare...'
+                  : calculatedFareInr !== null
+                    ? lang === 'te'
+                      ? `డైరెక్ట్ బైక్ రైడ్ బుక్ చేయండి (₹${calculatedFareInr})`
+                      : `Book Direct Bike Ride (₹${calculatedFareInr})`
+                    : lang === 'te'
+                      ? 'డైరెక్ట్ బైక్ రైడ్ బుక్ చేయండి'
+                      : 'Book Direct Bike Ride'}
             </span>
           </button>
 
