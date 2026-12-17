@@ -609,11 +609,11 @@ export function SpotBikeRideBookingPanel({
       ref={panelRef}
       className={
         compact
-          ? 'rounded-2xl bg-white p-4 border border-slate-200 text-slate-900 shadow-lg space-y-3'
-          : 'bento-card p-5 sm:p-6 border border-blue-200/90 shadow-[0_14px_34px_-14px_rgba(37,99,235,0.18)] space-y-4 scroll-mt-24'
+          ? 'w-full max-w-full min-w-0 overflow-x-clip rounded-2xl bg-white p-3.5 sm:p-4 border border-slate-200 text-slate-900 shadow-lg space-y-3'
+          : 'w-full max-w-full min-w-0 overflow-x-clip bento-card p-4 sm:p-6 border border-blue-200/90 shadow-[0_14px_34px_-14px_rgba(37,99,235,0.18)] space-y-4 scroll-mt-24'
       }
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 w-full min-w-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200 text-[#1D4ED8] flex items-center justify-center shrink-0">
             <Bike className="w-4.5 h-4.5" strokeWidth={2.2} />
@@ -650,16 +650,16 @@ export function SpotBikeRideBookingPanel({
         </div>
       </div>
 
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
-        <div className="relative">
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3 w-full min-w-0">
+        <div className="relative w-full min-w-0">
           <label
             htmlFor={compact ? 'spot-bike-hero-pickup' : 'spot-bike-pickup'}
             className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1"
           >
-            <MapPin className="w-3.5 h-3.5 text-[#2563EB]" />
+            <MapPin className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
             <span>{lang === 'te' ? 'లైవ్ పికప్ లొకేషన్' : 'Live Pickup Location'}</span>
           </label>
-          <div className="flex flex-col sm:flex-row gap-2">
+          <div className="flex flex-col sm:flex-row gap-2 w-full min-w-0">
             <input
               id={compact ? 'spot-bike-hero-pickup' : 'spot-bike-pickup'}
               type="text"
@@ -676,7 +676,7 @@ export function SpotBikeRideBookingPanel({
                   ? 'లైవ్ లొకేషన్ తీసుకోండి లేదా పికప్ రాయండి'
                   : 'Tap Live Location or search pickup area'
               }
-              className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              className="w-full flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
             />
             <button
               type="button"
@@ -737,12 +737,12 @@ export function SpotBikeRideBookingPanel({
           )}
         </div>
 
-        <div className="relative">
+        <div className="relative w-full min-w-0">
           <label
             htmlFor={compact ? 'spot-bike-hero-drop' : 'spot-bike-drop'}
             className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1"
           >
-            <MapPin className="w-3.5 h-3.5 text-orange-600" />
+            <MapPin className="w-3.5 h-3.5 text-orange-600 shrink-0" />
             <span>
               {lang === 'te'
                 ? 'డ్రాప్ లొకేషన్ (ఎక్కడికి వెళ్ళాలి?)'
@@ -765,7 +765,7 @@ export function SpotBikeRideBookingPanel({
                 ? 'డ్రాప్ ప్రాంతం టైప్ చేసి ఎంచుకోండి (ఉదా: LB Nagar)'
                 : 'Search & select drop location (e.g. LB Nagar)'
             }
-            className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+            className="w-full min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
           />
           {showDropSuggestions && dropSuggestions.length > 0 && (
             <div className="absolute left-0 right-0 top-full mt-1 z-[60] bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto">
@@ -788,7 +788,7 @@ export function SpotBikeRideBookingPanel({
         </div>
 
         {showRouteSummaryBox && (
-          <div className="rounded-2xl bg-[#0F172A] border border-[#FACC15]/45 p-3.5 text-white space-y-2.5 shadow-sm">
+          <div className="w-full max-w-full min-w-0 overflow-x-clip rounded-2xl bg-[#0F172A] border border-[#FACC15]/45 p-3.5 text-white space-y-2.5 shadow-sm">
             {isCalculatingRoute ? (
               <div className="flex items-center gap-2 text-xs font-bold text-[#FDE047]">
                 <LoaderCircle className="w-4 h-4 animate-spin shrink-0" />
@@ -823,8 +823,8 @@ export function SpotBikeRideBookingPanel({
               </p>
             ) : null}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs border-t border-white/10 pt-2.5">
-              <div className="min-w-0">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs border-t border-white/10 pt-2.5 w-full min-w-0">
+              <div className="min-w-0 max-w-full">
                 <span className="block text-[10.5px] uppercase tracking-wide text-slate-400 font-bold">
                   {lang === 'te' ? 'పికప్ లొకేషన్' : 'Pickup Location'}
                 </span>
@@ -832,7 +832,7 @@ export function SpotBikeRideBookingPanel({
                   {pickup.trim() || '—'}
                 </span>
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 max-w-full">
                 <span className="block text-[10.5px] uppercase tracking-wide text-slate-400 font-bold">
                   {lang === 'te' ? 'డ్రాప్ లొకేషన్' : 'Drop Location'}
                 </span>
@@ -842,7 +842,7 @@ export function SpotBikeRideBookingPanel({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 border-t border-white/10 pt-2.5 items-center">
+            <div className="grid grid-cols-2 gap-2 border-t border-white/10 pt-2.5 items-center w-full min-w-0">
               <div className="min-w-0">
                 <span className="block text-[10.5px] uppercase tracking-wide text-slate-400 font-bold">
                   {lang === 'te' ? 'అంచనా దూరం (రోడ్డు)' : 'Estimated Distance'}
@@ -889,11 +889,11 @@ export function SpotBikeRideBookingPanel({
             placeholder={
               lang === 'te' ? '10 అంకెల మొబైల్ నంబర్' : '10-digit mobile number'
             }
-            className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+            className="w-full min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
           />
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-2.5">
+        <div className="flex flex-col sm:flex-row gap-2.5 w-full min-w-0">
           <button
             type="submit"
             disabled={isSubmitting || !hasValidRouteAndFare}

@@ -3453,7 +3453,7 @@ export function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[#0B1120] bg-gradient-to-b from-[#0B1120] via-[#0F172A] to-[#111C35] text-slate-50 flex flex-col">
+    <div className="min-h-screen w-full max-w-full min-w-0 overflow-x-clip bg-[#0B1120] bg-gradient-to-b from-[#0B1120] via-[#0F172A] to-[#111C35] text-slate-50 flex flex-col">
       {showSplash && (
         <div
           onClick={() => setShowSplash(false)}
@@ -3528,8 +3528,8 @@ export function App() {
         </div>
       )}
 
-      <header className="sticky top-0 z-40 glass-header">
-        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2.5">
+      <header className="sticky top-0 z-40 glass-header w-full max-w-full overflow-x-clip">
+        <div className="max-w-6xl w-full min-w-0 mx-auto px-3.5 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2.5">
           {isDeliveryPortal ? (
             <div className="flex items-center gap-2.5 min-w-0 text-left">
               <BrandLogo className="w-9 h-9 sm:w-10 sm:h-10 ring-1 ring-[#FACC15]/55 shadow-sm" />
@@ -3706,11 +3706,11 @@ export function App() {
       </header>
 
       <main
-        className={`flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-4 sm:py-7 ${
+        className={`flex-1 max-w-6xl w-full min-w-0 overflow-x-clip mx-auto px-3.5 sm:px-6 py-4 sm:py-7 ${
           isDeliveryPortal ? 'pb-12' : 'pb-24 lg:pb-12'
         }`}
       >
-        <div key={isDeliveryPortal ? 'partner' : view} className="view-stage-enter">
+        <div key={isDeliveryPortal ? 'partner' : view} className="view-stage-enter w-full max-w-full min-w-0">
         {isDeliveryPortal ? (
           <PartnerPortalView
             lang={lang}

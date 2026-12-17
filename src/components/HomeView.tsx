@@ -129,7 +129,7 @@ export function HomeView({
   };
 
   return (
-    <div className="space-y-8 sm:space-y-10 w-full max-w-full overflow-x-hidden">
+    <div className="space-y-8 sm:space-y-10 w-full max-w-full min-w-0 overflow-x-clip">
       {!loggedInPhone && onOpenLogin && (
         <section
           aria-label="New customer welcome bonus"
@@ -159,19 +159,18 @@ export function HomeView({
         </section>
       )}
 
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
-        <div className="lg:col-span-7 min-w-0 relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] text-white p-4 sm:p-8 flex flex-col justify-between gap-6 shadow-[0_24px_54px_-18px_rgba(2,6,23,0.85)] border border-[#FACC15]/25">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch w-full min-w-0">
+        <div className="lg:col-span-7 w-full max-w-full min-w-0 relative overflow-clip rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] text-white p-3.5 sm:p-8 flex flex-col justify-between gap-6 shadow-[0_24px_54px_-18px_rgba(2,6,23,0.85)] border border-[#FACC15]/25">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-blue-500/20 blur-3xl"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -bottom-24 -left-20 w-64 h-64 rounded-full bg-emerald-500/15 blur-3xl"
-          />
+            className="pointer-events-none absolute inset-0 overflow-clip rounded-3xl"
+          >
+            <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-blue-500/20 blur-3xl" />
+            <div className="absolute -bottom-24 -left-20 w-64 h-64 rounded-full bg-emerald-500/15 blur-3xl" />
+          </div>
 
           {/* 1. Top Customer Care Number (9491954341), Booking Options, All Services & Install App */}
-          <div className="relative z-10 min-w-0 p-3.5 sm:p-5 bg-[#0F172A]/75 backdrop-blur-xl border border-[#FACC15]/30 rounded-2xl flex flex-col gap-3 shadow-[0_14px_34px_-12px_rgba(2,6,23,0.6)]">
+          <div className="relative z-10 w-full max-w-full min-w-0 overflow-x-clip p-3.5 sm:p-5 bg-[#0F172A]/75 backdrop-blur-xl border border-[#FACC15]/30 rounded-2xl flex flex-col gap-3 shadow-[0_14px_34px_-12px_rgba(2,6,23,0.6)]">
             <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-2xl bg-[#1E293B] border border-[#FACC15]/40 text-[#FACC15] flex items-center justify-center shrink-0">
@@ -316,7 +315,7 @@ export function HomeView({
           </div>
         </div>
 
-        <div className="lg:col-span-5 relative rounded-3xl overflow-hidden border border-white/15 bg-slate-900 min-h-[250px] sm:min-h-[300px] lg:min-h-full shadow-[0_24px_54px_-18px_rgba(2,6,23,0.75)]">
+        <div className="lg:col-span-5 w-full min-w-0 relative rounded-3xl overflow-clip border border-white/15 bg-slate-900 min-h-[250px] sm:min-h-[300px] lg:min-h-full shadow-[0_24px_54px_-18px_rgba(2,6,23,0.75)]">
           {heroImgErr ? (
             <div className="w-full h-full min-h-[260px] bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 flex items-center justify-center p-6">
               <div className="text-center text-white">
