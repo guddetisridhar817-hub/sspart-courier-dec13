@@ -232,6 +232,55 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(techId);
     }
 
+    match /service_captains/{captainId} {
+      allow get: if isValidId(captainId);
+      allow list: if resource.data.status in ['pending', 'approved', 'rejected'];
+      allow create: if isValidId(captainId) &&
+        request.resource.data.keys().hasAll([
+          'uid', 'captainId', 'name', 'phone', 'serviceType', 'vehicleNo',
+          'status', 'isOnline', 'createdAt', 'updatedAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'uid', 'captainId', 'name', 'phone', 'serviceType', 'vehicleNo',
+          'status', 'isOnline', 'createdAt', 'updatedAt'
+        ]) &&
+        request.resource.data.uid is string &&
+        request.resource.data.uid.matches('^cap_[0-9]{10}$') &&
+        request.resource.data.captainId is string &&
+        request.resource.data.captainId.matches('^CAP-[0-9]{4}$') &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() >= 1 &&
+        request.resource.data.name.size() <= 100 &&
+        request.resource.data.phone is string &&
+        request.resource.data.phone.matches('^[0-9]{10,15}$') &&
+        request.resource.data.serviceType in ['Bike Ride Captain', 'Delivery Captain', 'Technician Captain'] &&
+        request.resource.data.vehicleNo is string &&
+        request.resource.data.vehicleNo.size() >= 2 &&
+        request.resource.data.vehicleNo.size() <= 30 &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.isOnline == false &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isValidId(captainId) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.captainId == resource.data.captainId &&
+        request.resource.data.phone == resource.data.phone &&
+        request.resource.data.serviceType == resource.data.serviceType &&
+        request.resource.data.updatedAt == request.time && (
+          (
+            request.resource.data.status in ['pending', 'approved', 'rejected'] &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isOnline', 'updatedAt'])
+          ) ||
+          (
+            resource.data.status == 'approved' &&
+            request.resource.data.status == resource.data.status &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isOnline', 'lat', 'lng', 'lastLocationAt', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(captainId);
+    }
+
     match /customers/{customerId} {
       allow get: if isValidId(customerId) && (
         isAdmin() ||

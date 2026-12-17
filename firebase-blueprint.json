@@ -1100,6 +1100,96 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ServiceCaptain": {
+      "title": "Service Captain",
+      "description": "Fast-onboarded Bike Ride Captain, Delivery Captain, or Technician Captain profile with Care approval status and live duty state.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Deterministic Service Captain identifier (cap_<10-digit-phone>).",
+          "minLength": 14,
+          "maxLength": 128,
+          "pattern": "^cap_[0-9]{10}$"
+        },
+        "captainId": {
+          "type": "string",
+          "description": "Auto-generated Service Captain ID (CAP-XXXX).",
+          "minLength": 8,
+          "maxLength": 16,
+          "pattern": "^CAP-[0-9]{4}$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Service Captain full name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "description": "10-digit registered mobile number.",
+          "minLength": 10,
+          "maxLength": 15,
+          "pattern": "^[0-9]{10,15}$"
+        },
+        "serviceType": {
+          "type": "string",
+          "description": "Service category chosen by the captain.",
+          "enum": ["Bike Ride Captain", "Delivery Captain", "Technician Captain"]
+        },
+        "vehicleNo": {
+          "type": "string",
+          "description": "Vehicle registration plate or Technician skill ID number.",
+          "minLength": 2,
+          "maxLength": 30
+        },
+        "status": {
+          "type": "string",
+          "description": "Care admin approval status.",
+          "enum": ["pending", "approved", "rejected"],
+          "maxLength": 20
+        },
+        "isOnline": {
+          "type": "boolean",
+          "description": "Whether the approved Service Captain is currently online on duty."
+        },
+        "lat": {
+          "type": "number",
+          "description": "Live GPS latitude coordinate."
+        },
+        "lng": {
+          "type": "number",
+          "description": "Live GPS longitude coordinate."
+        },
+        "lastLocationAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest GPS ping."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated last update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "captainId",
+        "name",
+        "phone",
+        "serviceType",
+        "vehicleNo",
+        "status",
+        "isOnline",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1138,6 +1228,12 @@
         "$ref": "#/entities/Technician"
       },
       "description": "Registered S Spot Courier home technicians with Aadhaar, Driving License, Current House Address, and Care approval status."
+    },
+    "/service_captains/{captainId}": {
+      "schema": {
+        "$ref": "#/entities/ServiceCaptain"
+      },
+      "description": "Fast-onboarding Service Captains (Bike Ride Captain, Delivery Captain, Technician Captain) with Care approval and live duty status."
     },
     "/sspart_courier_dispatch/{dispatchId}": {
       "schema": {

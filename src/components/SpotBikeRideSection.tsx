@@ -9,6 +9,7 @@ import {
   Navigation,
   Phone,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 import {CARE_PHONE} from '../constants';
 import type {Booking, Coord, Lang} from '../types';
@@ -32,6 +33,8 @@ interface SpotBikeRidePanelProps {
   ) => Promise<{ok: boolean; booking?: Booking; error?: string}>;
   liveBikeRides?: Booking[];
   onTrackBooking?: (booking: Booking) => void;
+  compact?: boolean;
+  onClose?: () => void;
 }
 
 export function SpotBikeRideCard({
@@ -81,6 +84,8 @@ export function SpotBikeRideBookingPanel({
   onSubmitDirectBikeRide,
   liveBikeRides = [],
   onTrackBooking,
+  compact = false,
+  onClose,
 }: SpotBikeRidePanelProps) {
   const [pickup, setPickup] = useState('');
   const [pickupCoord, setPickupCoord] = useState<Coord | null>(null);
@@ -238,31 +243,49 @@ export function SpotBikeRideBookingPanel({
 
   return (
     <div
-      id="spot-bike-booking-panel"
+      id={compact ? 'spot-bike-hero-direct-panel' : 'spot-bike-booking-panel'}
       ref={panelRef}
-      className="bento-card p-5 sm:p-6 border border-blue-200/90 shadow-[0_14px_34px_-14px_rgba(37,99,235,0.18)] space-y-4 scroll-mt-24"
+      className={
+        compact
+          ? 'rounded-2xl bg-white p-4 border border-slate-200 text-slate-900 shadow-lg space-y-3'
+          : 'bento-card p-5 sm:p-6 border border-blue-200/90 shadow-[0_14px_34px_-14px_rgba(37,99,235,0.18)] space-y-4 scroll-mt-24'
+      }
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-[#1D4ED8] flex items-center justify-center shrink-0">
-            <Bike className="w-5 h-5" strokeWidth={2.2} />
+          <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200 text-[#1D4ED8] flex items-center justify-center shrink-0">
+            <Bike className="w-4.5 h-4.5" strokeWidth={2.2} />
           </div>
           <div className="min-w-0">
-            <h3 className="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">
+            <h3 className="text-sm sm:text-base font-extrabold text-slate-900 leading-tight">
               {lang === 'te'
-                ? 'స్పాట్ బైక్ రైడ్ బుకింగ్ (డైరెక్ట్ డిస్పాచ్)'
-                : 'Spot Bike Ride Booking (Direct Dispatch)'}
+                ? 'స్పాట్ బైక్ రైడ్ బుకింగ్'
+                : 'Spot Bike Ride Booking'}
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {lang === 'te'
-                ? 'డైరెక్ట్‌గా ఆన్‌లైన్ పార్టనర్ బైక్ డ్రైవర్లకు రైడ్ పంపండి & లైవ్‌లో స్టేటస్ చూడండి'
-                : 'Dispatch live GPS pickup directly to approved online bike drivers'}
-            </p>
+            {!compact && (
+              <p className="text-xs text-slate-500 mt-0.5">
+                {lang === 'te'
+                  ? 'డైరెక్ట్‌గా ఆన్‌లైన్ పార్టనర్ బైక్ డ్రైవర్లకు రైడ్ పంపండి & లైవ్‌లో స్టేటస్ చూడండి'
+                  : 'Dispatch live GPS pickup directly to approved online bike drivers'}
+              </p>
+            )}
           </div>
         </div>
-        <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
-          {lang === 'te' ? 'డైరెక్ట్ డ్రైవర్ డిస్పాచ్' : 'Direct Dispatch'}
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg">
+            {lang === 'te' ? 'డైరెక్ట్ డిస్పాచ్' : 'Direct Dispatch'}
+          </span>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={lang === 'te' ? 'మూసివేయండి' : 'Close'}
+              className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">

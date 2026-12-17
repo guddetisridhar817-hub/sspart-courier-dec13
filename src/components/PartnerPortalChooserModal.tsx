@@ -1,5 +1,5 @@
 import {useEffect} from 'react';
-import {ArrowRight, Bike, KeyRound, ShieldCheck, Wrench, X} from 'lucide-react';
+import {ArrowRight, Bike, Package, ShieldCheck, Wrench, X} from 'lucide-react';
 import type {Lang} from '../types';
 import {BrandLogo} from './BrandLogo';
 
@@ -11,16 +11,17 @@ interface PartnerPortalChooserModalProps {
   onSelectTechnicianRegistration: () => void;
   onSelectPartnerLogin: () => void;
   onSelectTechnicianLogin?: () => void;
+  onSelectServiceCaptain?: () => void;
 }
 
 export function PartnerPortalChooserModal({
   isOpen,
   lang,
   onClose,
-  onSelectDeliveryRegistration,
   onSelectTechnicianRegistration,
   onSelectPartnerLogin,
   onSelectTechnicianLogin,
+  onSelectServiceCaptain,
 }: PartnerPortalChooserModalProps) {
   useEffect(() => {
     if (!isOpen) return;
@@ -60,19 +61,19 @@ export function PartnerPortalChooserModal({
                   id="partner-portal-chooser-title"
                   className="text-lg font-extrabold tracking-tight text-white truncate"
                 >
-                  Partner Portal
+                  {lang === 'te' ? 'సర్వీస్ కెప్టెన్' : 'Service Captain'}
                 </h2>
                 <p className="text-xs text-sky-200 mt-0.5">
                   {lang === 'te'
-                    ? 'డెలివరీ పార్టనర్ లేదా టెక్నీషియన్ పోర్టల్ ఎంచుకోండి'
-                    : 'Choose Delivery Partner or Technician Portal'}
+                    ? 'డెలివరీ, బైక్ రైడ్ లేదా టెక్నీషియన్ సర్వీస్ కెప్టెన్ ఎంచుకోండి'
+                    : 'Choose Delivery, Bike Ride, or Technician Service Captain'}
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close Partner Portal menu"
+              aria-label="Close Service Captain menu"
               className="min-w-[40px] min-h-[40px] rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white flex items-center justify-center shrink-0 cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -81,72 +82,59 @@ export function PartnerPortalChooserModal({
         </div>
 
         <div className="p-5 space-y-3.5 bg-[#F8FAFC]">
-          <button
-            type="button"
-            onClick={onSelectDeliveryRegistration}
-            className="group w-full text-left rounded-2xl bg-white hover:bg-blue-50/60 border-2 border-blue-200 hover:border-[#1D6FB8] p-4 shadow-xs transition-all flex items-center justify-between gap-3.5 cursor-pointer tap-spring min-h-[72px]"
-          >
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-200 text-[#1D6FB8] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                <Bike className="w-6 h-6" strokeWidth={2.2} />
+          {onSelectServiceCaptain && (
+            <button
+              type="button"
+              onClick={onSelectServiceCaptain}
+              className="group w-full text-left rounded-2xl bg-white hover:bg-sky-50/70 border-2 border-sky-200 hover:border-[#0284C7] p-4 shadow-xs transition-all flex items-center justify-between gap-3.5 cursor-pointer tap-spring min-h-[72px]"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-12 h-12 rounded-2xl bg-sky-50 border border-sky-200 text-[#0284C7] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <ShieldCheck className="w-6 h-6" strokeWidth={2.2} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm sm:text-base font-extrabold text-slate-900 group-hover:text-[#0284C7] transition-colors">
+                    {lang === 'te' ? 'సర్వీస్ కెప్టెన్ పోర్టల్' : 'Service Captain Portal'}
+                  </p>
+                  <p className="text-xs text-slate-600 mt-0.5 leading-snug">
+                    {lang === 'te'
+                      ? 'బైక్ రైడ్, డెలివరీ & టెక్నీషియన్ కెప్టెన్ తక్షణ రిజిస్ట్రేషన్ / లాగిన్'
+                      : 'Fast Bike Ride, Delivery & Technician Captain Registration / Login'}
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-sm sm:text-base font-extrabold text-slate-900 group-hover:text-[#1D6FB8] transition-colors">
-                  {lang === 'te' ? 'డెలివరీ / బైక్ రైడ్ డ్రైవర్ రిజిస్ట్రేషన్' : 'Delivery & Bike Ride Driver Registration'}
-                </p>
-                <p className="text-xs text-slate-600 mt-0.5 leading-snug">
-                  {lang === 'te'
-                    ? 'కొరియర్, పార్సల్ & స్పాట్ బైక్ రైడ్ డ్రైవర్ రిజిస్ట్రేషన్'
-                    : 'Courier, parcel & Spot Bike Ride driver registration'}
-                </p>
-              </div>
-            </div>
-            <ArrowRight className="w-5 h-5 text-[#1D6FB8] shrink-0 group-hover:translate-x-0.5 transition-transform" />
-          </button>
+              <ArrowRight className="w-5 h-5 text-[#0284C7] shrink-0 group-hover:translate-x-0.5 transition-transform" />
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={onSelectTechnicianRegistration}
-            className="group w-full text-left rounded-2xl bg-white hover:bg-orange-50/60 border-2 border-orange-200 hover:border-[#EA580C] p-4 shadow-xs transition-all flex items-center justify-between gap-3.5 cursor-pointer tap-spring min-h-[72px]"
-          >
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-12 h-12 rounded-2xl bg-orange-50 border border-orange-200 text-[#EA580C] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                <Wrench className="w-6 h-6" strokeWidth={2.2} />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm sm:text-base font-extrabold text-slate-900 group-hover:text-[#EA580C] transition-colors">
-                  Technician Registration
-                </p>
-                <p className="text-xs text-slate-600 mt-0.5 leading-snug">
-                  {lang === 'te'
-                    ? 'ఆధార్, డ్రైవింగ్ లైసెన్స్ & ఇంటి అడ్రస్‌తో టెక్నీషియన్ రిజిస్ట్రేషన్'
-                    : 'Technician registration with Aadhaar, License & Address'}
-                </p>
-              </div>
-            </div>
-            <ArrowRight className="w-5 h-5 text-[#EA580C] shrink-0 group-hover:translate-x-0.5 transition-transform" />
-          </button>
-
-          <div className="pt-2.5 border-t border-slate-200/80 space-y-2">
+          <div className="pt-2.5 border-t border-slate-200/80 space-y-2.5">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
               <span>
                 {lang === 'te' ? 'ఇప్పటికే అకౌంట్ ఉందా? డైరెక్ట్ లాగిన్:' : 'Already registered? Quick Sign In:'}
               </span>
             </span>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={onSelectPartnerLogin}
-                className="min-h-[42px] px-3 py-2 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 text-[#1D6FB8] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer tap-spring"
+                className="min-h-[48px] px-2 py-2 rounded-xl bg-white hover:bg-sky-50 border border-sky-200 text-[#0284C7] text-[11px] sm:text-xs font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 text-center leading-tight cursor-pointer tap-spring"
               >
-                <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                <span>{lang === 'te' ? 'డెలివరీ / రైడ్ లాగిన్' : 'Driver / Delivery Login'}</span>
+                <Bike className="w-3.5 h-3.5 shrink-0" />
+                <span>{lang === 'te' ? 'బైక్ రైడర్ లాగిన్' : 'Bike Rider Login'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onSelectPartnerLogin}
+                className="min-h-[48px] px-2 py-2 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 text-[#1D6FB8] text-[11px] sm:text-xs font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 text-center leading-tight cursor-pointer tap-spring"
+              >
+                <Package className="w-3.5 h-3.5 shrink-0" />
+                <span>{lang === 'te' ? 'డెలివరీ లాగిన్' : 'Delivery Login'}</span>
               </button>
               <button
                 type="button"
                 onClick={onSelectTechnicianLogin ?? onSelectTechnicianRegistration}
-                className="min-h-[42px] px-3 py-2 rounded-xl bg-white hover:bg-orange-50 border border-orange-200 text-[#EA580C] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer tap-spring"
+                className="min-h-[48px] px-2 py-2 rounded-xl bg-white hover:bg-orange-50 border border-orange-200 text-[#EA580C] text-[11px] sm:text-xs font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 text-center leading-tight cursor-pointer tap-spring"
               >
                 <Wrench className="w-3.5 h-3.5 shrink-0" />
                 <span>{lang === 'te' ? 'టెక్నీషియన్ లాగిన్' : 'Technician Login'}</span>

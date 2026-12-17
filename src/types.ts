@@ -141,6 +141,28 @@ export interface PartnerProfile {
   updatedAtMs: number;
 }
 
+export type ServiceCaptainType =
+  | 'Bike Ride Captain'
+  | 'Delivery Captain'
+  | 'Technician Captain';
+
+export interface ServiceCaptain {
+  docId?: string;
+  uid: string;
+  captainId: string;
+  name: string;
+  phone: string;
+  serviceType: ServiceCaptainType;
+  vehicleNo: string;
+  status: 'pending' | 'approved' | 'rejected';
+  isOnline: boolean;
+  lat?: number;
+  lng?: number;
+  lastLocationAt?: number;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
 export interface CourierDispatch {
   docId: string;
   orderNumber: number;

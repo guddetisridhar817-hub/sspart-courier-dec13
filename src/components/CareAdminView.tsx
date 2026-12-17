@@ -38,7 +38,14 @@ import {
 } from 'lucide-react';
 import {CARE_PHONE} from '../constants';
 import {translations} from '../i18n';
-import type {Booking, BookingStatus, CustomerRecord, Lang, PartnerProfile} from '../types';
+import type {
+  Booking,
+  BookingStatus,
+  CustomerRecord,
+  Lang,
+  PartnerProfile,
+  ServiceCaptain,
+} from '../types';
 import {isPdfDocUrl, isSafeDocumentUrl} from '../utils/imageCompress';
 import {getPartnerPortalShareUrl, getTechnicianRegistrationShareUrl} from '../utils/routing';
 import {AdminCoinsPanel} from './AdminCoinsPanel';
@@ -50,6 +57,7 @@ interface CareAdminViewProps {
   bookings: Booking[];
   partners: PartnerProfile[];
   technicians: PartnerProfile[];
+  serviceCaptains?: ServiceCaptain[];
   customers: CustomerRecord[];
   isCareAuthenticated: boolean;
   isRinging: boolean;
@@ -63,6 +71,7 @@ interface CareAdminViewProps {
   onUpdateStatus: (bookingId: number, status: BookingStatus, docId?: string) => void;
   onUpdatePartnerStatus: (uid: string, status: 'approved' | 'rejected') => void;
   onUpdateTechnicianStatus: (uid: string, status: 'approved' | 'rejected') => void;
+  onUpdateServiceCaptainStatus?: (uid: string, status: 'approved' | 'rejected') => void;
   onOpenTechRegister?: () => void;
   onCopyPhone: (phone: string) => void;
   onNotify?: (msg: string) => void;
@@ -74,6 +83,7 @@ export function CareAdminView({
   bookings,
   partners,
   technicians,
+  serviceCaptains = [],
   customers,
   isCareAuthenticated,
   isRinging,
@@ -87,6 +97,7 @@ export function CareAdminView({
   onUpdateStatus,
   onUpdatePartnerStatus,
   onUpdateTechnicianStatus,
+  onUpdateServiceCaptainStatus,
   onOpenTechRegister,
   onCopyPhone,
   onNotify,
@@ -1445,6 +1456,166 @@ export function CareAdminView({
                             )}
                             <span>{t.techCopyLinkBtn}</span>
                           </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+              </div>
+            )}
+          </section>
+
+          <section aria-labelledby="captain-approvals-heading" className="bento-card p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-sky-50 border border-sky-200 text-[#0284C7] flex items-center justify-center shrink-0">
+                  <UserCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 id="captain-approvals-heading" className="text-base font-bold text-slate-900">
+                    {lang === 'te' ? 'సర్వీస్ కెప్టెన్ అప్రూవల్స్' : 'Service Captain Approvals'} ({serviceCaptains.length})
+                  </h2>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    {lang === 'te'
+                      ? 'బైక్ రైడ్, డెలివరీ మరియు టెక్నీషియన్ కెప్టెన్ రిజిస్ట్రేషన్లను అప్రూవ్ చేయండి'
+                      : 'Approve Bike Ride, Delivery, and Technician Captain registrations'}
+                  </p>
+                </div>
+              </div>
+
+              {serviceCaptains.filter((c) => c.status === 'pending').length > 0 && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-50 border border-amber-300 text-amber-800 text-xs font-bold self-start sm:self-auto whitespace-nowrap">
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>
+                    {serviceCaptains.filter((c) => c.status === 'pending').length} {t.partnerStatusPending}
+                  </span>
+                </span>
+              )}
+            </div>
+
+            {serviceCaptains.length === 0 ? (
+              <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center text-xs sm:text-sm text-slate-500">
+                {lang === 'te'
+                  ? 'ఇంకా సర్వీస్ కెప్టెన్ రిజిస్ట్రేషన్లు లేవు.'
+                  : 'No Service Captain registrations yet.'}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {[...serviceCaptains]
+                  .sort((a, b) => {
+                    const rank: Record<ServiceCaptain['status'], number> = {
+                      pending: 0,
+                      approved: 1,
+                      rejected: 2,
+                    };
+                    return rank[a.status] - rank[b.status];
+                  })
+                  .map((cap) => {
+                    const cardTone =
+                      cap.status === 'pending'
+                        ? 'border-amber-300 bg-amber-50/40'
+                        : cap.status === 'approved'
+                          ? 'border-emerald-200 bg-emerald-50/25'
+                          : 'border-rose-200 bg-rose-50/30';
+                    return (
+                      <article
+                        key={cap.docId || cap.uid}
+                        className={`rounded-xl border p-4 flex flex-col justify-between gap-3 ${cardTone}`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-slate-900 truncate">{cap.name}</p>
+                            <p className="text-xs font-bold text-[#0284C7] mt-0.5 truncate">
+                              {cap.serviceType}
+                            </p>
+                            <p className="text-xs font-mono text-slate-700 font-semibold mt-0.5 flex items-center gap-1.5 flex-wrap">
+                              <span className="text-[#1D6FB8]">{cap.captainId}</span>
+                              <span className="text-slate-300" aria-hidden="true">
+                                ·
+                              </span>
+                              <span>{cap.vehicleNo}</span>
+                            </p>
+                            <p className="text-xs text-slate-600 mt-1">
+                              <a
+                                href={`tel:${cap.phone}`}
+                                className="font-mono font-semibold tabular-nums text-slate-800 underline inline-flex items-center gap-1"
+                              >
+                                <Phone className="w-3 h-3 shrink-0" />
+                                <span>{cap.phone}</span>
+                              </a>
+                            </p>
+                          </div>
+
+                          <div className="flex flex-col items-end gap-1.5 shrink-0">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                                cap.status === 'approved'
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                  : cap.status === 'rejected'
+                                    ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                    : 'bg-amber-100 text-amber-900 border-amber-300'
+                              }`}
+                            >
+                              {cap.status === 'approved' ? (
+                                <>
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>{t.partnerStatusApproved}</span>
+                                </>
+                              ) : cap.status === 'rejected' ? (
+                                <>
+                                  <XCircle className="w-3.5 h-3.5" />
+                                  <span>{t.partnerStatusRejected}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Clock className="w-3.5 h-3.5" />
+                                  <span>{t.partnerStatusPending}</span>
+                                </>
+                              )}
+                            </span>
+
+                            {cap.status === 'approved' && (
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                  cap.isOnline
+                                    ? 'bg-emerald-600 text-white border-emerald-700'
+                                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                                }`}
+                              >
+                                <Power className="w-3 h-3" />
+                                <span>{cap.isOnline ? t.partnerDutyOnLabel : t.partnerDutyOffLabel}</span>
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/70">
+                          {cap.status !== 'approved' && onUpdateServiceCaptainStatus && (
+                            <button
+                              type="button"
+                              onClick={() => onUpdateServiceCaptainStatus(cap.docId || cap.uid, 'approved')}
+                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                            >
+                              <UserCheck className="w-3.5 h-3.5" />
+                              <span>{t.careCourierApproveBtn}</span>
+                            </button>
+                          )}
+                          {cap.status !== 'rejected' && onUpdateServiceCaptainStatus && (
+                            <button
+                              type="button"
+                              onClick={() => onUpdateServiceCaptainStatus(cap.docId || cap.uid, 'rejected')}
+                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                            >
+                              <XCircle className="w-3.5 h-3.5" />
+                              <span>{t.careCourierRejectBtn}</span>
+                            </button>
+                          )}
+                          <a
+                            href={`tel:${cap.phone}`}
+                            className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                            <span>{t.callBtn}</span>
+                          </a>
                         </div>
                       </article>
                     );

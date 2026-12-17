@@ -54,6 +54,8 @@ import type {
   DualTestRoleFilter,
   Lang,
   PartnerProfile,
+  ServiceCaptain,
+  ServiceCaptainType,
 } from '../types';
 import {
   playSoundEffect,
@@ -72,10 +74,16 @@ import {loadFromStorage, STORAGE_KEYS} from '../utils/storage';
 import {isTestBookingRecord} from '../utils/testBookings';
 import {BrandLogo} from './BrandLogo';
 import {PartnerRouteMap} from './PartnerRouteMap';
+import {ServiceCaptainPortalCard} from './ServiceCaptainPortalCard';
 import {ServiceIcon} from './ServiceIcon';
 import {TechnicianRegisterView} from './TechnicianRegisterView';
 
-export type PartnerAuthPortalTab = 'login' | 'register' | 'tech_register' | 'tech_login';
+export type PartnerAuthPortalTab =
+  | 'login'
+  | 'register'
+  | 'tech_register'
+  | 'tech_login'
+  | 'captain';
 type PartnerNavTab = 'bookings' | 'map' | 'earnings' | 'leaves';
 
 interface PartnerLeaveEntry {
@@ -149,6 +157,16 @@ interface PartnerPortalViewProps {
   onChangeTestPortalRole?: (role: DualTestRoleFilter) => void;
   onClearTestBookings?: () => Promise<void> | void;
   isClearingTestBookings?: boolean;
+  onRegisterServiceCaptain?: (payload: {
+    name: string;
+    phone: string;
+    serviceType: ServiceCaptainType;
+    vehicleNo: string;
+  }) => Promise<{ok: boolean; captain?: ServiceCaptain; error?: string}>;
+  onLoginServiceCaptain?: (payload: {
+    phone: string;
+    vehicleNo: string;
+  }) => Promise<{ok: boolean; partner?: PartnerProfile; error?: string}>;
 }
 
 export function PartnerPortalView({
@@ -181,6 +199,8 @@ export function PartnerPortalView({
   onChangeTestPortalRole,
   onClearTestBookings,
   isClearingTestBookings = false,
+  onRegisterServiceCaptain,
+  onLoginServiceCaptain,
 }: PartnerPortalViewProps) {
   const t = translations[lang];
   const [authTab, setAuthTab] = useState<PartnerAuthPortalTab>(() => {
@@ -192,6 +212,9 @@ export function PartnerPortalView({
       const roleParam = params.get('role')?.trim().toLowerCase();
       const portalParam = params.get('portal')?.trim().toLowerCase();
       const regParam = params.get('register')?.trim().toLowerCase();
+      if (tabParam === 'captain' || tabParam === 'service-captain' || portalParam === 'captain') {
+        return 'captain';
+      }
       if (
         path.includes('tech-register') ||
         path.includes('technician-register') ||
@@ -2736,8 +2759,8 @@ export function PartnerPortalView({
         </div>
       ) : (
         <div className="space-y-5">
-          <div className="max-w-3xl mx-auto bento-card p-3 sm:p-4 space-y-3">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          <div className="max-w-4xl mx-auto bento-card p-3 sm:p-4 space-y-3">
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -2805,10 +2828,35 @@ export function PartnerPortalView({
                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                 <span>{lang === 'te' ? 'టెక్నీషియన్ లాగిన్' : 'Tech Login'}</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthTab('captain');
+                  setForgotMode(false);
+                  setAuthError('');
+                  setTechAuthError('');
+                }}
+                className={`col-span-2 lg:col-span-1 min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer tap-spring ${
+                  authTab === 'captain'
+                    ? 'bg-[#0284C7] text-white shadow-sm'
+                    : 'bg-sky-50 text-sky-900 border border-sky-200 hover:bg-sky-100'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>{lang === 'te' ? 'సర్వీస్ కెప్టెన్ పోర్టల్' : 'Service Captain'}</span>
+              </button>
             </div>
           </div>
 
-          {authTab === 'tech_register' || authTab === 'tech_login' ? (
+          {authTab === 'captain' ? (
+            <ServiceCaptainPortalCard
+              lang={lang}
+              isSubmitting={isSubmittingPartner}
+              onRegisterServiceCaptain={onRegisterServiceCaptain}
+              onLoginServiceCaptain={onLoginServiceCaptain}
+            />
+          ) : authTab === 'tech_register' || authTab === 'tech_login' ? (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
               <section
                 aria-label={lang === 'te' ? 'టెక్నీషియన్ రిజిస్ట్రేషన్' : 'Technician Registration'}

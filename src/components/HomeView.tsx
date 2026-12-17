@@ -1,6 +1,7 @@
 import {useRef, useState} from 'react';
 import {
   ArrowRight,
+  Bike,
   CreditCard,
   Gift,
   Headphones,
@@ -91,11 +92,23 @@ export function HomeView({
   const [heroImgErr, setHeroImgErr] = useState(false);
   const spotBikePanelRef = useRef<HTMLDivElement | null>(null);
   const [spotBikeTriggerNonce, setSpotBikeTriggerNonce] = useState(0);
+  const [heroSpotBikeOpen, setHeroSpotBikeOpen] = useState(false);
+  const [heroSpotBikeTriggerNonce, setHeroSpotBikeTriggerNonce] = useState(0);
   const courierService = SERVICES.find((s) => s.id === 'courier') ?? SERVICES[0];
 
   const handleOpenSpotBikeRide = () => {
     spotBikePanelRef.current?.scrollIntoView({behavior: 'smooth', block: 'center'});
     setSpotBikeTriggerNonce((prev) => prev + 1);
+  };
+
+  const handleToggleHeroSpotBike = () => {
+    setHeroSpotBikeOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        setHeroSpotBikeTriggerNonce((n) => n + 1);
+      }
+      return next;
+    });
   };
   const approxDiscountInr =
     conversionCoins > 0 ? Math.floor((coinsBalance / conversionCoins) * conversionDiscountInr) : 0;
@@ -171,14 +184,39 @@ export function HomeView({
                   </p>
                 </div>
               </div>
-              <a
-                href={`tel:${CARE_PHONE}`}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold font-mono tabular-nums text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-[0_8px_22px_-6px_rgba(16,185,129,0.55)] tap-spring"
-              >
-                <Phone className="w-4 h-4 shrink-0" strokeWidth={2.2} />
-                <span>{CARE_PHONE}</span>
-              </a>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={`tel:${CARE_PHONE}`}
+                  className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold font-mono tabular-nums text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-[0_8px_22px_-6px_rgba(16,185,129,0.55)] tap-spring"
+                >
+                  <Phone className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+                  <span>{CARE_PHONE}</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={handleToggleHeroSpotBike}
+                  aria-expanded={heroSpotBikeOpen}
+                  className="min-h-[38px] px-3 py-1.5 rounded-full bg-[#e0f2fe] hover:bg-[#bae6fd] text-[#0369a1] border border-[#7dd3fc] font-extrabold text-xs leading-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+                >
+                  <Bike className="w-3.5 h-3.5 shrink-0" strokeWidth={2.3} />
+                  <span>{lang === 'te' ? 'స్పాట్ బైక్ రైడ్' : 'Spot Bike Ride'}</span>
+                </button>
+              </div>
             </div>
+
+            {heroSpotBikeOpen && (
+              <SpotBikeRideBookingPanel
+                compact
+                lang={lang}
+                defaultPhone={loggedInPhone ?? ''}
+                triggerLocationNonce={heroSpotBikeTriggerNonce}
+                onNotify={onNotify}
+                onSubmitDirectBikeRide={onSubmitDirectBikeRide}
+                liveBikeRides={liveBikeRides}
+                onTrackBooking={onTrackBooking}
+                onClose={() => setHeroSpotBikeOpen(false)}
+              />
+            )}
 
             <div className="flex flex-col gap-2.5 w-full">
               <button

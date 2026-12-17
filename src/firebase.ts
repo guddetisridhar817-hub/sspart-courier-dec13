@@ -25,13 +25,23 @@ import {
 } from 'firebase/firestore';
 import type {DocumentSnapshot, Firestore, FirestoreSettings} from 'firebase/firestore';
 import firebaseConfig from '@/firebase-applet-config.json';
-import type {Booking, BookingStatus, CourierDispatch, CourierMode, CustomerRecord, PartnerProfile} from './types';
+import type {
+  Booking,
+  BookingStatus,
+  CourierDispatch,
+  CourierMode,
+  CustomerRecord,
+  PartnerProfile,
+  ServiceCaptain,
+  ServiceCaptainType,
+} from './types';
 import type {PreparedKycDocument} from './utils/imageCompress';
 
 export const BOOKINGS_COLLECTION = 'bookings';
 export const SSPART_BOOKINGS_COLLECTION = 'sspart_bookings';
 export const SSPART_PARTNERS_COLLECTION = 'sspart_partners';
 export const SSPART_TECHNICIANS_COLLECTION = 'sspart_technicians';
+export const SERVICE_CAPTAINS_COLLECTION = 'service_captains';
 export const SSPART_COURIER_DISPATCH_COLLECTION = 'sspart_courier_dispatch';
 export const CUSTOMERS_COLLECTION = 'customers';
 export const BOOKING_EPOCH = 3;
@@ -609,6 +619,54 @@ export function buildTechnicianPayload(input: {
   };
 }
 
+export const SERVICE_CAPTAIN_TYPES: readonly ServiceCaptainType[] = [
+  'Bike Ride Captain',
+  'Delivery Captain',
+  'Technician Captain',
+];
+
+export function buildServiceCaptainPayload(input: {
+  captainId: string;
+  name: string;
+  phone: string;
+  serviceType: ServiceCaptainType;
+  vehicleNo: string;
+}) {
+  const cleanPhone = input.phone.replace(/\D/g, '').slice(-10);
+  if (!PARTNER_LIMITS.phonePattern.test(cleanPhone) || cleanPhone.length !== 10) {
+    throw new Error('Invalid 10-digit mobile number.');
+  }
+  const uid = `cap_${cleanPhone}`;
+  if (!/^cap_[0-9]{10}$/.test(uid)) {
+    throw new Error('Invalid Service Captain identifier.');
+  }
+  const cleanCaptainId = input.captainId.trim().toUpperCase();
+  if (!/^CAP-[0-9]{4}$/.test(cleanCaptainId)) {
+    throw new Error('Invalid Service Captain ID format.');
+  }
+  const cleanName = clampStr(input.name, PARTNER_LIMITS.nameMax);
+  const cleanVehicleNo = clampStr(input.vehicleNo.toUpperCase(), PARTNER_LIMITS.bikeNumberMax);
+  if (!cleanName || cleanVehicleNo.length < 2) {
+    throw new Error('Name and Vehicle / ID Number are required.');
+  }
+  const validServiceType: ServiceCaptainType = SERVICE_CAPTAIN_TYPES.includes(input.serviceType)
+    ? input.serviceType
+    : 'Bike Ride Captain';
+
+  return {
+    uid,
+    captainId: cleanCaptainId,
+    name: cleanName,
+    phone: cleanPhone,
+    serviceType: validServiceType,
+    vehicleNo: cleanVehicleNo,
+    status: 'pending' as const,
+    isOnline: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
 export function buildDispatchPayload(
   bookingId: string,
   input: BookingCreateInput,
@@ -1001,6 +1059,80 @@ export function mapPartnerDoc(
     lastLocationAt,
     createdAtMs,
     updatedAtMs,
+  };
+}
+
+export function mapServiceCaptainDoc(snap?: DocumentSnapshot | null): ServiceCaptain | null {
+  if (!snap || typeof snap.data !== 'function') return null;
+  const d = snap.data();
+  if (!d || typeof d !== 'object') return null;
+  const snapId = typeof snap.id === 'string' ? snap.id : '';
+  const createdAtMs =
+    readTimestampMs(d.createdAt) ?? (typeof d.createdAtMs === 'number' ? d.createdAtMs : Date.now());
+  const updatedAtMs = readTimestampMs(d.updatedAt) ?? createdAtMs;
+  const lastLocationAt =
+    readTimestampMs(d.lastLocationAt) ??
+    (typeof d.lastLocationAt === 'number' ? d.lastLocationAt : undefined);
+  const rawStatus = typeof d.status === 'string' ? d.status : 'pending';
+  const status: ServiceCaptain['status'] =
+    rawStatus === 'approved' || rawStatus === 'rejected' ? rawStatus : 'pending';
+  const rawServiceType = typeof d.serviceType === 'string' ? d.serviceType : '';
+  const serviceType: ServiceCaptainType = SERVICE_CAPTAIN_TYPES.includes(
+    rawServiceType as ServiceCaptainType
+  )
+    ? (rawServiceType as ServiceCaptainType)
+    : 'Bike Ride Captain';
+
+  return {
+    docId: snapId,
+    uid: typeof d.uid === 'string' ? d.uid : snapId,
+    captainId: typeof d.captainId === 'string' ? d.captainId : '',
+    name: typeof d.name === 'string' ? d.name : '',
+    phone: typeof d.phone === 'string' ? d.phone : '',
+    serviceType,
+    vehicleNo: typeof d.vehicleNo === 'string' ? d.vehicleNo : '',
+    status,
+    isOnline: Boolean(d.isOnline),
+    lat: typeof d.lat === 'number' ? d.lat : undefined,
+    lng: typeof d.lng === 'number' ? d.lng : undefined,
+    lastLocationAt,
+    createdAtMs,
+    updatedAtMs,
+  };
+}
+
+export function serviceCaptainToPartnerProfile(
+  captain: ServiceCaptain,
+  onlineOverride?: boolean
+): PartnerProfile {
+  const isTech = captain.serviceType === 'Technician Captain';
+  const specialtyTe =
+    captain.serviceType === 'Bike Ride Captain'
+      ? 'బైక్ రైడ్ కెప్టెన్'
+      : captain.serviceType === 'Delivery Captain'
+        ? 'డెలివరీ కెప్టెన్'
+        : 'టెక్నీషియన్ కెప్టెన్';
+
+  return {
+    docId: captain.docId,
+    uid: captain.uid,
+    partnerId: captain.captainId,
+    role: isTech ? 'technician' : 'partner',
+    name: captain.name,
+    phone: captain.phone,
+    area: 'Hyderabad',
+    bikeNumber: captain.vehicleNo,
+    specialty: captain.serviceType,
+    specialtyTe,
+    houseAddress: 'Hyderabad Service Captain',
+    passwordHash: '',
+    status: captain.status,
+    isOnline: onlineOverride ?? captain.isOnline,
+    lat: captain.lat,
+    lng: captain.lng,
+    lastLocationAt: captain.lastLocationAt,
+    createdAtMs: captain.createdAtMs,
+    updatedAtMs: captain.updatedAtMs,
   };
 }
 

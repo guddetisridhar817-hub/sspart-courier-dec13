@@ -64,6 +64,7 @@ import {
   buildDispatchPayload,
   buildLegacyBookingPayload,
   buildPartnerPayload,
+  buildServiceCaptainPayload,
   buildTechnicianPayload,
   collection,
   CUSTOMERS_COLLECTION,
@@ -79,10 +80,13 @@ import {
   mapCustomerDoc,
   mapDispatchDoc,
   mapPartnerDoc,
+  mapServiceCaptainDoc,
   onSnapshot,
   OperationType,
   query,
   serverTimestamp,
+  SERVICE_CAPTAINS_COLLECTION,
+  serviceCaptainToPartnerProfile,
   SSPART_BOOKINGS_COLLECTION,
   SSPART_COURIER_DISPATCH_COLLECTION,
   SSPART_PARTNERS_COLLECTION,
@@ -108,6 +112,8 @@ import type {
   Lang,
   PartnerProfile,
   SavedAddress,
+  ServiceCaptain,
+  ServiceCaptainType,
   ServiceItem,
   UserProfile,
   ViewMode,
@@ -353,6 +359,7 @@ export function App() {
     )
   );
   const [technicians, setTechnicians] = useState<PartnerProfile[]>([]);
+  const [serviceCaptains, setServiceCaptains] = useState<ServiceCaptain[]>([]);
   const [dispatches, setDispatches] = useState<CourierDispatch[]>([]);
   const [livePendingBookingsDispatches, setLivePendingBookingsDispatches] = useState<CourierDispatch[]>([]);
   const [liveMyLegacyDispatches, setLiveMyLegacyDispatches] = useState<CourierDispatch[]>([]);
@@ -768,6 +775,48 @@ export function App() {
   }, [isDeliveryPortal, view, isCareAuthenticated, partnerSessionKey, isLocalSyntheticPartnerSession]);
 
   useEffect(() => {
+    if (!isDeliveryPortal && !(view === 'admin' && isCareAuthenticated)) {
+      return;
+    }
+    const qCaptains = query(
+      collection(db, SERVICE_CAPTAINS_COLLECTION),
+      where('status', 'in', VALID_PARTNER_STATUSES),
+      limit(150)
+    );
+    const unsub = onSnapshot(
+      qCaptains,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => mapServiceCaptainDoc(d))
+          .filter((c): c is ServiceCaptain => Boolean(c));
+        setServiceCaptains(list);
+        if (
+          partnerSessionKey &&
+          !isLocalSyntheticPartnerSession &&
+          (partnerSessionKey.startsWith('cap_') || partnerSessionKey.toUpperCase().startsWith('CAP-'))
+        ) {
+          const updatedCap = list.find(
+            (c) => c.uid === partnerSessionKey || c.captainId === partnerSessionKey
+          );
+          if (updatedCap) {
+            const converted = serviceCaptainToPartnerProfile(updatedCap);
+            setPartnerSession(converted);
+            try {
+              localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(converted));
+            } catch {
+              // Ignore storage errors
+            }
+          }
+        }
+      },
+      (err) => {
+        console.error('Firestore service_captains listener error:', err);
+      }
+    );
+    return () => unsub();
+  }, [isDeliveryPortal, view, isCareAuthenticated, partnerSessionKey, isLocalSyntheticPartnerSession]);
+
+  useEffect(() => {
     const qDispatches = query(
       collection(db, SSPART_COURIER_DISPATCH_COLLECTION),
       where('status', 'in', VALID_BOOKING_STATUSES),
@@ -902,9 +951,13 @@ export function App() {
       return;
     }
 
-    const targetCollection =
-      partnerSessionRole === 'technician' ||
-      (partnerSessionIdCode ?? '').toUpperCase().startsWith('TECH-')
+    const isCaptainSession =
+      partnerSessionUid?.startsWith('cap_') ||
+      (partnerSessionIdCode ?? '').toUpperCase().startsWith('CAP-');
+    const targetCollection = isCaptainSession
+      ? SERVICE_CAPTAINS_COLLECTION
+      : partnerSessionRole === 'technician' ||
+          (partnerSessionIdCode ?? '').toUpperCase().startsWith('TECH-')
         ? SSPART_TECHNICIANS_COLLECTION
         : SSPART_PARTNERS_COLLECTION;
 
@@ -2502,6 +2555,177 @@ export function App() {
     }
   };
 
+  const handleRegisterServiceCaptain = async (payload: {
+    name: string;
+    phone: string;
+    serviceType: ServiceCaptainType;
+    vehicleNo: string;
+  }): Promise<{ok: boolean; captain?: ServiceCaptain; error?: string}> => {
+    setIsSubmittingPartner(true);
+    try {
+      const cleanPhone = payload.phone.replace(/\D/g, '').slice(-10);
+      if (cleanPhone.length !== 10) {
+        return {
+          ok: false,
+          error:
+            lang === 'te'
+              ? 'సరైన 10 అంకెల మొబైల్ నంబర్ నమోదు చేయండి.'
+              : 'Please enter a valid 10-digit mobile number.',
+        };
+      }
+
+      const existing = serviceCaptains.find(
+        (c) => c.phone === cleanPhone && c.status !== 'rejected'
+      );
+      if (existing) {
+        return {
+          ok: false,
+          error:
+            existing.status === 'approved'
+              ? lang === 'te'
+                ? 'ఈ మొబైల్ నంబర్ ఇప్పటికే అప్రూవ్ అయింది. దయచేసి సర్వీస్ కెప్టెన్ లాగిన్ చేయండి.'
+                : 'This mobile number is already approved. Please sign in.'
+              : lang === 'te'
+                ? `మీ రిజిస్ట్రేషన్ (${existing.captainId}) ఇప్పటికే పెండింగ్‌లో ఉంది (9491954341).`
+                : `Registration (${existing.captainId}) is already pending approval (9491954341).`,
+        };
+      }
+
+      const captainId = `CAP-${Math.floor(1000 + Math.random() * 9000)}`;
+      const firestoreData = buildServiceCaptainPayload({
+        captainId,
+        name: payload.name,
+        phone: cleanPhone,
+        serviceType: payload.serviceType,
+        vehicleNo: payload.vehicleNo,
+      });
+
+      const ref = await addDoc(collection(db, SERVICE_CAPTAINS_COLLECTION), firestoreData);
+      const created: ServiceCaptain = {
+        docId: ref.id,
+        uid: firestoreData.uid,
+        captainId: firestoreData.captainId,
+        name: firestoreData.name,
+        phone: firestoreData.phone,
+        serviceType: firestoreData.serviceType,
+        vehicleNo: firestoreData.vehicleNo,
+        status: 'pending',
+        isOnline: false,
+        createdAtMs: Date.now(),
+        updatedAtMs: Date.now(),
+      };
+      setServiceCaptains((prev) => [created, ...prev.filter((item) => item.uid !== created.uid)]);
+      playSoundEffect('success');
+      showToast(
+        lang === 'te'
+          ? `సర్వీస్ కెప్టెన్ (${created.name}) రిజిస్ట్రేషన్ నమోదైంది!`
+          : `Service Captain (${created.name}) registration submitted!`
+      );
+      return {ok: true, captain: created};
+    } catch (err) {
+      console.error('Service Captain registration Firestore error:', err);
+      const msg = err instanceof Error ? err.message : t.partnerAcceptGenericErrorToast;
+      return {ok: false, error: msg};
+    } finally {
+      setIsSubmittingPartner(false);
+    }
+  };
+
+  const handleLoginServiceCaptain = async (payload: {
+    phone: string;
+    vehicleNo: string;
+  }): Promise<{ok: boolean; partner?: PartnerProfile; error?: string}> => {
+    setIsSubmittingPartner(true);
+    try {
+      const cleanPhone = payload.phone.replace(/\D/g, '').slice(-10);
+      const cleanVehicle = payload.vehicleNo.trim().toUpperCase().replace(/[\s-]+/g, '');
+      if (cleanPhone.length !== 10 || !cleanVehicle) {
+        return {
+          ok: false,
+          error:
+            lang === 'te'
+              ? 'సరైన 10 అంకెల మొబైల్ నంబర్ మరియు వాహన / ఐడి నంబర్ నమోదు చేయండి.'
+              : 'Please enter valid mobile number and Vehicle / ID number.',
+        };
+      }
+
+      const matchesCaptain = (c: ServiceCaptain) =>
+        c.phone === cleanPhone &&
+        c.vehicleNo.trim().toUpperCase().replace(/[\s-]+/g, '') === cleanVehicle;
+
+      let matched = serviceCaptains.find(matchesCaptain);
+      if (!matched) {
+        const snap = await getDocs(
+          query(
+            collection(db, SERVICE_CAPTAINS_COLLECTION),
+            where('status', 'in', VALID_PARTNER_STATUSES),
+            limit(200)
+          )
+        );
+        const list = snap.docs
+          .map((d) => mapServiceCaptainDoc(d))
+          .filter((c): c is ServiceCaptain => Boolean(c));
+        matched = list.find(matchesCaptain);
+      }
+
+      if (!matched) {
+        return {
+          ok: false,
+          error:
+            lang === 'te'
+              ? 'రికార్డు దొరకలేదు. ముందుగా సర్వీస్ కెప్టెన్ రిజిస్ట్రేషన్ చేయండి.'
+              : 'Record not found. Please complete Service Captain registration first.',
+        };
+      }
+
+      if (matched.status !== 'approved') {
+        return {
+          ok: false,
+          error:
+            matched.status === 'rejected'
+              ? lang === 'te'
+                ? `మీ సర్వీస్ కెప్టెన్ రిజిస్ట్రేషన్ తిరస్కరించబడింది. సహాయం కోసం ${CARE_PHONE} కి కాల్ చేయండి.`
+                : `Your Service Captain registration was rejected. Call ${CARE_PHONE} for support.`
+              : lang === 'te'
+                ? `మీ సర్వీస్ కెప్టెన్ అకౌంట్ ఇంకా అప్రూవల్ పెండింగ్‌లో ఉంది (${CARE_PHONE}).`
+                : `Your Service Captain account is still pending Care approval (${CARE_PHONE}).`,
+        };
+      }
+
+      const sessionObj = serviceCaptainToPartnerProfile(matched, true);
+      if (matched.docId) {
+        void updateDoc(doc(db, SERVICE_CAPTAINS_COLLECTION, matched.docId), {
+          isOnline: true,
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+
+      setPartnerSession(sessionObj);
+      if (view === 'tech-register') setView('partner');
+      try {
+        localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(sessionObj));
+        if (sessionObj.docId) localStorage.setItem(STORAGE_KEYS.partnerDocId, sessionObj.docId);
+      } catch {
+        // Ignore storage errors
+      }
+      void requestAlertPermissions();
+      void enableDriverScreenKeepAwake();
+      playSoundEffect('login');
+      showToast(
+        lang === 'te'
+          ? `స్వాగతం ${sessionObj.name}! (${matched.serviceType})`
+          : `Welcome ${sessionObj.name}! (${matched.serviceType})`
+      );
+      return {ok: true, partner: sessionObj};
+    } catch (err) {
+      console.error('Service Captain login Firestore error:', err);
+      const msg = err instanceof Error ? err.message : t.partnerAcceptGenericErrorToast;
+      return {ok: false, error: msg};
+    } finally {
+      setIsSubmittingPartner(false);
+    }
+  };
+
   const handleLoginPartner = async (
     identifier: string,
     password: string,
@@ -2792,10 +3016,17 @@ export function App() {
       // Ignore storage errors
     }
 
+    const isCaptain =
+      partnerSession.uid.startsWith('cap_') ||
+      partnerSession.partnerId.toUpperCase().startsWith('CAP-');
     const isTech =
       partnerSession.role === 'technician' ||
       partnerSession.partnerId.toUpperCase().startsWith('TECH-');
-    const targetCollection = isTech ? SSPART_TECHNICIANS_COLLECTION : SSPART_PARTNERS_COLLECTION;
+    const targetCollection = isCaptain
+      ? SERVICE_CAPTAINS_COLLECTION
+      : isTech
+        ? SSPART_TECHNICIANS_COLLECTION
+        : SSPART_PARTNERS_COLLECTION;
 
     if (partnerSession.docId) {
       try {
@@ -2820,9 +3051,13 @@ export function App() {
   const handlePartnerLogout = () => {
     void disableDriverScreenLockOnLogout();
     if (partnerSession?.docId && partnerSession.status === 'approved') {
-      const targetCollection =
-        partnerSession.role === 'technician' ||
-        partnerSession.partnerId.toUpperCase().startsWith('TECH-')
+      const isCaptain =
+        partnerSession.uid.startsWith('cap_') ||
+        partnerSession.partnerId.toUpperCase().startsWith('CAP-');
+      const targetCollection = isCaptain
+        ? SERVICE_CAPTAINS_COLLECTION
+        : partnerSession.role === 'technician' ||
+            partnerSession.partnerId.toUpperCase().startsWith('TECH-')
           ? SSPART_TECHNICIANS_COLLECTION
           : SSPART_PARTNERS_COLLECTION;
       void updateDoc(doc(db, targetCollection, partnerSession.docId), {
@@ -3098,6 +3333,36 @@ export function App() {
         });
       } catch (err) {
         console.error('Technician approval status Firestore error:', err);
+      }
+    }
+    showToast(t.partnerStatusUpdatedToast);
+  };
+
+  const handleUpdateServiceCaptainStatus = async (
+    uidOrDocId: string,
+    status: 'approved' | 'rejected'
+  ) => {
+    const target = serviceCaptains.find(
+      (c) =>
+        Boolean(c && typeof c === 'object') &&
+        (c.docId === uidOrDocId || c.uid === uidOrDocId)
+    );
+    setServiceCaptains((prev) =>
+      prev.map((c) =>
+        c && typeof c === 'object' && (c.docId === uidOrDocId || c.uid === uidOrDocId)
+          ? {...c, status}
+          : c
+      )
+    );
+    const docId = target?.docId || uidOrDocId;
+    if (docId) {
+      try {
+        await updateDoc(doc(db, SERVICE_CAPTAINS_COLLECTION, docId), {
+          status,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        console.error('Service Captain approval status Firestore error:', err);
       }
     }
     showToast(t.partnerStatusUpdatedToast);
@@ -3434,6 +3699,8 @@ export function App() {
             onChangeTestPortalRole={setTestPortalRole}
             onClearTestBookings={() => handleClearTestBookings('partner')}
             isClearingTestBookings={isClearingTestBookings}
+            onRegisterServiceCaptain={handleRegisterServiceCaptain}
+            onLoginServiceCaptain={handleLoginServiceCaptain}
           />
         ) : (
           <>
@@ -3553,6 +3820,7 @@ export function App() {
                 bookings={syncedBookings}
                 partners={partners}
                 technicians={technicians}
+                serviceCaptains={serviceCaptains}
                 customers={customers}
                 isCareAuthenticated={isCareAuthenticated}
                 isRinging={isRinging}
@@ -3566,6 +3834,9 @@ export function App() {
                 onUpdateStatus={(id, status, docId) => void handleUpdateStatus(id, status, docId)}
                 onUpdatePartnerStatus={(uid, status) => void handleUpdatePartnerStatus(uid, status)}
                 onUpdateTechnicianStatus={(uid, status) => void handleUpdateTechnicianStatus(uid, status)}
+                onUpdateServiceCaptainStatus={(uid, status) =>
+                  void handleUpdateServiceCaptainStatus(uid, status)
+                }
                 onOpenTechRegister={() => {
                   setPartnerAuthTabRequest({tab: 'tech_register', nonce: Date.now()});
                   setView('partner');
@@ -3605,7 +3876,7 @@ export function App() {
                   className="font-bold text-emerald-700 hover:underline inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Bike className="w-3.5 h-3.5" />
-                  <span>Partner Portal</span>
+                  <span>{lang === 'te' ? 'సర్వీస్ కెప్టెన్' : 'Service Captain'}</span>
                 </button>
                 <button
                   type="button"
@@ -3674,7 +3945,7 @@ export function App() {
             }`}
           >
             <Bike className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={2.3} />
-            <span className="w-full truncate text-center">{lang === 'te' ? 'పార్టనర్' : 'Partner'}</span>
+            <span className="w-full truncate text-center">{lang === 'te' ? 'కెప్టెన్' : 'Captain'}</span>
           </button>
 
           <button
@@ -3739,6 +4010,11 @@ export function App() {
             onSelectTechnicianLogin={() => {
               setShowPartnerPortalChooser(false);
               setPartnerAuthTabRequest({tab: 'tech_login', nonce: Date.now()});
+              setView('partner');
+            }}
+            onSelectServiceCaptain={() => {
+              setShowPartnerPortalChooser(false);
+              setPartnerAuthTabRequest({tab: 'captain', nonce: Date.now()});
               setView('partner');
             }}
           />
