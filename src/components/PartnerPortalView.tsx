@@ -301,6 +301,12 @@ export function PartnerPortalView({
   );
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
   const [otpErrors, setOtpErrors] = useState<Record<string, string>>({});
+  const [bikeArrivalStages, setBikeArrivalStages] = useState<Record<string, 'ARRIVED' | 'WAITING'>>(
+    () => loadFromStorage<Record<string, 'ARRIVED' | 'WAITING'>>('sspart_bike_arrival_stages_v1', {})
+  );
+  const [bikeFlowMessages, setBikeFlowMessages] = useState<
+    Record<string, {tone: 'info' | 'error' | 'success'; text: string}>
+  >({});
   const [manualArea, setManualArea] = useState('');
   const [highlightedBookingId, setHighlightedBookingId] = useState<string | null>(null);
 
@@ -547,6 +553,91 @@ export function PartnerPortalView({
       delete copy[key];
       return copy;
     });
+    if (onPickupDispatch) {
+      await onPickupDispatch(dispatch);
+    }
+  };
+
+  const handleSetBikeRiderStage = (bookingId: string, stage: 'ARRIVED' | 'WAITING') => {
+    setBikeArrivalStages((prev) => {
+      const next = {...prev, [bookingId]: stage};
+      try {
+        localStorage.setItem('sspart_bike_arrival_stages_v1', JSON.stringify(next));
+      } catch {
+        // ignore storage failure
+      }
+      return next;
+    });
+    setOtpErrors((prev) => ({...prev, [bookingId]: ''}));
+    setBikeFlowMessages((prev) => ({
+      ...prev,
+      [bookingId]: {
+        tone: 'info',
+        text:
+          stage === 'ARRIVED'
+            ? lang === 'te'
+              ? 'మీరు పికప్ లొకేషన్‌కు చేరుకున్నారు (Arrived). కస్టమర్ వచ్చిన తర్వాత OTP అడిగి ఎంటర్ చేయండి.'
+              : 'You have arrived at pickup (Arrived). Ask the customer for their 4-digit OTP and enter it below.'
+            : lang === 'te'
+              ? 'కస్టమర్ కోసం వేచి ఉన్నారని (I am Waiting) అప్‌డేట్ అయింది.'
+              : 'Updated status to I am Waiting for customer.',
+      },
+    }));
+    playSoundEffect('notify');
+  };
+
+  const handleStartBikeRideWithOtp = async (dispatch: CourierDispatch, expectedOtp?: string) => {
+    const key = dispatch.bookingId;
+    const entered = (otpInputs[key] || '').trim();
+    const expected = (expectedOtp || dispatch.pickupOtp || '').trim();
+
+    if (entered.length !== 4) {
+      setBikeFlowMessages((prev) => ({
+        ...prev,
+        [key]: {
+          tone: 'error',
+          text:
+            lang === 'te'
+              ? 'దయచేసి 4-అంకెల OTP ఎంటర్ చేయండి.'
+              : 'Please enter the 4-digit OTP.',
+        },
+      }));
+      playSoundEffect('alert');
+      return;
+    }
+
+    const isValid = expected ? entered === expected : /^[0-9]{4}$/.test(entered);
+    if (!isValid) {
+      setBikeFlowMessages((prev) => ({
+        ...prev,
+        [key]: {
+          tone: 'error',
+          text:
+            lang === 'te'
+              ? 'తప్పు OTP! కస్టమర్ చెప్పిన సరైన OTP ను మళ్లీ చెక్ చేయండి.'
+              : 'Incorrect OTP! Please verify the customer OTP and try again.',
+        },
+      }));
+      playSoundEffect('alert');
+      return;
+    }
+
+    setOtpErrors((prev) => ({...prev, [key]: ''}));
+    setOtpInputs((prev) => {
+      const copy = {...prev};
+      delete copy[key];
+      return copy;
+    });
+    setBikeFlowMessages((prev) => ({
+      ...prev,
+      [key]: {
+        tone: 'success',
+        text:
+          lang === 'te'
+            ? 'OTP ధృవీకరించబడింది! రైడ్ ప్రారంభమైంది (Ride Started).'
+            : 'OTP verified! Ride Started.',
+      },
+    }));
     if (onPickupDispatch) {
       await onPickupDispatch(dispatch);
     }
@@ -1021,13 +1112,172 @@ export function PartnerPortalView({
                       </p>
 
                       {isBikeRide ? (
-                        <div className="p-2.5 rounded-xl bg-blue-50/90 border border-blue-200 space-y-1">
-                          <p className="flex items-start gap-2 text-blue-950 font-bold">
-                            <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" strokeWidth={2.3} />
-                            <span>
-                              {lang === 'te' ? 'డ్రాప్ లొకేషన్:' : 'Drop Location:'} {dropLabel}
+                        <div className="rounded-2xl bg-white border border-slate-300 p-3.5 text-slate-900 shadow-xs space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <h4 className="text-sm font-extrabold text-slate-900">
+                              {lang === 'te'
+                                ? 'యాక్టివ్ బైక్ రైడ్ (Rider Only)'
+                                : 'Active Bike Ride (Rider Only)'}
+                            </h4>
+                            <span
+                              className={`text-[11px] font-extrabold px-2 py-0.5 rounded-md ${
+                                isDeliveredDone(dispatch.status)
+                                  ? 'bg-indigo-100 text-indigo-800'
+                                  : dispatch.status === 'picked_up' ||
+                                      dispatch.status === 'out_for_delivery'
+                                    ? 'bg-emerald-100 text-[#16a34a]'
+                                    : bikeArrivalStages[dispatch.bookingId] === 'ARRIVED'
+                                      ? 'bg-blue-100 text-[#2563eb]'
+                                      : bikeArrivalStages[dispatch.bookingId] === 'WAITING'
+                                        ? 'bg-amber-100 text-[#d97706]'
+                                        : 'bg-sky-100 text-[#0369a1]'
+                              }`}
+                            >
+                              {isDeliveredDone(dispatch.status)
+                                ? 'COMPLETED'
+                                : dispatch.status === 'picked_up' ||
+                                    dispatch.status === 'out_for_delivery'
+                                  ? 'RIDE_STARTED'
+                                  : bikeArrivalStages[dispatch.bookingId] || 'ACCEPTED'}
                             </span>
-                          </p>
+                          </div>
+
+                          <div className="text-xs leading-relaxed bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-1">
+                            <p className="truncate">
+                              <strong>{lang === 'te' ? 'పికప్' : 'Pickup'}:</strong>{' '}
+                              {pickupLabel}
+                            </p>
+                            <p className="truncate">
+                              <strong>{lang === 'te' ? 'డ్రాప్' : 'Drop'}:</strong>{' '}
+                              {dropLabel}
+                            </p>
+                            <p>
+                              <strong>{lang === 'te' ? 'స్టేటస్' : 'Status'}:</strong>{' '}
+                              <span
+                                className={`font-extrabold ${
+                                  isDeliveredDone(dispatch.status)
+                                    ? 'text-indigo-700'
+                                    : dispatch.status === 'picked_up' ||
+                                        dispatch.status === 'out_for_delivery'
+                                      ? 'text-[#16a34a]'
+                                      : bikeArrivalStages[dispatch.bookingId] === 'ARRIVED'
+                                        ? 'text-[#2563eb]'
+                                        : bikeArrivalStages[dispatch.bookingId] === 'WAITING'
+                                          ? 'text-[#d97706]'
+                                          : 'text-[#0369a1]'
+                                }`}
+                              >
+                                {isDeliveredDone(dispatch.status)
+                                  ? 'COMPLETED'
+                                  : dispatch.status === 'picked_up' ||
+                                      dispatch.status === 'out_for_delivery'
+                                    ? 'RIDE_STARTED'
+                                    : bikeArrivalStages[dispatch.bookingId] || 'ACCEPTED'}
+                              </span>
+                            </p>
+                          </div>
+
+                          {dispatch.status === 'accepted' && (
+                            <>
+                              <div className="grid grid-cols-2 gap-2">
+                                <button
+                                  type="button"
+                                  disabled={isClaimingThis}
+                                  onClick={() =>
+                                    handleSetBikeRiderStage(dispatch.bookingId, 'ARRIVED')
+                                  }
+                                  className={`min-h-[42px] px-3 py-2 rounded-xl text-white font-bold text-xs sm:text-sm cursor-pointer tap-spring transition-all ${
+                                    bikeArrivalStages[dispatch.bookingId] === 'ARRIVED'
+                                      ? 'bg-[#1D4ED8] ring-2 ring-blue-300'
+                                      : 'bg-[#2563EB] hover:bg-[#1D4ED8]'
+                                  }`}
+                                >
+                                  Arrived
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isClaimingThis}
+                                  onClick={() =>
+                                    handleSetBikeRiderStage(dispatch.bookingId, 'WAITING')
+                                  }
+                                  className={`min-h-[42px] px-3 py-2 rounded-xl text-white font-bold text-xs sm:text-sm cursor-pointer tap-spring transition-all ${
+                                    bikeArrivalStages[dispatch.bookingId] === 'WAITING'
+                                      ? 'bg-[#D97706] ring-2 ring-amber-300'
+                                      : 'bg-[#F59E0B] hover:bg-[#D97706]'
+                                  }`}
+                                >
+                                  I am Waiting
+                                </button>
+                              </div>
+
+                              {(bikeArrivalStages[dispatch.bookingId] === 'ARRIVED' ||
+                                bikeArrivalStages[dispatch.bookingId] === 'WAITING') && (
+                                <div className="border-t border-slate-200 pt-3 space-y-2">
+                                  <label className="block text-xs font-bold text-slate-700">
+                                    {lang === 'te'
+                                      ? 'కస్టమర్ చెప్పిన 4-అంకెల OTP ఎంటర్ చేయండి:'
+                                      : "Enter customer's 4-digit OTP:"}
+                                  </label>
+                                  <div className="flex items-center gap-2">
+                                    <input
+                                      type="text"
+                                      inputMode="numeric"
+                                      maxLength={4}
+                                      value={enteredOtpValue}
+                                      onChange={(e) => {
+                                        const val = e.target.value.replace(/\D/g, '').slice(0, 4);
+                                        setOtpInputs((prev) => ({
+                                          ...prev,
+                                          [dispatch.bookingId]: val,
+                                        }));
+                                        if (bikeFlowMessages[dispatch.bookingId]?.tone === 'error') {
+                                          setBikeFlowMessages((prev) => {
+                                            const copy = {...prev};
+                                            delete copy[dispatch.bookingId];
+                                            return copy;
+                                          });
+                                        }
+                                      }}
+                                      placeholder={lang === 'te' ? 'ఉదా: 4582' : 'e.g. 4582'}
+                                      className="flex-1 min-w-0 h-11 px-3 rounded-xl border border-slate-300 bg-white font-mono text-base font-extrabold tracking-[0.25em] text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                    />
+                                    <button
+                                      type="button"
+                                      disabled={isClaimingThis}
+                                      onClick={() =>
+                                        void handleStartBikeRideWithOtp(
+                                          dispatch,
+                                          expectedPickupOtp
+                                        )
+                                      }
+                                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#16A34A] hover:bg-[#15803D] disabled:bg-slate-400 text-white font-extrabold text-xs sm:text-sm whitespace-nowrap shrink-0 cursor-pointer tap-spring"
+                                    >
+                                      {isClaimingThis
+                                        ? lang === 'te'
+                                          ? 'ప్రారంభమవుతోంది...'
+                                          : 'Starting...'
+                                        : 'Start Ride'}
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </>
+                          )}
+
+                          {bikeFlowMessages[dispatch.bookingId]?.text && (
+                            <p
+                              role="status"
+                              className={`text-xs font-bold leading-snug ${
+                                bikeFlowMessages[dispatch.bookingId].tone === 'error'
+                                  ? 'text-[#dc2626]'
+                                  : bikeFlowMessages[dispatch.bookingId].tone === 'success'
+                                    ? 'text-[#16a34a]'
+                                    : 'text-[#0f766e]'
+                              }`}
+                            >
+                              {bikeFlowMessages[dispatch.bookingId].text}
+                            </p>
+                          )}
                         </div>
                       ) : !isItemReceived ? (
                         <div className="p-3 rounded-xl bg-slate-900 text-slate-100 border border-dashed border-sky-400/50 space-y-2">
@@ -1274,16 +1524,6 @@ export function PartnerPortalView({
                           : '✔ Go to Pickup · Proceed to pickup & mark item received'}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            {isBikeRide && dispatch.status === 'accepted' && onPickupDispatch && (
-              <button
-                type="button"
-                disabled={isClaimingThis}
-                onClick={() => void onPickupDispatch(dispatch)}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-slate-400 text-white text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {lang === 'te' ? '🏍️ రైడ్ స్టార్ట్ చేయండి (Pickup)' : '🏍️ Start Ride (Picked Up)'}
-              </button>
-            )}
             {!isServiceOrder && !isBikeRide && dispatch.status === 'picked_up' && onOutForDeliveryDispatch && (
               <button
                 type="button"
@@ -1294,7 +1534,11 @@ export function PartnerPortalView({
                 {t.partnerMarkOutForDeliveryBtn}
               </button>
             )}
-            {isAssignedActive(dispatch.status) && (isServiceOrder || isBikeRide || isOtpVerified) && (
+            {isAssignedActive(dispatch.status) &&
+              (isServiceOrder ||
+                (isBikeRide
+                  ? dispatch.status === 'picked_up' || dispatch.status === 'out_for_delivery'
+                  : isOtpVerified)) && (
               <button
                 type="button"
                 disabled={isClaimingThis}

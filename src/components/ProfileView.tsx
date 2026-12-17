@@ -1,24 +1,29 @@
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 import {
   Bike,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Clock,
   Coins,
   Headphones,
+  KeyRound,
   LogIn,
   LogOut,
   MapPin,
+  Navigation,
   Pencil,
   Phone,
   Plus,
+  ReceiptText,
   Share2,
   ShieldCheck,
+  Star,
   Trash2,
 } from 'lucide-react';
 import {CARE_PHONE, HYDERABAD_LOCALITIES} from '../constants';
 import {translations} from '../i18n';
-import type {Lang, SavedAddress, UserProfile} from '../types';
+import type {Booking, BookingStatus, Lang, SavedAddress, UserProfile} from '../types';
 import {BrandLogo} from './BrandLogo';
 
 interface ProfileViewProps {
@@ -28,6 +33,10 @@ interface ProfileViewProps {
   loggedInPhone: string | null;
   coinsBalance?: number;
   referralCode?: string;
+  bookings?: Booking[];
+  onTrackBooking?: (booking: Booking) => void;
+  onRateBooking?: (booking: Booking) => void;
+  onOpenMyBookings?: () => void;
   onSaveProfile: (profile: UserProfile) => void;
   onAddAddress: (addr: {label: string; locality: string; fullAddress: string}) => void;
   onRemoveAddress: (id: string) => void;
@@ -46,6 +55,10 @@ export function ProfileView({
   loggedInPhone,
   coinsBalance = 0,
   referralCode = '',
+  bookings = [],
+  onTrackBooking,
+  onRateBooking,
+  onOpenMyBookings,
   onSaveProfile,
   onAddAddress,
   onRemoveAddress,
@@ -67,17 +80,100 @@ export function ProfileView({
   const [addrLocality, setAddrLocality] = useState(HYDERABAD_LOCALITIES[0]);
   const [addrDetails, setAddrDetails] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);
+  const [tripFilter, setTripFilter] = useState<'all' | 'active' | 'completed'>('all');
+  const tripDetailsRef = useRef<HTMLElement | null>(null);
+
+  const safeTrips = (Array.isArray(bookings) ? bookings : [])
+    .filter((b): b is Booking =>
+      Boolean(b && typeof b === 'object' && (b.id !== undefined || b.docId || b.bookingId))
+    )
+    .slice()
+    .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+
+  const isCompletedTrip = (s: BookingStatus) => s === 'completed' || s === 'delivered';
+  const isActiveTrip = (s: BookingStatus) =>
+    s === 'pending' ||
+    s === 'available' ||
+    s === 'searching_rider' ||
+    s === 'accepted' ||
+    s === 'picked_up' ||
+    s === 'out_for_delivery';
+
+  const filteredTrips = safeTrips.filter((b) => {
+    if (tripFilter === 'active') return isActiveTrip(b.status);
+    if (tripFilter === 'completed') return isCompletedTrip(b.status);
+    return true;
+  });
+
+  const openTripDetailsSection = () => {
+    tripDetailsRef.current?.scrollIntoView({behavior: 'smooth', block: 'start'});
+  };
+
+  const getTripStatusLabel = (status: BookingStatus) => {
+    switch (status) {
+      case 'available':
+      case 'pending':
+      case 'searching_rider':
+        return {
+          text: lang === 'te' ? 'బుక్ అయింది' : 'Booked',
+          cls: 'bg-blue-50 text-[#1D4ED8] border-blue-200',
+        };
+      case 'accepted':
+        return {
+          text: lang === 'te' ? 'డ్రైవర్ అసైన్' : 'Accepted',
+          cls: 'bg-sky-50 text-[#0369A1] border-sky-200',
+        };
+      case 'picked_up':
+      case 'out_for_delivery':
+        return {
+          text: lang === 'te' ? 'రైడ్ / డెలివరీ కొనసాగుతోంది' : 'In Progress',
+          cls: 'bg-amber-50 text-amber-800 border-amber-200',
+        };
+      case 'delivered':
+      case 'completed':
+        return {
+          text: lang === 'te' ? 'పూర్తయింది' : 'Completed',
+          cls: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+        };
+      case 'cancelled':
+      default:
+        return {
+          text: lang === 'te' ? 'రద్దు అయింది' : 'Cancelled',
+          cls: 'bg-slate-100 text-slate-600 border-slate-200',
+        };
+    }
+  };
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <div className="lg:col-span-5 space-y-5">
         <section id="profile-section" className="scroll-mt-24 bento-card p-6 sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pb-4 mb-4 border-b border-slate-100">
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold text-[#2563EB] truncate">{t.profileHeader}</p>
+              <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                {lang === 'te' ? 'మీ బుకింగ్ & ట్రిప్ చరిత్ర' : 'Your bookings & trip history'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openTripDetailsSection}
+              className="min-h-[42px] px-4 py-2 rounded-full bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7]"
+            >
+              <ReceiptText className="w-4 h-4 shrink-0" />
+              <span>
+                {lang === 'te'
+                  ? `ట్రిప్ డీటెయిల్స్ (${safeTrips.length})`
+                  : `Trip Details (${safeTrips.length})`}
+              </span>
+            </button>
+          </div>
+
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
               <BrandLogo className="w-14 h-14 ring-2 ring-blue-100 shadow-xs" />
               <div className="min-w-0">
-                <p className="text-xs font-bold text-[#2563EB] truncate">{t.profileHeader}</p>
-                <h1 className="text-lg font-extrabold text-slate-900 truncate mt-0.5">
+                <h1 className="text-lg font-extrabold text-slate-900 truncate">
                   {profile.name || t.guestCustomerLabel}
                 </h1>
                 {profile.phone && (
@@ -326,6 +422,232 @@ export function ProfileView({
       </div>
 
       <div className="lg:col-span-7 space-y-5">
+        <section
+          id="trip-details-section"
+          ref={tripDetailsRef}
+          className="scroll-mt-24 bento-card p-6 sm:p-7 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-200 text-[#0284C7] flex items-center justify-center shrink-0">
+                <ReceiptText className="w-4.5 h-4.5" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-extrabold text-slate-900">
+                  {lang === 'te' ? 'ట్రిప్ డీటెయిల్స్ (Trip Details)' : 'Trip Details'}
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {lang === 'te'
+                    ? 'మీరు చేసిన ప్రతి బుకింగ్ & పూర్తయిన రైడ్స్ ఇక్కడ ఉంటాయి'
+                    : 'Every booking you place & completed rides are stored here'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
+              {(
+                [
+                  {id: 'all', label: lang === 'te' ? 'అన్నీ' : 'All'},
+                  {id: 'active', label: lang === 'te' ? 'యాక్టివ్' : 'Active'},
+                  {id: 'completed', label: lang === 'te' ? 'పూర్తయినవి' : 'Completed'},
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setTripFilter(tab.id)}
+                  className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                    tripFilter === tab.id
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredTrips.length === 0 ? (
+            <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-5 text-center space-y-1.5">
+              <p className="text-sm font-bold text-slate-800">
+                {lang === 'te'
+                  ? 'ఈ విభాగంలో ట్రిప్ బుకింగ్స్ ఇంకా లేవు'
+                  : 'No trip bookings in this view yet'}
+              </p>
+              <p className="text-xs text-slate-500">
+                {lang === 'te'
+                  ? 'మీరు బైక్ రైడ్, కొరియర్ లేదా టెక్నీషియన్ బుకింగ్ చేసిన వెంటనే వివరాలు ఇక్కడ ఫీడ్ అవుతాయి.'
+                  : 'As soon as you place a bike ride, courier, or technician booking, details appear here.'}
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {filteredTrips.map((trip) => {
+                const displayOrderId =
+                  trip.trackingId || `SSP-${trip.orderNumber ?? trip.id ?? '0000'}`;
+                const tripKey = trip.docId || trip.bookingId || String(displayOrderId);
+                const statusBadge = getTripStatusLabel(trip.status);
+                const pickupText = trip.pickup || trip.pickupLocality || trip.address;
+                const dropText = trip.drop || trip.dropLocality || '';
+                const canTrack =
+                  trip.type === 'courier' &&
+                  isActiveTrip(trip.status) &&
+                  (trip.status === 'accepted' ||
+                    trip.status === 'picked_up' ||
+                    trip.status === 'out_for_delivery') &&
+                  Boolean(onTrackBooking);
+                const canRate =
+                  isCompletedTrip(trip.status) &&
+                  !trip.rating &&
+                  Boolean(trip.docId) &&
+                  Boolean(onRateBooking);
+
+                return (
+                  <article key={tripKey} className="py-3.5 first:pt-0 last:pb-0 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-extrabold text-slate-900 truncate">
+                          {lang === 'te' ? trip.serviceTe : trip.serviceEn}
+                        </p>
+                        <p className="text-[11px] font-mono tabular-nums text-slate-500">
+                          #{displayOrderId} · {trip.createdAtLabel}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono text-sm font-extrabold tabular-nums text-slate-900">
+                          ₹{trip.estimatedAmount}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-md border text-[11px] font-bold whitespace-nowrap ${statusBadge.cls}`}
+                        >
+                          {statusBadge.text}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="text-xs text-slate-700 space-y-1">
+                      {pickupText && (
+                        <p className="truncate">
+                          <strong className="text-slate-900">
+                            {lang === 'te' ? 'పికప్ / అడ్రస్' : 'Pickup / Address'}:
+                          </strong>{' '}
+                          {pickupText}
+                        </p>
+                      )}
+                      {dropText && (
+                        <p className="truncate">
+                          <strong className="text-slate-900">
+                            {lang === 'te' ? 'డ్రాప్ / వివరాలు' : 'Drop / Details'}:
+                          </strong>{' '}
+                          {dropText}
+                        </p>
+                      )}
+                      {trip.notes && !dropText && (
+                        <p className="truncate text-slate-600">
+                          <strong className="text-slate-800">
+                            {lang === 'te' ? 'వివరాలు' : 'Details'}:
+                          </strong>{' '}
+                          {trip.notes}
+                        </p>
+                      )}
+                    </div>
+
+                    {(trip.acceptedByName ||
+                      trip.acceptedByPhone ||
+                      (trip.pickupOtp &&
+                        isActiveTrip(trip.status) &&
+                        trip.status !== 'picked_up' &&
+                        trip.status !== 'out_for_delivery') ||
+                      canTrack ||
+                      canRate) && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                          {trip.acceptedByName && (
+                            <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                              <Bike className="w-3.5 h-3.5 text-[#0284C7] shrink-0" />
+                              <span>
+                                {trip.acceptedByName}
+                                {trip.acceptedByBikeNumber &&
+                                trip.acceptedByBikeNumber.toUpperCase() !== 'N/A' &&
+                                trip.acceptedByBikeNumber.toUpperCase() !== 'NA'
+                                  ? ` · ${trip.acceptedByBikeNumber}`
+                                  : ''}
+                              </span>
+                            </span>
+                          )}
+                          {trip.pickupOtp &&
+                            isActiveTrip(trip.status) &&
+                            trip.status !== 'picked_up' &&
+                            trip.status !== 'out_for_delivery' && (
+                              <span className="inline-flex items-center gap-1 font-mono font-bold text-amber-900 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                                <KeyRound className="w-3 h-3 text-amber-700 shrink-0" />
+                                <span>OTP: {trip.pickupOtp}</span>
+                              </span>
+                            )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {trip.acceptedByPhone && isActiveTrip(trip.status) && (
+                            <a
+                              href={`tel:${trip.acceptedByPhone}`}
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1"
+                            >
+                              <Phone className="w-3 h-3" />
+                              <span>{lang === 'te' ? 'కాల్' : 'Call'}</span>
+                            </a>
+                          )}
+                          {canTrack && onTrackBooking && (
+                            <button
+                              type="button"
+                              onClick={() => onTrackBooking(trip)}
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Navigation className="w-3 h-3" />
+                              <span>{t.trackingLiveTrackBtn}</span>
+                            </button>
+                          )}
+                          {canRate && onRateBooking && (
+                            <button
+                              type="button"
+                              onClick={() => onRateBooking(trip)}
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Star className="w-3 h-3 fill-white" />
+                              <span>{t.rateServiceBtn}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          {onOpenMyBookings && safeTrips.length > 0 && (
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+              <span className="text-slate-500 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" />
+                <span>
+                  {lang === 'te'
+                    ? `మొత్తం ${safeTrips.length} ట్రిప్స్ నమోదయ్యాయి`
+                    : `${safeTrips.length} total booking(s) recorded`}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={onOpenMyBookings}
+                className="font-bold text-[#0284C7] hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span>{lang === 'te' ? 'ఆర్డర్స్ పేజీ చూడండి' : 'Open Orders Page'}</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </section>
+
         <section className="bento-card p-6 sm:p-7">
           <div className="flex items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-2">

@@ -566,19 +566,67 @@ export function SpotBikeRideBookingPanel({
     }
   };
 
+  const isTerminalBikeStatus = (status?: Booking['status']) =>
+    status === 'cancelled' || status === 'completed' || status === 'delivered';
+
+  useEffect(() => {
+    if (!lastDispatchedRide) return;
+    const targetKeys = new Set(
+      [
+        lastDispatchedRide.docId,
+        lastDispatchedRide.bookingId,
+        lastDispatchedRide.orderNumber !== undefined
+          ? String(lastDispatchedRide.orderNumber)
+          : undefined,
+        lastDispatchedRide.id !== undefined ? String(lastDispatchedRide.id) : undefined,
+      ].filter((k): k is string => Boolean(k))
+    );
+    const matchedLive = liveBikeRides.find((r) => {
+      if (!r) return false;
+      const keys = [
+        r.docId,
+        r.bookingId,
+        r.orderNumber !== undefined ? String(r.orderNumber) : undefined,
+        r.id !== undefined ? String(r.id) : undefined,
+      ].filter((k): k is string => Boolean(k));
+      return keys.some((k) => targetKeys.has(k));
+    });
+    if (
+      (matchedLive && isTerminalBikeStatus(matchedLive.status)) ||
+      isTerminalBikeStatus(lastDispatchedRide.status)
+    ) {
+      setLastDispatchedRide(null);
+      setStatusMessage('');
+    }
+  }, [liveBikeRides, lastDispatchedRide]);
+
   const visibleRides = (() => {
     const byId = new Map<string, Booking>();
+    const terminalKeys = new Set<string>();
     for (const r of liveBikeRides) {
-      if (!r || r.status === 'cancelled') continue;
-      const key = r.docId || r.bookingId || String(r.orderNumber ?? r.id);
+      if (!r) continue;
+      const key = r.docId || r.bookingId || String(r.orderNumber ?? r.id ?? '');
+      if (isTerminalBikeStatus(r.status)) {
+        if (key) terminalKeys.add(key);
+        if (r.docId) terminalKeys.add(r.docId);
+        if (r.bookingId) terminalKeys.add(r.bookingId);
+        if (r.orderNumber !== undefined) terminalKeys.add(String(r.orderNumber));
+        continue;
+      }
       if (key) byId.set(key, r);
     }
-    if (lastDispatchedRide) {
-      const key =
-        lastDispatchedRide.docId ||
-        lastDispatchedRide.bookingId ||
-        String(lastDispatchedRide.orderNumber ?? lastDispatchedRide.id);
-      if (key && !byId.has(key)) {
+    if (lastDispatchedRide && !isTerminalBikeStatus(lastDispatchedRide.status)) {
+      const candidateKeys = [
+        lastDispatchedRide.docId,
+        lastDispatchedRide.bookingId,
+        lastDispatchedRide.orderNumber !== undefined
+          ? String(lastDispatchedRide.orderNumber)
+          : undefined,
+        lastDispatchedRide.id !== undefined ? String(lastDispatchedRide.id) : undefined,
+      ].filter((k): k is string => Boolean(k));
+      const isAlreadyTerminal = candidateKeys.some((k) => terminalKeys.has(k));
+      const key = candidateKeys[0] || '';
+      if (!isAlreadyTerminal && key && !byId.has(key)) {
         byId.set(key, lastDispatchedRide);
       }
     }
@@ -1047,6 +1095,27 @@ export function SpotBikeRideBookingPanel({
                       {ride.dropLocality || ride.drop}
                     </p>
                   </div>
+
+                  {ride.pickupOtp &&
+                    !isDone &&
+                    ride.status !== 'picked_up' &&
+                    ride.status !== 'out_for_delivery' && (
+                      <div className="rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="block text-[11px] font-bold text-amber-900">
+                            {lang === 'te' ? 'రైడ్ స్టార్ట్ OTP' : 'Ride Start OTP'}
+                          </span>
+                          <span className="block text-[10.5px] text-amber-800 leading-snug">
+                            {lang === 'te'
+                              ? 'రైడర్ వచ్చినప్పుడు ఈ 4-అంకెల OTP చెప్పండి'
+                              : 'Share this 4-digit OTP with your rider'}
+                          </span>
+                        </div>
+                        <span className="font-mono text-lg font-black tracking-[0.2em] text-amber-950 bg-white px-2.5 py-1 rounded-lg border border-amber-300 shrink-0">
+                          {ride.pickupOtp}
+                        </span>
+                      </div>
+                    )}
 
                   {(isAccepted || isDone) && (
                     <div className="rounded-xl bg-white border border-emerald-200 p-2.5 flex flex-wrap items-center justify-between gap-2">

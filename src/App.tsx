@@ -3835,6 +3835,10 @@ export function App() {
                 loggedInPhone={loggedInPhone}
                 coinsBalance={coinsDashboard?.wallet?.balance ?? 0}
                 referralCode={coinsDashboard?.customer?.referralCode ?? ''}
+                bookings={myBookings}
+                onTrackBooking={(b) => setTrackingBooking(b)}
+                onRateBooking={(b) => setRatingBooking(b)}
+                onOpenMyBookings={() => setView('my-bookings')}
                 onSaveProfile={handleSaveProfile}
                 onAddAddress={handleAddAddress}
                 onRemoveAddress={handleRemoveAddress}
