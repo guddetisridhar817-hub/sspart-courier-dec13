@@ -51,6 +51,7 @@ import {getPartnerPortalShareUrl, getTechnicianRegistrationShareUrl} from '../ut
 import {AdminCoinsPanel} from './AdminCoinsPanel';
 import {BrandLogo} from './BrandLogo';
 import {ServiceIcon} from './ServiceIcon';
+import {SpotBikeRideToggle} from './SpotBikeRideToggle';
 
 interface CareAdminViewProps {
   lang: Lang;
@@ -851,6 +852,8 @@ export function CareAdminView({
 
       {!showCustomers && !showCoinsAdmin && (
         <>
+          <SpotBikeRideToggle currentUserPhone={CARE_PHONE} onNotify={onNotify} />
+
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <div className="rounded-2xl bg-[#0F172A] border-2 border-[#FACC15]/60 text-white p-4 sm:p-5 shadow-[0_14px_32px_-12px_rgba(2,6,23,0.65)]">
               <p className="text-xs text-slate-300">{t.totalLeads}</p>

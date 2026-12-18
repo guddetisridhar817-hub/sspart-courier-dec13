@@ -44,6 +44,8 @@ export const SSPART_TECHNICIANS_COLLECTION = 'sspart_technicians';
 export const SERVICE_CAPTAINS_COLLECTION = 'service_captains';
 export const SSPART_COURIER_DISPATCH_COLLECTION = 'sspart_courier_dispatch';
 export const CUSTOMERS_COLLECTION = 'customers';
+export const SETTINGS_COLLECTION = 'settings';
+export const APP_CONFIG_DOC_ID = 'appConfig';
 export const BOOKING_EPOCH = 3;
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);

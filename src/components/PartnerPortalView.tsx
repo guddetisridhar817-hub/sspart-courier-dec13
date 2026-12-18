@@ -3098,15 +3098,15 @@ export function PartnerPortalView({
       ) : (
         <div className="space-y-5">
           <div className="max-w-xl mx-auto space-y-3.5">
-            {/* 1. Rider & Delivery Boy Card */}
+            {/* 1. Auto Trolley Bike Delivery Card */}
             <section
-              aria-label={lang === 'te' ? 'రైడర్ & డెలివరీ బాయ్' : 'Rider & Delivery Boy'}
+              aria-label={lang === 'te' ? 'ఆటో ట్రాలీ బైక్ డెలివరీ' : 'Auto Trolley Bike Delivery'}
               className="rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 shadow-sm space-y-3.5"
             >
               <div className="flex items-center gap-2.5">
                 <Bike className="w-5 h-5 text-[#2563EB] shrink-0" strokeWidth={2.2} />
                 <h2 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
-                  {lang === 'te' ? 'రైడర్ & డెలివరీ బాయ్' : 'Rider & Delivery Boy'}
+                  {lang === 'te' ? 'ఆటో ట్రాలీ బైక్ డెలివరీ' : 'Auto Trolley Bike Delivery'}
                 </h2>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
@@ -3127,7 +3127,9 @@ export function PartnerPortalView({
                 >
                   <KeyRound className="w-4 h-4 text-[#2563EB] shrink-0" strokeWidth={2.1} />
                   <span>
-                    {lang === 'te' ? 'రైడర్ & డెలివరీ రిజిస్టర్' : 'Rider & Delivery Register'}
+                    {lang === 'te'
+                      ? 'ఆటో ట్రాలీ బైక్ డెలివరీ రిజిస్టర్'
+                      : 'Auto Trolley Bike Delivery Register'}
                   </span>
                 </button>
 
@@ -3148,7 +3150,9 @@ export function PartnerPortalView({
                 >
                   <KeyRound className="w-4 h-4 text-white shrink-0" strokeWidth={2.1} />
                   <span>
-                    {lang === 'te' ? 'రైడర్ & డెలివరీ లాగిన్' : 'Rider & Delivery Login'}
+                    {lang === 'te'
+                      ? 'ఆటో ట్రాలీ బైక్ డెలివరీ లాగిన్'
+                      : 'Auto Trolley Bike Delivery Login'}
                   </span>
                 </button>
               </div>
@@ -3541,11 +3545,11 @@ export function PartnerPortalView({
                             : 'Courier Boy Login'
                         : lang === 'te'
                           ? authTab === 'register'
-                            ? 'రైడర్ & డెలివరీ రిజిస్ట్రేషన్'
-                            : 'రైడర్ & డెలివరీ లాగిన్'
+                            ? 'ఆటో ట్రాలీ బైక్ డెలివరీ రిజిస్ట్రేషన్'
+                            : 'ఆటో ట్రాలీ బైక్ డెలివరీ లాగిన్'
                           : authTab === 'register'
-                            ? 'Rider & Delivery Registration'
-                            : 'Rider & Delivery Login'}
+                            ? 'Auto Trolley Bike Delivery Registration'
+                            : 'Auto Trolley Bike Delivery Login'}
                     </p>
                   </div>
                 </div>
@@ -3829,8 +3833,8 @@ export function PartnerPortalView({
                             ? 'కొరియర్ బాయ్ (Courier Boy)'
                             : 'Courier Boy'
                           : lang === 'te'
-                            ? 'రైడర్ & డెలివరీ బాయ్ (Rider & Delivery)'
-                            : 'Rider & Delivery Boy'
+                            ? 'ఆటో ట్రాలీ బైక్ డెలివరీ (Auto Trolley Bike Delivery)'
+                            : 'Auto Trolley Bike Delivery'
                       }
                       className={`w-full h-11 px-3.5 rounded-xl border text-sm font-bold cursor-default focus:outline-none ${
                         selectedPartnerRole === 'courier_boy'

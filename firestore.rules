@@ -315,6 +315,35 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(customerId);
     }
 
+    function isValidAppConfig(data) {
+      return data.keys().hasAll(['spotBikeRideEnabled', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['spotBikeRideEnabled', 'updatedBy', 'updatedAt']) &&
+        data.spotBikeRideEnabled is bool &&
+        data.updatedBy is string &&
+        data.updatedBy.size() == 10 &&
+        data.updatedBy == '9491954341' &&
+        data.updatedAt == request.time;
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'appConfig';
+      allow list: if isAdmin();
+      allow create: if isValidId(settingId) &&
+        settingId == 'appConfig' &&
+        isValidAppConfig(request.resource.data);
+      allow update: if isValidId(settingId) &&
+        settingId == 'appConfig' &&
+        isValidAppConfig(request.resource.data) && (
+          isAdmin() ||
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'spotBikeRideEnabled',
+            'updatedBy',
+            'updatedAt'
+          ])
+        );
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
     match /admins/{adminId} {
       allow get: if request.auth != null && request.auth.token.email_verified == true && isValidId(adminId) && request.auth.uid == adminId;
       allow list, create, update, delete: if false;

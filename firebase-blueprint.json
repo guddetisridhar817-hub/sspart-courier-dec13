@@ -1229,6 +1229,34 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Global application feature flags and runtime settings managed by Admin (9491954341).",
+      "type": "object",
+      "properties": {
+        "spotBikeRideEnabled": {
+          "type": "boolean",
+          "description": "Controls whether Spot Bike Ride is visible to customers in the live app."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "10-digit admin mobile number updating the configuration.",
+          "minLength": 10,
+          "maxLength": 15,
+          "pattern": "^[0-9]{10,15}$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated last update timestamp."
+        }
+      },
+      "required": [
+        "spotBikeRideEnabled",
+        "updatedBy",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1285,6 +1313,12 @@
         "$ref": "#/entities/Customer"
       },
       "description": "Live registered and active customer directory synced in real time to the Customer Care admin dashboard."
+    },
+    "/settings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/AppConfig"
+      },
+      "description": "Global application settings document (appConfig) controlling customer feature visibility flags."
     }
   }
 }

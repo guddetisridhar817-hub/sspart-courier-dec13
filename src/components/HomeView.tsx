@@ -26,6 +26,7 @@ import {
 } from '../constants';
 import {translations} from '../i18n';
 import type {Booking, CourierMode, Lang, ServiceItem} from '../types';
+import {AutoTrolleyBookingButton, type DeliveryServiceType} from './AutoTrolleyBookingButton';
 import {BrandLogo} from './BrandLogo';
 import {EvScooterRentalSection} from './EvScooterRentalSection';
 import {GoldCoinStackIcon} from './CoinsPopupModal';
@@ -39,6 +40,7 @@ import {SpotBikeRideBookingPanel, SpotBikeRideCard} from './SpotBikeRideSection'
 interface HomeViewProps {
   lang: Lang;
   loggedInPhone?: string | null;
+  spotBikeRideEnabled?: boolean;
   coinsBalance?: number;
   referralCode?: string;
   welcomeBonusCoins?: number;
@@ -82,6 +84,7 @@ interface HomeViewProps {
 export function HomeView({
   lang,
   loggedInPhone = null,
+  spotBikeRideEnabled = false,
   coinsBalance = 0,
   referralCode = '',
   welcomeBonusCoins = 20,
@@ -112,6 +115,7 @@ export function HomeView({
   const heroSpotBikeRef = useRef<HTMLDivElement | null>(null);
   const [heroSpotBikeOpen, setHeroSpotBikeOpen] = useState(false);
   const [heroSpotBikeTriggerNonce, setHeroSpotBikeTriggerNonce] = useState(0);
+  const [trolleyModalNonce, setTrolleyModalNonce] = useState(0);
   const courierService = SERVICES.find((s) => s.id === 'courier') ?? SERVICES[0];
 
   const handleOpenSpotBikeRide = () => {
@@ -147,6 +151,24 @@ export function HomeView({
     }
     onNotify?.(`${t.allTechniciansCardTitle} ${t.serviceSelectedToastSuffix}`);
     onOpenTechnicians();
+  };
+
+  const handleAutoTrolleyServiceSelect = (serviceType: DeliveryServiceType) => {
+    if (serviceType === 'auto_delivery') {
+      onNotify?.(
+        lang === 'te'
+          ? 'గూడ్స్ ఆటో ట్రాలీ బుకింగ్ ఓపెన్ అవుతోంది...'
+          : 'Opening Goods Auto Trolley booking...'
+      );
+      setTrolleyModalNonce((n) => n + 1);
+      return;
+    }
+    onNotify?.(
+      lang === 'te'
+        ? 'బైక్ డెలివరీ (పార్సెల్ & కొరియర్) ఓపెన్ అవుతోంది...'
+        : 'Opening Bike Parcel & Courier Delivery...'
+    );
+    onOpenCourierFlow();
   };
 
   return (
@@ -191,7 +213,7 @@ export function HomeView({
           </div>
 
           {/* 1. Top Customer Care Number (9491954341), Booking Options, All Services & Install App */}
-          <div className="relative z-10 w-full max-w-full min-w-0 overflow-x-clip p-3.5 sm:p-5 bg-[#0F172A]/75 backdrop-blur-xl border border-[#FACC15]/30 rounded-2xl flex flex-col gap-3 shadow-[0_14px_34px_-12px_rgba(2,6,23,0.6)]">
+          <div className="relative z-20 w-full max-w-full min-w-0 p-3.5 sm:p-5 bg-[#0F172A]/75 backdrop-blur-xl border border-[#FACC15]/30 rounded-2xl flex flex-col gap-3 shadow-[0_14px_34px_-12px_rgba(2,6,23,0.6)]">
             <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-2xl bg-[#1E293B] border border-[#FACC15]/40 text-[#FACC15] flex items-center justify-center shrink-0">
@@ -212,19 +234,21 @@ export function HomeView({
                   <Phone className="w-[18px] h-[18px] text-[#FDE047] shrink-0" strokeWidth={2.2} />
                   <span>{CARE_PHONE}</span>
                 </a>
-                <button
-                  type="button"
-                  onClick={handleToggleHeroSpotBike}
-                  aria-expanded={heroSpotBikeOpen}
-                  className="min-h-[44px] px-3.5 py-2 rounded-full bg-[#e0f2fe] hover:bg-[#bae6fd] text-[#0369a1] border border-[#7dd3fc] font-extrabold text-xs leading-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
-                >
-                  <Bike className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
-                  <span>{lang === 'te' ? 'స్పాట్ బైక్ రైడ్' : 'Spot Bike Ride'}</span>
-                </button>
+                {spotBikeRideEnabled ? (
+                  <button
+                    type="button"
+                    onClick={handleToggleHeroSpotBike}
+                    aria-expanded={heroSpotBikeOpen}
+                    className="min-h-[44px] px-3.5 py-2 rounded-full bg-white hover:bg-slate-50 text-[#0369a1] border border-slate-200 font-extrabold text-xs leading-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+                  >
+                    <Bike className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
+                    <span>{lang === 'te' ? 'స్పాట్ బైక్ రైడ్' : 'Spot Bike Ride'}</span>
+                  </button>
+                ) : null}
               </div>
             </div>
 
-            {heroSpotBikeOpen && (
+            {spotBikeRideEnabled && heroSpotBikeOpen && (
               <SpotBikeRideBookingPanel
                 compact
                 lang={lang}
@@ -257,6 +281,8 @@ export function HomeView({
                 <Wrench className="w-[18px] h-[18px] text-[#FDE047] shrink-0" strokeWidth={2.3} />
                 <span className="min-w-0">{t.heroTechnicianBookBtn}</span>
               </button>
+
+              <AutoTrolleyBookingButton onSelectService={handleAutoTrolleyServiceSelect} />
 
               <div className="grid grid-cols-2 gap-2.5 w-full min-w-0">
                 <MyCoinsBadge
@@ -406,70 +432,65 @@ export function HomeView({
       {/* MY S SPOT COINS Home Wallet Card */}
       <section
         aria-label={t.coinsWalletCardTitle}
-        className="rounded-3xl bg-gradient-to-br from-[#0F172A] via-[#172554] to-[#0B1120] border-2 border-[#FACC15]/55 text-white p-5 sm:p-7 shadow-[0_20px_50px_-18px_rgba(2,6,23,0.8)]"
+        className="rounded-2xl bg-gradient-to-br from-[#0F172A] via-[#172554] to-[#0B1120] border border-[#FACC15]/55 text-white p-3.5 sm:p-5 shadow-[0_14px_34px_-16px_rgba(2,6,23,0.75)] space-y-3"
       >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="w-16 h-16 rounded-2xl bg-amber-400/15 border border-amber-300/40 flex items-center justify-center shrink-0">
-              <GoldCoinStackIcon className="w-14 h-14" />
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-amber-400/15 border border-amber-300/40 flex items-center justify-center shrink-0">
+              <GoldCoinStackIcon className="w-9 h-9" />
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-black tracking-wider uppercase text-[#FDE047]">
-                {t.coinsWalletCardTitle}
-              </p>
-              <div className="flex flex-wrap items-baseline gap-2.5 mt-1">
-                <span className="font-mono text-2xl sm:text-3xl font-black tabular-nums text-white">
-                  {loggedInPhone ? coinsBalance : 0}
-                </span>
-                <span className="text-sm font-bold text-[#FDE047]">{t.coinsUnitLabel}</span>
-                <span className="text-xs font-semibold text-emerald-300 font-mono tabular-nums">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <p className="text-[11px] font-black tracking-wider uppercase text-[#FDE047]">
+                  {t.coinsWalletCardTitle}
+                </p>
+                <span className="text-[11px] font-semibold text-emerald-300 font-mono tabular-nums">
                   ({t.coinsApproxDiscountLabel}: ₹{loggedInPhone ? approxDiscountInr : 0})
                 </span>
               </div>
-              <p className="text-xs text-slate-300 mt-1">
-                {conversionCoins} {t.coinsUnitLabel} = ₹{conversionDiscountInr} ·{' '}
-                {loggedInPhone
-                  ? lang === 'te'
-                    ? 'డెలివరీ బుకింగ్‌లో నేరుగా తగ్గింపు పొందండి'
-                    : 'Redeem directly for instant discount on Courier bookings'
-                  : lang === 'te'
-                    ? `సైన్ ఇన్ అయి ${welcomeBonusCoins} వెల్‌కమ్ కాయిన్స్ పొందండి`
-                    : `Sign in with Name & Phone to claim ${welcomeBonusCoins} Welcome Coins`}
-              </p>
+              <div className="flex flex-wrap items-baseline gap-2 mt-0.5">
+                <span className="font-mono text-xl sm:text-2xl font-black tabular-nums text-white leading-none">
+                  {loggedInPhone ? coinsBalance : 0}
+                </span>
+                <span className="text-xs font-bold text-[#FDE047]">{t.coinsUnitLabel}</span>
+                <span className="text-[11px] text-slate-300 truncate">
+                  · {conversionCoins} {t.coinsUnitLabel} = ₹{conversionDiscountInr}
+                </span>
+              </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => (onOpenCoinsWallet ? onOpenCoinsWallet() : onOpenLogin?.())}
-              className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#0F172A] hover:bg-[#172554] border-2 border-[#FACC15]/80 text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 shadow-[0_10px_24px_-8px_rgba(250,204,21,0.3)] cursor-pointer tap-spring"
+              className="min-h-[40px] px-2 sm:px-3 py-1.5 rounded-xl bg-[#0F172A] hover:bg-[#172554] border border-[#FACC15]/80 text-white text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer tap-spring"
             >
-              <Wallet className="w-[18px] h-[18px] text-[#FACC15] shrink-0" strokeWidth={2.2} />
-              <span>{t.coinsViewMyCoinsBtn}</span>
+              <Wallet className="w-3.5 h-3.5 text-[#FACC15] shrink-0" strokeWidth={2.2} />
+              <span className="truncate">{t.coinsViewMyCoinsBtn}</span>
             </button>
 
             <button
               type="button"
               onClick={() => (onOpenReferrals ? onOpenReferrals() : onOpenLogin?.())}
-              className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-gradient-to-r from-[#059669] to-[#10B981] hover:brightness-110 border border-[#FACC15]/60 text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 shadow-[0_10px_24px_-8px_rgba(16,185,129,0.5)] cursor-pointer tap-spring"
+              className="min-h-[40px] px-2 sm:px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#059669] to-[#10B981] hover:brightness-110 border border-[#FACC15]/60 text-white text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer tap-spring"
             >
-              <Share2 className="w-[18px] h-[18px] text-[#FDE047] shrink-0" strokeWidth={2.2} />
-              <span>{t.coinsInviteFriendsBtn}</span>
+              <Share2 className="w-3.5 h-3.5 text-[#FDE047] shrink-0" strokeWidth={2.2} />
+              <span className="truncate">{t.coinsInviteFriendsBtn}</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleAction('Courier')}
-              className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-gradient-to-r from-[#FACC15] to-[#F59E0B] hover:from-[#FDE047] hover:to-[#FACC15] border border-[#FEF08A]/85 text-slate-950 text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 shadow-[0_10px_24px_-8px_rgba(250,204,21,0.45)] cursor-pointer tap-spring"
+              className="min-h-[40px] px-2 sm:px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#FACC15] to-[#F59E0B] hover:from-[#FDE047] hover:to-[#FACC15] border border-[#FEF08A]/85 text-slate-950 text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer tap-spring"
             >
-              <span>{t.coinsRedeemCoinsBtn}</span>
-              <ArrowRight className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
+              <span className="truncate">{t.coinsRedeemCoinsBtn}</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
             </button>
           </div>
         </div>
 
-        <div className="mt-5 pt-4 border-t border-white/15">
+        <div className="pt-2.5 border-t border-white/15">
           <ReferralCoinsAddonCard
             lang={lang}
             loggedInPhone={loggedInPhone}
@@ -480,6 +501,7 @@ export function HomeView({
             referralsCount={referralsCount}
             completedFirstRideCount={completedFirstRideCount}
             variant="dark"
+            compact
             onOpenLogin={onOpenLogin}
             onOpenReferrals={onOpenReferrals}
             onRefreshDashboard={onRefreshCoins}
@@ -510,11 +532,17 @@ export function HomeView({
             <h3>{t.deliveryCourierSectionTitle}</h3>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 sm:gap-4">
+          <div
+            className={`grid gap-3.5 sm:gap-4 ${
+              spotBikeRideEnabled ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2'
+            }`}
+          >
             <button
               type="button"
               onClick={() => handleAction('Courier')}
-              className="col-span-2 sm:col-span-1 group text-left bento-card bento-card-interactive rounded-2xl p-4 sm:p-5 hover:border-blue-300 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+              className={`${
+                spotBikeRideEnabled ? 'col-span-2 sm:col-span-1' : 'col-span-1'
+              } group text-left bento-card bento-card-interactive rounded-2xl p-4 sm:p-5 hover:border-blue-300 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]`}
             >
               <div className="flex items-center justify-between gap-2 mb-3.5">
                 <div className="w-11 h-11 bg-gradient-to-br from-[#2563EB] to-indigo-600 rounded-2xl flex items-center justify-center text-white shadow-[0_8px_18px_-6px_rgba(37,99,235,0.5)] transition-transform duration-150 group-hover:scale-105">
@@ -532,7 +560,9 @@ export function HomeView({
               </div>
             </button>
 
-            <SpotBikeRideCard lang={lang} onClick={handleOpenSpotBikeRide} />
+            {spotBikeRideEnabled && (
+              <SpotBikeRideCard lang={lang} onClick={handleOpenSpotBikeRide} />
+            )}
 
             <a
               href="https://play.google.com/store/apps/details?id=com.ridego.passenger"
@@ -560,6 +590,8 @@ export function HomeView({
           <GoodsAutoTrolleySection
             lang={lang}
             defaultPhone={loggedInPhone ?? ''}
+            openModalNonce={trolleyModalNonce}
+            hideCard
             onNotify={onNotify}
           />
 

@@ -59,6 +59,7 @@ import {
 } from './constants';
 import {
   addDoc,
+  APP_CONFIG_DOC_ID,
   auth,
   BOOKING_EPOCH,
   BOOKINGS_COLLECTION,
@@ -89,6 +90,7 @@ import {
   serverTimestamp,
   SERVICE_CAPTAINS_COLLECTION,
   serviceCaptainToPartnerProfile,
+  SETTINGS_COLLECTION,
   SSPART_BOOKINGS_COLLECTION,
   SSPART_COURIER_DISPATCH_COLLECTION,
   SSPART_PARTNERS_COLLECTION,
@@ -408,6 +410,7 @@ export function App() {
 
   const [pendingRefCode, setPendingRefCode] = useState<string>(() => captureIncomingReferralCode());
   const [publicCoinSettings, setPublicCoinSettings] = useState<CoinSettings>(DEFAULT_COIN_SETTINGS);
+  const [spotBikeRideEnabled, setSpotBikeRideEnabled] = useState<boolean>(false);
   const [coinsDashboard, setCoinsDashboard] = useState<CustomerCoinsDashboard | null>(null);
   const [coinsLoading, setCoinsLoading] = useState(false);
   const [coinPopupQueue, setCoinPopupQueue] = useState<CoinPopupPayload[]>([]);
@@ -602,6 +605,20 @@ export function App() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId]);
+
+  useEffect(() => {
+    const configRef = doc(db, SETTINGS_COLLECTION, APP_CONFIG_DOC_ID);
+    const unsub = onSnapshot(
+      configRef,
+      (snap) => {
+        setSpotBikeRideEnabled(Boolean(snap.data()?.spotBikeRideEnabled));
+      },
+      (err) => {
+        console.warn('App config listener error:', err);
+      }
+    );
+    return () => unsub();
+  }, []);
 
   useEffect(() => {
     const qBookings = query(
@@ -3848,6 +3865,7 @@ export function App() {
               <HomeView
                 lang={lang}
                 loggedInPhone={loggedInPhone}
+                spotBikeRideEnabled={spotBikeRideEnabled}
                 coinsBalance={coinsDashboard?.wallet?.balance ?? 0}
                 referralCode={coinsDashboard?.customer?.referralCode ?? ''}
                 welcomeBonusCoins={

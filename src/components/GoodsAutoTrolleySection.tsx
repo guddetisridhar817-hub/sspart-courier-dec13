@@ -17,6 +17,8 @@ interface GoodsAutoTrolleySectionProps {
   lang: Lang;
   defaultName?: string;
   defaultPhone?: string;
+  openModalNonce?: number;
+  hideCard?: boolean;
   onNotify?: (message: string) => void;
 }
 
@@ -27,6 +29,8 @@ export function GoodsAutoTrolleySection({
   lang,
   defaultName = '',
   defaultPhone = '',
+  openModalNonce = 0,
+  hideCard = false,
   onNotify,
 }: GoodsAutoTrolleySectionProps) {
   const [imgError, setImgError] = useState(false);
@@ -66,6 +70,17 @@ export function GoodsAutoTrolleySection({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isModalOpen]);
+
+  useEffect(() => {
+    if (!openModalNonce) return;
+    setFormError(null);
+    setReadyBooking(null);
+    const cleanDefault = defaultPhone.replace(/\D/g, '').slice(-10);
+    if (cleanDefault) {
+      setCustomerPhone((prev) => prev || cleanDefault);
+    }
+    setIsModalOpen(true);
+  }, [openModalNonce, defaultPhone]);
 
   const openModal = () => {
     setFormError(null);
@@ -148,8 +163,11 @@ export function GoodsAutoTrolleySection({
     }
   };
 
+  if (hideCard && !isModalOpen) return null;
+
   return (
     <>
+      {!hideCard && (
       <div className="bento-card overflow-hidden border border-emerald-200/80 shadow-[0_14px_34px_-14px_rgba(22,163,74,0.2)] bg-white p-4 sm:p-5 space-y-4">
         <div className="flex items-start gap-3.5 sm:gap-4">
           <div className="w-[72px] h-[72px] rounded-2xl overflow-hidden shrink-0 bg-slate-100 border border-slate-200/80">
@@ -227,6 +245,7 @@ export function GoodsAutoTrolleySection({
           </button>
         </div>
       </div>
+      )}
 
       {isModalOpen && (
         <div

@@ -1,5 +1,5 @@
 import {useEffect} from 'react';
-import {ArrowRight, Bike, Package, ShieldCheck, Wrench, X} from 'lucide-react';
+import {ArrowRight, Package, ShieldCheck, Truck, Wrench, X} from 'lucide-react';
 import type {Lang} from '../types';
 import {BrandLogo} from './BrandLogo';
 
@@ -65,8 +65,8 @@ export function PartnerPortalChooserModal({
                 </h2>
                 <p className="text-xs text-[#FDE047] mt-0.5">
                   {lang === 'te'
-                    ? 'డెలివరీ, బైక్ రైడ్ లేదా టెక్నీషియన్ సర్వీస్ కెప్టెన్ ఎంచుకోండి'
-                    : 'Choose Delivery, Bike Ride, or Technician Service Captain'}
+                    ? 'ఆటో ట్రాలీ, డెలివరీ లేదా టెక్నీషియన్ సర్వీస్ కెప్టెన్ ఎంచుకోండి'
+                    : 'Choose Auto Trolley, Delivery, or Technician Service Captain'}
                 </p>
               </div>
             </div>
@@ -98,8 +98,8 @@ export function PartnerPortalChooserModal({
                   </p>
                   <p className="text-xs text-slate-600 mt-0.5 leading-snug">
                     {lang === 'te'
-                      ? 'బైక్ రైడ్, డెలివరీ & టెక్నీషియన్ కెప్టెన్ తక్షణ రిజిస్ట్రేషన్ / లాగిన్'
-                      : 'Fast Bike Ride, Delivery & Technician Captain Registration / Login'}
+                      ? 'ఆటో ట్రాలీ, డెలివరీ & టెక్నీషియన్ కెప్టెన్ తక్షణ రిజిస్ట్రేషన్ / లాగిన్'
+                      : 'Fast Auto Trolley, Delivery & Technician Captain Registration / Login'}
                   </p>
                 </div>
               </div>
@@ -120,8 +120,8 @@ export function PartnerPortalChooserModal({
                 onClick={onSelectPartnerLogin}
                 className="min-h-[48px] px-2 py-2 rounded-xl bg-white hover:bg-sky-50 border border-sky-200 text-[#0284C7] text-[11px] sm:text-xs font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 text-center leading-tight cursor-pointer tap-spring"
               >
-                <Bike className="w-3.5 h-3.5 shrink-0" />
-                <span>{lang === 'te' ? 'బైక్ రైడర్ లాగిన్' : 'Bike Rider Login'}</span>
+                <Truck className="w-3.5 h-3.5 shrink-0" />
+                <span>{lang === 'te' ? 'ఆటో ట్రాలీ కెప్టెన్' : 'Auto Trolley Captain'}</span>
               </button>
               <button
                 type="button"
