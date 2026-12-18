@@ -31,6 +31,7 @@ service cloud.firestore {
         'acceptedAt', 'acceptedAtMs', 'pickedUpAt', 'pickedUpAtMs',
         'outForDeliveryAt', 'outForDeliveryAtMs',
         'deliveredAt', 'deliveredAtMs', 'completedAt', 'completedAtMs',
+        'cancelledBy', 'cancellationReason', 'cancelledAt',
         'rating', 'ratingTags', 'ratingComment', 'ratedAt',
         'updatedAt', 'updatedAtMs'
       ]) && (
@@ -47,8 +48,11 @@ service cloud.firestore {
           resource.data.status in ['pending', 'available', 'searching_rider', 'accepted', 'picked_up', 'out_for_delivery'] &&
           request.resource.data.status in ['delivered', 'completed']
         ) || (
-          resource.data.status in ['pending', 'Pending', 'available', 'searching_rider', 'new'] &&
-          request.resource.data.status == 'cancelled'
+          resource.data.status in ['pending', 'Pending', 'available', 'searching_rider', 'new', 'accepted', 'picked_up', 'out_for_delivery'] &&
+          request.resource.data.status == 'cancelled' &&
+          (!('cancelledBy' in request.resource.data) || request.resource.data.cancelledBy in ['customer', 'rider', 'admin']) &&
+          (!('cancellationReason' in request.resource.data) || (request.resource.data.cancellationReason is string && request.resource.data.cancellationReason.size() <= 400)) &&
+          (!('cancelledAt' in request.resource.data) || request.resource.data.cancelledAt == request.time)
         ) || (
           resource.data.status in ['delivered', 'completed'] &&
           !('rating' in resource.data) &&

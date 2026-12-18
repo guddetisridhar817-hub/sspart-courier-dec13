@@ -32,6 +32,7 @@ import {GoldCoinStackIcon} from './CoinsPopupModal';
 import {GoodsAutoTrolleySection} from './GoodsAutoTrolleySection';
 import {InstallAppCard} from './InstallAppCard';
 import {MyCoinsBadge} from './MyCoinsBadge';
+import {ReferralCoinsAddonCard} from './ReferralCoinsAddonCard';
 import {ServiceIcon} from './ServiceIcon';
 import {SpotBikeRideBookingPanel, SpotBikeRideCard} from './SpotBikeRideSection';
 
@@ -39,9 +40,15 @@ interface HomeViewProps {
   lang: Lang;
   loggedInPhone?: string | null;
   coinsBalance?: number;
+  referralCode?: string;
   welcomeBonusCoins?: number;
+  referralRegCoins?: number;
+  firstDeliveryCoins?: number;
   conversionCoins?: number;
   conversionDiscountInr?: number;
+  referralsCount?: number;
+  completedFirstRideCount?: number;
+  onRefreshCoins?: () => Promise<void> | void;
   onSelectService: (
     service: ServiceItem,
     distanceKm?: number,
@@ -63,6 +70,11 @@ interface HomeViewProps {
     pickupLat?: number;
     pickupLng?: number;
   }) => Promise<{ok: boolean; booking?: Booking; error?: string}>;
+  onCancelBikeRide?: (
+    bookingId: number,
+    docId?: string,
+    cancelMeta?: {cancelledBy?: 'customer' | 'rider' | 'admin'; cancellationReason?: string}
+  ) => Promise<void> | void;
   liveBikeRides?: Booking[];
   onTrackBooking?: (booking: Booking) => void;
 }
@@ -71,9 +83,15 @@ export function HomeView({
   lang,
   loggedInPhone = null,
   coinsBalance = 0,
+  referralCode = '',
   welcomeBonusCoins = 20,
+  referralRegCoins = 20,
+  firstDeliveryCoins = 40,
   conversionCoins = 60,
   conversionDiscountInr = 20,
+  referralsCount = 0,
+  completedFirstRideCount = 0,
+  onRefreshCoins,
   onSelectService,
   onOpenCourierFlow,
   onOpenTechnicians,
@@ -85,6 +103,7 @@ export function HomeView({
   onOpenCoinsWallet,
   onOpenReferrals,
   onSubmitDirectBikeRide,
+  onCancelBikeRide,
   liveBikeRides = [],
   onTrackBooking,
 }: HomeViewProps) {
@@ -211,6 +230,7 @@ export function HomeView({
                 triggerLocationNonce={heroSpotBikeTriggerNonce}
                 onNotify={onNotify}
                 onSubmitDirectBikeRide={onSubmitDirectBikeRide}
+                onCancelBikeRide={onCancelBikeRide}
                 liveBikeRides={liveBikeRides}
                 onTrackBooking={onTrackBooking}
                 onClose={() => setHeroSpotBikeOpen(false)}
@@ -445,6 +465,24 @@ export function HomeView({
             </button>
           </div>
         </div>
+
+        <div className="mt-5 pt-4 border-t border-white/15">
+          <ReferralCoinsAddonCard
+            lang={lang}
+            loggedInPhone={loggedInPhone}
+            referralCode={referralCode}
+            firstDeliveryCoins={firstDeliveryCoins}
+            referralRegCoins={referralRegCoins}
+            welcomeBonusCoins={welcomeBonusCoins}
+            referralsCount={referralsCount}
+            completedFirstRideCount={completedFirstRideCount}
+            variant="dark"
+            onOpenLogin={onOpenLogin}
+            onOpenReferrals={onOpenReferrals}
+            onRefreshDashboard={onRefreshCoins}
+            onNotify={onNotify}
+          />
+        </div>
       </section>
 
       <section aria-labelledby="sspart-hub-heading" className="space-y-6">
@@ -523,6 +561,7 @@ export function HomeView({
             triggerLocationNonce={spotBikeTriggerNonce}
             onNotify={onNotify}
             onSubmitDirectBikeRide={onSubmitDirectBikeRide}
+            onCancelBikeRide={onCancelBikeRide}
             liveBikeRides={liveBikeRides}
             onTrackBooking={onTrackBooking}
           />

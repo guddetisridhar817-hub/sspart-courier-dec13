@@ -96,6 +96,8 @@ export interface Booking {
   notes?: string;
   type: 'courier' | 'service';
   status: BookingStatus;
+  cancelledBy?: 'customer' | 'rider' | 'admin';
+  cancellationReason?: string;
   createdAtLabel: string;
   createdAtMs: number;
   updatedAtMs?: number;
@@ -192,6 +194,8 @@ export interface CourierDispatch {
   fare?: number;
   itemSummary?: string;
   status: BookingStatus;
+  cancelledBy?: 'customer' | 'rider' | 'admin';
+  cancellationReason?: string;
   createdAtLabel: string;
   acceptedByUid?: string;
   acceptedByPartnerId?: string;

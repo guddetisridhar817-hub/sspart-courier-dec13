@@ -345,6 +345,22 @@
           "format": "date-time",
           "description": "Timestamp when the job was completed."
         },
+        "cancelledBy": {
+          "type": "string",
+          "description": "Actor who cancelled the booking or ride.",
+          "enum": ["customer", "rider", "admin"],
+          "maxLength": 20
+        },
+        "cancellationReason": {
+          "type": "string",
+          "description": "Selected or custom reason for ride/booking cancellation.",
+          "maxLength": 400
+        },
+        "cancelledAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the booking or ride was cancelled."
+        },
         "rating": {
           "type": "number",
           "description": "Optional customer 1-5 star rating submitted after completion."
@@ -517,6 +533,13 @@
         "outForDeliveryAt": { "type": "string", "format": "date-time" },
         "deliveredAt": { "type": "string", "format": "date-time" },
         "completedAt": { "type": "string", "format": "date-time" },
+        "cancelledBy": {
+          "type": "string",
+          "enum": ["customer", "rider", "admin"],
+          "maxLength": 20
+        },
+        "cancellationReason": { "type": "string", "maxLength": 400 },
+        "cancelledAt": { "type": "string", "format": "date-time" },
         "rating": { "type": "number" },
         "ratingTags": { "type": "array" },
         "ratingComment": { "type": "string", "maxLength": 400 },
@@ -986,6 +1009,22 @@
           "type": "string",
           "format": "date-time",
           "description": "Timestamp when the dispatch completed."
+        },
+        "cancelledBy": {
+          "type": "string",
+          "description": "Actor who cancelled the dispatch/ride.",
+          "enum": ["customer", "rider", "admin"],
+          "maxLength": 20
+        },
+        "cancellationReason": {
+          "type": "string",
+          "description": "Selected or custom cancellation reason.",
+          "maxLength": 400
+        },
+        "cancelledAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the dispatch/ride was cancelled."
         },
         "createdAt": {
           "type": "string",

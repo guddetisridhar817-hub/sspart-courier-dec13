@@ -11,6 +11,7 @@ import {
   Phone,
   ShieldCheck,
   X,
+  XCircle,
 } from 'lucide-react';
 import {
   calculateBikeRideFare,
@@ -18,6 +19,7 @@ import {
   tryResolveLocalityCoord,
 } from '../constants';
 import type {Booking, Coord, Lang} from '../types';
+import {RideCancelPanel} from './RideCancelPanel';
 import {
   fetchActualRoadDistance,
   type PlaceSuggestion,
@@ -45,6 +47,11 @@ interface SpotBikeRidePanelProps {
   onSubmitDirectBikeRide?: (
     input: DirectBikeRideInput
   ) => Promise<{ok: boolean; booking?: Booking; error?: string}>;
+  onCancelBikeRide?: (
+    bookingId: number,
+    docId?: string,
+    cancelMeta?: {cancelledBy?: 'customer' | 'rider' | 'admin'; cancellationReason?: string}
+  ) => Promise<void> | void;
   liveBikeRides?: Booking[];
   onTrackBooking?: (booking: Booking) => void;
   compact?: boolean;
@@ -96,6 +103,7 @@ export function SpotBikeRideBookingPanel({
   triggerLocationNonce = 0,
   onNotify,
   onSubmitDirectBikeRide,
+  onCancelBikeRide,
   liveBikeRides = [],
   onTrackBooking,
   compact = false,
@@ -121,6 +129,8 @@ export function SpotBikeRideBookingPanel({
   const [isLocating, setIsLocating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [lastDispatchedRide, setLastDispatchedRide] = useState<Booking | null>(null);
+  const [cancellingRideKey, setCancellingRideKey] = useState<string | null>(null);
+  const [isCancellingRide, setIsCancellingRide] = useState(false);
 
   const pickupEditSeqRef = useRef(0);
   const dropEditSeqRef = useRef(0);
@@ -1031,9 +1041,19 @@ export function SpotBikeRideBookingPanel({
               const bikeNumber = ride.acceptedByBikeNumber || '';
               const driverPhone = ride.acceptedByPhone || '';
               const driverCode = ride.acceptedByPartnerId || '';
+              const rideKey = String(
+                ride.docId || ride.bookingId || ride.orderNumber || ride.id || ''
+              );
+              const canCustomerCancel =
+                Boolean(onCancelBikeRide) &&
+                !isDone &&
+                ride.status !== 'cancelled' &&
+                ride.status !== 'picked_up' &&
+                ride.status !== 'out_for_delivery';
+              const isCancelOpen = cancellingRideKey === rideKey;
               return (
                 <div
-                  key={ride.docId || ride.bookingId || ride.orderNumber}
+                  key={rideKey}
                   className={`rounded-2xl border p-3.5 space-y-2.5 ${
                     isDone
                       ? 'bg-slate-50 border-slate-200'
@@ -1153,6 +1173,59 @@ export function SpotBikeRideBookingPanel({
                           </button>
                         )}
                       </div>
+                    </div>
+                  )}
+
+                  {canCustomerCancel && (
+                    <div className="pt-1 space-y-2">
+                      {!isCancelOpen ? (
+                        <button
+                          type="button"
+                          onClick={() => setCancellingRideKey(rideKey)}
+                          className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer tap-spring"
+                        >
+                          <XCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {lang === 'te' ? 'రైడ్ క్యాన్సల్ చేయండి' : 'Cancel Ride'}
+                          </span>
+                        </button>
+                      ) : (
+                        <RideCancelPanel
+                          lang={lang}
+                          defaultRole="customer"
+                          bookingId={rideKey}
+                          trackingId={ride.trackingId || `SSP-${ride.orderNumber ?? ''}`}
+                          bookingLabel={`#${ride.trackingId || `SSP-${ride.orderNumber}`}`}
+                          isSubmitting={isCancellingRide}
+                          onClose={() => setCancellingRideKey(null)}
+                          onConfirmCancel={async ({cancelledBy, reason}) => {
+                            if (!onCancelBikeRide) return;
+                            setIsCancellingRide(true);
+                            try {
+                              await onCancelBikeRide(
+                                ride.id ?? ride.orderNumber ?? 0,
+                                ride.docId || ride.bookingId,
+                                {cancelledBy, cancellationReason: reason}
+                              );
+                              setCancellingRideKey(null);
+                              if (
+                                lastDispatchedRide &&
+                                ((lastDispatchedRide.docId &&
+                                  lastDispatchedRide.docId === ride.docId) ||
+                                  (lastDispatchedRide.bookingId &&
+                                    lastDispatchedRide.bookingId === ride.bookingId) ||
+                                  (lastDispatchedRide.orderNumber !== undefined &&
+                                    lastDispatchedRide.orderNumber === ride.orderNumber))
+                              ) {
+                                setLastDispatchedRide(null);
+                                setStatusMessage('');
+                              }
+                            } finally {
+                              setIsCancellingRide(false);
+                            }
+                          }}
+                        />
+                      )}
                     </div>
                   )}
                 </div>

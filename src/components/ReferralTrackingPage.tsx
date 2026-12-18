@@ -183,13 +183,13 @@ export function ReferralTrackingPage({
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-amber-300">
                 {lang === 'te'
-                  ? `ప్రతి మిత్రుడిపై ${regCoins + deliveryCoins} కాయిన్స్!`
-                  : `Earn ${regCoins} + ${deliveryCoins} = ${regCoins + deliveryCoins} Coins per Friend`}
+                  ? `ప్రతి మిత్రుడిపై +${regCoins} (చేరినందుకు) +${deliveryCoins} (మొదటి రైడ్ / డెలివరీ) = ${regCoins + deliveryCoins} కాయిన్స్!`
+                  : `Earn +${regCoins} + +${deliveryCoins} = ${regCoins + deliveryCoins} Coins per Friend`}
               </p>
               <p className="text-xs sm:text-sm text-slate-300 mt-1">
                 {lang === 'te'
-                  ? `మీ మిత్రుడికి కూడా ${welcomeCoins} వెల్‌కమ్ కాయిన్స్ వస్తాయి`
-                  : `Your friend also receives ${welcomeCoins} Welcome Coins on OTP registration`}
+                  ? `మీ మిత్రుడికి ${welcomeCoins} వెల్‌కమ్ కాయిన్స్ వస్తాయి & వారు మొదటి బైక్ రైడ్ లేదా కొరియర్ పూర్తి చేసిన వెంటనే మీకు +${deliveryCoins} Coins జమ అవుతాయి`
+                  : `Your friend receives ${welcomeCoins} Welcome Coins on sign-in, and you automatically receive +${deliveryCoins} Coins when they complete their first bike ride or delivery`}
               </p>
             </div>
           </div>

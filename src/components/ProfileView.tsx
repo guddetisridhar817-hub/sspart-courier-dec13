@@ -25,6 +25,7 @@ import {CARE_PHONE, HYDERABAD_LOCALITIES} from '../constants';
 import {translations} from '../i18n';
 import type {Booking, BookingStatus, Lang, SavedAddress, UserProfile} from '../types';
 import {BrandLogo} from './BrandLogo';
+import {ReferralCoinsAddonCard} from './ReferralCoinsAddonCard';
 
 interface ProfileViewProps {
   lang: Lang;
@@ -33,6 +34,11 @@ interface ProfileViewProps {
   loggedInPhone: string | null;
   coinsBalance?: number;
   referralCode?: string;
+  firstDeliveryCoins?: number;
+  referralRegCoins?: number;
+  welcomeBonusCoins?: number;
+  referralsCount?: number;
+  completedFirstRideCount?: number;
   bookings?: Booking[];
   onTrackBooking?: (booking: Booking) => void;
   onRateBooking?: (booking: Booking) => void;
@@ -44,6 +50,8 @@ interface ProfileViewProps {
   onSwitchToPartner?: () => void;
   onOpenCoinsWallet?: () => void;
   onOpenReferrals?: () => void;
+  onRefreshCoins?: () => Promise<void> | void;
+  onNotify?: (message: string) => void;
   onOpenLogin: () => void;
   onLogout: () => void;
 }
@@ -55,6 +63,11 @@ export function ProfileView({
   loggedInPhone,
   coinsBalance = 0,
   referralCode = '',
+  firstDeliveryCoins = 40,
+  referralRegCoins = 20,
+  welcomeBonusCoins = 20,
+  referralsCount = 0,
+  completedFirstRideCount = 0,
   bookings = [],
   onTrackBooking,
   onRateBooking,
@@ -66,6 +79,8 @@ export function ProfileView({
   onSwitchToPartner,
   onOpenCoinsWallet,
   onOpenReferrals,
+  onRefreshCoins,
+  onNotify,
   onOpenLogin,
   onLogout,
 }: ProfileViewProps) {
@@ -379,6 +394,22 @@ export function ProfileView({
                 </button>
               )}
             </div>
+
+            <ReferralCoinsAddonCard
+              lang={lang}
+              loggedInPhone={loggedInPhone}
+              referralCode={referralCode}
+              firstDeliveryCoins={firstDeliveryCoins}
+              referralRegCoins={referralRegCoins}
+              welcomeBonusCoins={welcomeBonusCoins}
+              referralsCount={referralsCount}
+              completedFirstRideCount={completedFirstRideCount}
+              variant="dark"
+              onOpenLogin={onOpenLogin}
+              onOpenReferrals={onOpenReferrals}
+              onRefreshDashboard={onRefreshCoins}
+              onNotify={onNotify}
+            />
           </section>
         )}
 
@@ -551,6 +582,25 @@ export function ProfileView({
                           {trip.notes}
                         </p>
                       )}
+                      {trip.status === 'cancelled' &&
+                        (trip.cancellationReason || trip.cancelledBy) && (
+                          <p className="text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-lg">
+                            {lang === 'te' ? 'క్యాన్సల్' : 'Cancelled'} (
+                            {trip.cancelledBy === 'rider'
+                              ? lang === 'te'
+                                ? 'రైడర్'
+                                : 'Rider'
+                              : trip.cancelledBy === 'admin'
+                                ? lang === 'te'
+                                  ? 'అడ్మిన్'
+                                  : 'Admin'
+                                : lang === 'te'
+                                  ? 'కస్టమర్'
+                                  : 'Customer'}
+                            )
+                            {trip.cancellationReason ? `: ${trip.cancellationReason}` : ''}
+                          </p>
+                        )}
                     </div>
 
                     {(trip.acceptedByName ||

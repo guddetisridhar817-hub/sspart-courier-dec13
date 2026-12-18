@@ -74,6 +74,7 @@ import {loadFromStorage, STORAGE_KEYS} from '../utils/storage';
 import {isTestBookingRecord} from '../utils/testBookings';
 import {BrandLogo} from './BrandLogo';
 import {PartnerRouteMap} from './PartnerRouteMap';
+import {RideCancelPanel} from './RideCancelPanel';
 import {ServiceCaptainPortalCard} from './ServiceCaptainPortalCard';
 import {ServiceIcon} from './ServiceIcon';
 import {TechnicianRegisterView} from './TechnicianRegisterView';
@@ -149,6 +150,10 @@ interface PartnerPortalViewProps {
   onPickupDispatch?: (dispatch: CourierDispatch) => Promise<void>;
   onOutForDeliveryDispatch?: (dispatch: CourierDispatch) => Promise<void>;
   onCompleteDispatch: (dispatch: CourierDispatch) => Promise<void>;
+  onCancelDispatch?: (
+    dispatch: CourierDispatch,
+    cancelMeta: {cancelledBy: 'customer' | 'rider'; reason: string}
+  ) => Promise<void>;
   onOpenTechRegister?: () => void;
   onBackToCustomer?: () => void;
   onNotify?: (msg: string) => void;
@@ -192,6 +197,7 @@ export function PartnerPortalView({
   onPickupDispatch,
   onOutForDeliveryDispatch,
   onCompleteDispatch,
+  onCancelDispatch,
   onBackToCustomer,
   onNotify,
   authTabRequest,
@@ -309,6 +315,7 @@ export function PartnerPortalView({
   >({});
   const [manualArea, setManualArea] = useState('');
   const [highlightedBookingId, setHighlightedBookingId] = useState<string | null>(null);
+  const [cancellingDispatchId, setCancellingDispatchId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!authTabRequest) return;
@@ -1024,6 +1031,12 @@ export function PartnerPortalView({
                   <span>{isServiceOrder ? t.statusCompleted : t.statusDelivered}</span>
                 </span>
               )}
+              {dispatch.status === 'cancelled' && (
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-700">
+                  <XCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.statusCancelled}</span>
+                </span>
+              )}
             </div>
             <span className="font-mono text-base font-extrabold tabular-nums text-emerald-700">
               ₹{dispatch.estimatedAmount}
@@ -1278,6 +1291,24 @@ export function PartnerPortalView({
                               {bikeFlowMessages[dispatch.bookingId].text}
                             </p>
                           )}
+
+                          {isAssignedActive(dispatch.status) &&
+                            onCancelDispatch &&
+                            cancellingDispatchId === dispatch.bookingId && (
+                              <RideCancelPanel
+                                lang={lang}
+                                defaultRole="rider"
+                                bookingId={dispatch.bookingId}
+                                trackingId={dispatch.trackingId}
+                                bookingLabel={`#${dispatch.trackingId || `SSP-${dispatch.orderNumber}`}`}
+                                isSubmitting={isClaimingThis}
+                                onClose={() => setCancellingDispatchId(null)}
+                                onConfirmCancel={async ({cancelledBy, reason}) => {
+                                  await onCancelDispatch(dispatch, {cancelledBy, reason});
+                                  setCancellingDispatchId(null);
+                                }}
+                              />
+                            )}
                         </div>
                       ) : !isItemReceived ? (
                         <div className="p-3 rounded-xl bg-slate-900 text-slate-100 border border-dashed border-sky-400/50 space-y-2">
@@ -1486,42 +1517,50 @@ export function PartnerPortalView({
         </div>
 
         <div className="space-y-2.5 pt-2 border-t border-slate-100">
-          <p className="text-xs font-bold text-emerald-700">
-            {isDeliveredDone(dispatch.status)
-              ? isServiceOrder
-                ? lang === 'te'
-                  ? '✔ సర్వీస్ పూర్తయింది'
-                  : '✔ Service Completed'
-                : isBikeRide
+          <p
+            className={`text-xs font-bold ${
+              dispatch.status === 'cancelled' ? 'text-rose-700' : 'text-emerald-700'
+            }`}
+          >
+            {dispatch.status === 'cancelled'
+              ? lang === 'te'
+                ? `✖ రైడ్ క్యాన్సల్ చేయబడింది${dispatch.cancellationReason ? `: ${dispatch.cancellationReason}` : ''}`
+                : `✖ Ride Cancelled${dispatch.cancellationReason ? `: ${dispatch.cancellationReason}` : ''}`
+              : isDeliveredDone(dispatch.status)
+                ? isServiceOrder
                   ? lang === 'te'
-                    ? '✔ బైక్ రైడ్ పూర్తయింది'
-                    : '✔ Bike Ride Completed'
-                  : t.partnerCompletedBadge
-              : dispatch.status === 'out_for_delivery'
-                ? t.partnerOutForDeliveryBadge
-                : isBikeRide
-                  ? dispatch.status === 'picked_up'
+                    ? '✔ సర్వీస్ పూర్తయింది'
+                    : '✔ Service Completed'
+                  : isBikeRide
                     ? lang === 'te'
-                      ? '🏍️ రైడ్ ప్రారంభమైంది · డ్రాప్ వద్దకు వెళ్ళండి'
-                      : '🏍️ Ride In Progress · Head to drop location'
-                    : lang === 'te'
-                      ? '✔ బైక్ రైడ్ యాక్సెప్ట్ అయింది · పికప్ వద్దకు వెళ్ళి రైడ్ స్టార్ట్ చేయండి'
-                      : '✔ Bike Ride Accepted · Proceed to pickup & Start Ride'
-                  : isOtpVerified && !isServiceOrder
-                    ? lang === 'te'
-                      ? '📦 OTP వెరిఫై అయింది · డ్రాప్ లొకేషన్ ఓపెన్ అయింది'
-                      : '📦 OTP Verified · Drop Location Unlocked'
-                    : isItemReceived && !isServiceOrder
+                      ? '✔ బైక్ రైడ్ పూర్తయింది'
+                      : '✔ Bike Ride Completed'
+                    : t.partnerCompletedBadge
+                : dispatch.status === 'out_for_delivery'
+                  ? t.partnerOutForDeliveryBadge
+                  : isBikeRide
+                    ? dispatch.status === 'picked_up'
                       ? lang === 'te'
-                        ? '🔑 ఐటెం రిసీవ్ అయింది · డ్రాప్ కోసం కస్టమర్ OTP ఎంటర్ చేయండి'
-                        : '🔑 Item Received · Enter Customer OTP to unlock Drop'
-                      : isServiceOrder
+                        ? '🏍️ రైడ్ ప్రారంభమైంది · డ్రాప్ వద్దకు వెళ్ళండి'
+                        : '🏍️ Ride In Progress · Head to drop location'
+                      : lang === 'te'
+                        ? '✔ బైక్ రైడ్ యాక్సెప్ట్ అయింది · పికప్ వద్దకు వెళ్ళి రైడ్ స్టార్ట్ చేయండి'
+                        : '✔ Bike Ride Accepted · Proceed to pickup & Start Ride'
+                    : isOtpVerified && !isServiceOrder
+                      ? lang === 'te'
+                        ? '📦 OTP వెరిఫై అయింది · డ్రాప్ లొకేషన్ ఓపెన్ అయింది'
+                        : '📦 OTP Verified · Drop Location Unlocked'
+                      : isItemReceived && !isServiceOrder
                         ? lang === 'te'
-                          ? '✔ మీరు ఈ సర్వీస్ బుకింగ్‌ను యాక్సెప్ట్ చేశారు · కస్టమర్ ఇంటికి వెళ్ళండి'
-                          : '✔ Service Booking Accepted · Proceed to customer address'
-                        : lang === 'te'
-                          ? '✔ Go to Pickup · పికప్ వద్దకు వెళ్లి ఐటెం రిసీవ్ చేసుకోండి'
-                          : '✔ Go to Pickup · Proceed to pickup & mark item received'}
+                          ? '🔑 ఐటెం రిసీవ్ అయింది · డ్రాప్ కోసం కస్టమర్ OTP ఎంటర్ చేయండి'
+                          : '🔑 Item Received · Enter Customer OTP to unlock Drop'
+                        : isServiceOrder
+                          ? lang === 'te'
+                            ? '✔ మీరు ఈ సర్వీస్ బుకింగ్‌ను యాక్సెప్ట్ చేశారు · కస్టమర్ ఇంటికి వెళ్ళండి'
+                            : '✔ Service Booking Accepted · Proceed to customer address'
+                          : lang === 'te'
+                            ? '✔ Go to Pickup · పికప్ వద్దకు వెళ్లి ఐటెం రిసీవ్ చేసుకోండి'
+                            : '✔ Go to Pickup · Proceed to pickup & mark item received'}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             {!isServiceOrder && !isBikeRide && dispatch.status === 'picked_up' && onOutForDeliveryDispatch && (
@@ -1595,7 +1634,42 @@ export function PartnerPortalView({
                 <span>{t.partnerSendWhatsappConfirmBtn}</span>
               </a>
             )}
+            {isAssignedActive(dispatch.status) && onCancelDispatch && (
+              <button
+                type="button"
+                disabled={isClaimingThis}
+                onClick={() =>
+                  setCancellingDispatchId((prev) =>
+                    prev === dispatch.bookingId ? null : dispatch.bookingId
+                  )
+                }
+                className="min-h-[42px] px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-60 text-rose-700 text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <XCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {lang === 'te' ? 'రైడ్ క్యాన్సల్' : 'Cancel Ride'}
+                </span>
+              </button>
+            )}
           </div>
+          {!isBikeRide &&
+            isAssignedActive(dispatch.status) &&
+            onCancelDispatch &&
+            cancellingDispatchId === dispatch.bookingId && (
+              <RideCancelPanel
+                lang={lang}
+                defaultRole="rider"
+                bookingId={dispatch.bookingId}
+                trackingId={dispatch.trackingId}
+                bookingLabel={`#${dispatch.trackingId || `SSP-${dispatch.orderNumber}`}`}
+                isSubmitting={isClaimingThis}
+                onClose={() => setCancellingDispatchId(null)}
+                onConfirmCancel={async ({cancelledBy, reason}) => {
+                  await onCancelDispatch(dispatch, {cancelledBy, reason});
+                  setCancellingDispatchId(null);
+                }}
+              />
+            )}
         </div>
       </article>
     );

@@ -2100,7 +2100,10 @@ export function App() {
             curStatus !== 'pending' &&
             curStatus !== 'available' &&
             curStatus !== 'searching_rider' &&
-            curStatus !== 'new'
+            curStatus !== 'new' &&
+            curStatus !== 'accepted' &&
+            curStatus !== 'picked_up' &&
+            curStatus !== 'out_for_delivery'
           ) {
             return;
           }
@@ -2148,7 +2151,15 @@ export function App() {
     throw firstRejected?.reason ?? new Error('Permission issue updating booking status');
   };
 
-  const handleUpdateStatus = async (bookingId: number, status: BookingStatus, docId?: string) => {
+  const handleUpdateStatus = async (
+    bookingId: number,
+    status: BookingStatus,
+    docId?: string,
+    cancelMeta?: {
+      cancelledBy?: 'customer' | 'rider' | 'admin';
+      cancellationReason?: string;
+    }
+  ) => {
     const matchedBooking =
       bookings.find(
         (b) => Boolean(b && typeof b === 'object') && ((docId && b?.docId === docId) || b?.id === bookingId)
@@ -2157,15 +2168,36 @@ export function App() {
         (b) => Boolean(b && typeof b === 'object') && ((docId && b?.docId === docId) || b?.id === bookingId)
       );
     const targetDocId = docId || matchedBooking?.docId;
+    const cleanCancelReason = cancelMeta?.cancellationReason?.trim().slice(0, 400);
     setBookings((prev) =>
       prev
         .filter((b): b is Booking => Boolean(b && typeof b === 'object'))
-        .map((b) => (b?.id === bookingId || (targetDocId && b?.docId === targetDocId) ? {...b, status} : b))
+        .map((b) =>
+          b?.id === bookingId || (targetDocId && b?.docId === targetDocId)
+            ? {
+                ...b,
+                status,
+                ...(status === 'cancelled' && cancelMeta
+                  ? {
+                      ...(cancelMeta.cancelledBy ? {cancelledBy: cancelMeta.cancelledBy} : {}),
+                      ...(cleanCancelReason ? {cancellationReason: cleanCancelReason} : {}),
+                    }
+                  : {}),
+              }
+            : b
+        )
     );
     if (targetDocId) {
       try {
         await commitLifecycleUpdate(targetDocId, undefined, bookingId, {
           status,
+          ...(status === 'cancelled'
+            ? {
+                ...(cancelMeta?.cancelledBy ? {cancelledBy: cancelMeta.cancelledBy} : {}),
+                ...(cleanCancelReason ? {cancellationReason: cleanCancelReason} : {}),
+                cancelledAt: serverTimestamp(),
+              }
+            : {}),
           updatedAt: serverTimestamp(),
         });
       } catch (err) {
@@ -2183,7 +2215,13 @@ export function App() {
         .then(() => refreshCoinsDashboard())
         .catch((err) => console.warn('Coin order status settlement warning:', err));
     }
-    showToast(t.statusUpdatedToast);
+    showToast(
+      status === 'cancelled'
+        ? lang === 'te'
+          ? 'రైడ్ / బుకింగ్ క్యాన్సల్ చేయబడింది.'
+          : 'Ride / booking cancelled.'
+        : t.statusUpdatedToast
+    );
   };
 
   const handleSubmitRating = async (
@@ -3306,6 +3344,61 @@ export function App() {
     }
   };
 
+  const handleCancelDispatch = async (
+    dispatch: CourierDispatch,
+    cancelMeta: {cancelledBy: 'customer' | 'rider'; reason: string}
+  ) => {
+    if (
+      !isDeliveryPortal ||
+      !partnerSession ||
+      partnerSession.status !== 'approved' ||
+      !dispatch ||
+      typeof dispatch !== 'object'
+    ) {
+      return;
+    }
+    const dispatchBookingKey = dispatch?.bookingId || dispatch?.docId || '';
+    setClaimingDispatchId(dispatchBookingKey || null);
+    try {
+      const cleanReason = cancelMeta.reason.trim().slice(0, 400);
+      const cancelFields = {
+        status: 'cancelled',
+        cancelledBy: cancelMeta.cancelledBy,
+        cancellationReason: cleanReason,
+        cancelledAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      await commitLifecycleUpdate(
+        dispatchBookingKey,
+        dispatch?.docId,
+        dispatch?.orderNumber,
+        cancelFields
+      );
+      if (dispatchBookingKey) {
+        void settleOrderLifecycleCoins(dispatchBookingKey, {
+          status: 'cancelled',
+          orderType: dispatch.bookingType,
+          phone: dispatch.customerPhone,
+          trackingId: dispatch.trackingId,
+          originalAmount: dispatch.estimatedAmount,
+        })
+          .then(() => refreshCoinsDashboard())
+          .catch((err) => console.warn('Coin dispatch cancellation settlement warning:', err));
+      }
+      playSoundEffect('notify');
+      showToast(
+        lang === 'te'
+          ? 'రైడ్ క్యాన్సల్ చేయబడింది. కారణం నమోదు చేయబడింది.'
+          : 'Ride cancelled. Cancellation reason recorded.'
+      );
+    } catch (err) {
+      console.error('Partner cancel dispatch Firestore error:', err);
+      showToast(t.partnerAcceptGenericErrorToast);
+    } finally {
+      setClaimingDispatchId(null);
+    }
+  };
+
   const handleCareLogin = (phone: string): boolean => {
     const clean = phone.replace(/\D/g, '').slice(-10);
     if (clean !== CARE_PHONE) return false;
@@ -3738,6 +3831,7 @@ export function App() {
             onPickupDispatch={handlePickupDispatch}
             onOutForDeliveryDispatch={handleOutForDeliveryDispatch}
             onCompleteDispatch={handleCompleteDispatch}
+            onCancelDispatch={handleCancelDispatch}
             onBackToCustomer={() => setView('customer')}
             onNotify={showToast}
             authTabRequest={partnerAuthTabRequest}
@@ -3755,9 +3849,31 @@ export function App() {
                 lang={lang}
                 loggedInPhone={loggedInPhone}
                 coinsBalance={coinsDashboard?.wallet?.balance ?? 0}
-                welcomeBonusCoins={publicCoinSettings?.welcomeBonusCoins ?? 20}
+                referralCode={coinsDashboard?.customer?.referralCode ?? ''}
+                welcomeBonusCoins={
+                  coinsDashboard?.settings?.welcomeBonusCoins ??
+                  publicCoinSettings?.welcomeBonusCoins ??
+                  20
+                }
+                referralRegCoins={
+                  coinsDashboard?.settings?.referralRegCoins ??
+                  publicCoinSettings?.referralRegCoins ??
+                  20
+                }
+                firstDeliveryCoins={
+                  coinsDashboard?.settings?.firstDeliveryCoins ??
+                  publicCoinSettings?.firstDeliveryCoins ??
+                  40
+                }
                 conversionCoins={publicCoinSettings?.conversionCoins ?? 60}
                 conversionDiscountInr={publicCoinSettings?.conversionDiscountInr ?? 20}
+                referralsCount={coinsDashboard?.referrals?.length ?? 0}
+                completedFirstRideCount={
+                  (coinsDashboard?.referrals ?? []).filter(
+                    (r) => r?.status === 'completed_first_delivery'
+                  ).length
+                }
+                onRefreshCoins={refreshCoinsDashboard}
                 onSelectService={handleSelectService}
                 onOpenCourierFlow={() => setShowSpotCourierModal(true)}
                 onOpenTechnicians={() => setView('technicians')}
@@ -3769,6 +3885,9 @@ export function App() {
                 onOpenCoinsWallet={() => setView('coins')}
                 onOpenReferrals={() => setView('referrals')}
                 onSubmitDirectBikeRide={handleDirectBikeRideBooking}
+                onCancelBikeRide={(id, docId, meta) =>
+                  handleUpdateStatus(id, 'cancelled', docId, meta)
+                }
                 liveBikeRides={myBookings.filter((b) => b?.serviceId === 'spot_bike_ride')}
                 onTrackBooking={(b) => setTrackingBooking(b)}
               />
@@ -3817,7 +3936,9 @@ export function App() {
                 bookings={myBookings}
                 lastConfirmedBooking={effectiveLastConfirmedBooking}
                 onDismissConfirmedBanner={() => setLastConfirmedBooking(null)}
-                onCancelBooking={(id, docId) => void handleUpdateStatus(id, 'cancelled', docId)}
+                onCancelBooking={(id, docId, meta) =>
+                  void handleUpdateStatus(id, 'cancelled', docId, meta)
+                }
                 onRateBooking={(b) => setRatingBooking(b)}
                 onTrackBooking={(b) => setTrackingBooking(b)}
                 onRebook={(svc) => handleSelectService(svc)}
@@ -3835,6 +3956,27 @@ export function App() {
                 loggedInPhone={loggedInPhone}
                 coinsBalance={coinsDashboard?.wallet?.balance ?? 0}
                 referralCode={coinsDashboard?.customer?.referralCode ?? ''}
+                welcomeBonusCoins={
+                  coinsDashboard?.settings?.welcomeBonusCoins ??
+                  publicCoinSettings?.welcomeBonusCoins ??
+                  20
+                }
+                referralRegCoins={
+                  coinsDashboard?.settings?.referralRegCoins ??
+                  publicCoinSettings?.referralRegCoins ??
+                  20
+                }
+                firstDeliveryCoins={
+                  coinsDashboard?.settings?.firstDeliveryCoins ??
+                  publicCoinSettings?.firstDeliveryCoins ??
+                  40
+                }
+                referralsCount={coinsDashboard?.referrals?.length ?? 0}
+                completedFirstRideCount={
+                  (coinsDashboard?.referrals ?? []).filter(
+                    (r) => r?.status === 'completed_first_delivery'
+                  ).length
+                }
                 bookings={myBookings}
                 onTrackBooking={(b) => setTrackingBooking(b)}
                 onRateBooking={(b) => setRatingBooking(b)}
@@ -3846,6 +3988,8 @@ export function App() {
                 onSwitchToPartner={() => setView('partner')}
                 onOpenCoinsWallet={() => setView('coins')}
                 onOpenReferrals={() => setView('referrals')}
+                onRefreshCoins={refreshCoinsDashboard}
+                onNotify={showToast}
                 onOpenLogin={() => setView('login')}
                 onLogout={handleCustomerLogout}
               />

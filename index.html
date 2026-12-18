@@ -2,7 +2,10 @@
 <html lang="te">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
     <meta name="theme-color" content="#0B1120" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -37,6 +40,64 @@
   </head>
   <body class="bg-[#0B1120] text-slate-50 antialiased selection:bg-[#FACC15] selection:text-slate-950">
     <div id="root"></div>
+    <script id="spot-no-zoom-script">
+      (function lockAppZoom() {
+        var lastTouchEnd = 0;
+        document.addEventListener(
+          'touchend',
+          function (e) {
+            var target = e.target;
+            if (
+              target &&
+              target.closest &&
+              target.closest('button, a, input, textarea, select, label, [role="button"], .leaflet-container')
+            ) {
+              return;
+            }
+            var now = Date.now();
+            if (now - lastTouchEnd <= 300 && e.touches.length === 0) {
+              e.preventDefault();
+            }
+            lastTouchEnd = now;
+          },
+          {passive: false}
+        );
+
+        document.addEventListener(
+          'touchmove',
+          function (e) {
+            var target = e.target;
+            if (target && target.closest && target.closest('.leaflet-container')) {
+              return;
+            }
+            if (e.touches && e.touches.length > 1) {
+              e.preventDefault();
+            }
+          },
+          {passive: false}
+        );
+
+        ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (evt) {
+          document.addEventListener(
+            evt,
+            function (e) {
+              e.preventDefault();
+            },
+            {passive: false}
+          );
+        });
+
+        document.addEventListener(
+          'wheel',
+          function (e) {
+            if (e.ctrlKey || e.metaKey) {
+              e.preventDefault();
+            }
+          },
+          {passive: false}
+        );
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

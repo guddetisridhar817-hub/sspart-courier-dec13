@@ -12,8 +12,7 @@
   }
 
   html,
-  body,
-  #root {
+  body {
     max-width: 100%;
     width: 100%;
     overflow-x: clip !important;
@@ -21,7 +20,36 @@
     margin: 0;
     padding: 0;
     box-sizing: border-box;
+    touch-action: pan-x pan-y;
+    -ms-touch-action: pan-x pan-y;
+    overscroll-behavior-x: none;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  #root,
+  .app-shell,
+  .page-wrap,
+  .captain-portal,
+  .box,
+  .card {
+    max-width: 100%;
     touch-action: pan-y;
+  }
+
+  #root {
+    width: 100%;
+    overflow-x: clip !important;
+    position: relative;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  [role="button"] {
+    touch-action: manipulation;
   }
 
   *,

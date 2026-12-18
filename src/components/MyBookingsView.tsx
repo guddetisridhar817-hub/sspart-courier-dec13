@@ -19,6 +19,7 @@ import {translations} from '../i18n';
 import type {Booking, BookingStatus, Lang, ServiceItem} from '../types';
 import {isTestBookingRecord} from '../utils/testBookings';
 import {BrandLogo} from './BrandLogo';
+import {RideCancelPanel} from './RideCancelPanel';
 import {ServiceIcon} from './ServiceIcon';
 
 interface MyBookingsViewProps {
@@ -26,7 +27,11 @@ interface MyBookingsViewProps {
   bookings: Booking[];
   lastConfirmedBooking: Booking | null;
   onDismissConfirmedBanner?: () => void;
-  onCancelBooking: (bookingId: number, docId?: string) => void;
+  onCancelBooking: (
+    bookingId: number,
+    docId?: string,
+    cancelMeta?: {cancelledBy?: 'customer' | 'rider' | 'admin'; cancellationReason?: string}
+  ) => void;
   onRateBooking: (booking: Booking) => void;
   onTrackBooking?: (booking: Booking) => void;
   onRebook: (service: ServiceItem) => void;
@@ -51,6 +56,7 @@ export function MyBookingsView({
   const t = translations[lang];
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'accepted' | 'completed'>('all');
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [cancellingBooking, setCancellingBooking] = useState<Booking | null>(null);
 
   const safeBookings = (Array.isArray(bookings) ? bookings : []).filter(
     (b): b is Booking => Boolean(b && typeof b === 'object' && (b.id !== undefined || b.docId || b.bookingId))
@@ -644,6 +650,31 @@ export function MyBookingsView({
                         </div>
                       )}
 
+                    {booking.status === 'cancelled' &&
+                      (booking.cancellationReason || booking.cancelledBy) && (
+                        <div className="mt-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-0.5">
+                          <p className="font-extrabold">
+                            {lang === 'te' ? 'రద్దు చేసిన వారు' : 'Cancelled by'}:{' '}
+                            {booking.cancelledBy === 'rider'
+                              ? lang === 'te'
+                                ? 'రైడర్ (Rider)'
+                                : 'Rider'
+                              : booking.cancelledBy === 'admin'
+                                ? lang === 'te'
+                                  ? 'అడ్మిన్ (Admin)'
+                                  : 'Admin'
+                                : lang === 'te'
+                                  ? 'కస్టమర్ (Customer)'
+                                  : 'Customer'}
+                          </p>
+                          {booking.cancellationReason && (
+                            <p className="text-[11px] font-medium text-rose-700">
+                              {lang === 'te' ? 'కారణం' : 'Reason'}: {booking.cancellationReason}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
                     {booking.rating && (
                       <div className="mt-2 p-3 rounded-2xl bg-amber-50/80 border border-amber-200/80 space-y-1">
                         <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
@@ -723,13 +754,11 @@ export function MyBookingsView({
                           <span>{t.rateServiceBtn}</span>
                         </button>
                       )}
-                    {isPendingLike(booking.status) && (
+                    {(isPendingLike(booking.status) || booking.status === 'accepted') && (
                       <button
                         type="button"
-                        onClick={() =>
-                          onCancelBooking(booking?.id ?? booking?.orderNumber ?? 0, booking?.docId)
-                        }
-                        className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-slate-200 hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 text-xs font-semibold text-slate-600 transition-colors whitespace-nowrap cursor-pointer tap-spring"
+                        onClick={() => setCancellingBooking(booking)}
+                        className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-bold text-rose-700 transition-colors whitespace-nowrap cursor-pointer tap-spring"
                       >
                         {t.cancelBooking}
                       </button>
@@ -809,6 +838,41 @@ export function MyBookingsView({
                     : 'Clear Test Bookings'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {cancellingBooking && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setCancellingBooking(null);
+          }}
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl overflow-hidden shadow-2xl">
+            <RideCancelPanel
+              lang={lang}
+              defaultRole="customer"
+              bookingId={
+                cancellingBooking.docId ||
+                cancellingBooking.bookingId ||
+                String(cancellingBooking.id ?? cancellingBooking.orderNumber ?? '')
+              }
+              trackingId={cancellingBooking.trackingId}
+              bookingLabel={`#SSP-${cancellingBooking.id ?? cancellingBooking.orderNumber ?? '0000'} · ${
+                lang === 'te' ? cancellingBooking.serviceTe : cancellingBooking.serviceEn
+              }`}
+              onClose={() => setCancellingBooking(null)}
+              onConfirmCancel={({cancelledBy, reason}) => {
+                onCancelBooking(
+                  cancellingBooking.id ?? cancellingBooking.orderNumber ?? 0,
+                  cancellingBooking.docId || cancellingBooking.bookingId,
+                  {cancelledBy, cancellationReason: reason}
+                );
+                setCancellingBooking(null);
+              }}
+            />
           </div>
         </div>
       )}

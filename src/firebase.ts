@@ -48,27 +48,10 @@ export const BOOKING_EPOCH = 3;
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
-type ExtendedFirestoreSettings = FirestoreSettings & {
-  useFetchStreams?: boolean;
-};
-
 function createDb(): Firestore {
-  const useSameOriginProxy =
-    typeof window !== 'undefined' &&
-    Boolean(window.location?.host) &&
-    (/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname) ||
-      /\.run\.app$/i.test(window.location.hostname));
-
-  const settings: ExtendedFirestoreSettings = {
-    experimentalForceLongPolling: true,
+  const settings: FirestoreSettings = {
+    experimentalAutoDetectLongPolling: true,
     ignoreUndefinedProperties: true,
-    useFetchStreams: true,
-    ...(useSameOriginProxy
-      ? {
-          host: window.location.host,
-          ssl: window.location.protocol === 'https:',
-        }
-      : {}),
   };
 
   try {
@@ -860,6 +843,11 @@ async function performCustomerSync(docId: string, input: CustomerSyncInput): Pro
       await setDoc(ref, createData);
     }
   } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes('the client is offline') || msg.includes('unavailable')) {
+      console.warn('Customer directory sync deferred while offline:', msg);
+      return;
+    }
     console.error('Customer directory sync Firestore error:', err);
   }
 }
@@ -994,6 +982,14 @@ export function mapBookingDoc(snap?: DocumentSnapshot | null): Booking | null {
     notes: typeof d.notes === 'string' ? d.notes : undefined,
     type: d.type === 'courier' ? 'courier' : 'service',
     status: normalizeBookingStatus(d.status),
+    cancelledBy:
+      d.cancelledBy === 'customer' || d.cancelledBy === 'rider' || d.cancelledBy === 'admin'
+        ? d.cancelledBy
+        : undefined,
+    cancellationReason:
+      typeof d.cancellationReason === 'string' && d.cancellationReason.trim()
+        ? d.cancellationReason.trim()
+        : undefined,
     createdAtLabel: typeof d.createdAtLabel === 'string' ? d.createdAtLabel : '',
     createdAtMs,
     updatedAtMs,
@@ -1238,6 +1234,14 @@ export function mapDispatchDoc(snap?: DocumentSnapshot | null): CourierDispatch 
     fare: fareAmount,
     itemSummary: pickStr(d.itemSummary, d.notes, d.serviceEn),
     status: normalizeBookingStatus(d.status),
+    cancelledBy:
+      d.cancelledBy === 'customer' || d.cancelledBy === 'rider' || d.cancelledBy === 'admin'
+        ? d.cancelledBy
+        : undefined,
+    cancellationReason:
+      typeof d.cancellationReason === 'string' && d.cancellationReason.trim()
+        ? d.cancellationReason.trim()
+        : undefined,
     createdAtLabel: typeof d.createdAtLabel === 'string' ? d.createdAtLabel : '',
     acceptedByUid: pickStr(d.acceptedByUid, d.riderId, d.partnerId),
     acceptedByPartnerId: pickStr(d.acceptedByPartnerId, d.partnerId),
