@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState, type ChangeEvent, type FormEvent} from 'react';
+import {useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {createPortal} from 'react-dom';
 import {
   AlertTriangle,
@@ -32,6 +32,7 @@ import {
   Upload,
   User,
   Wrench,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -75,7 +76,6 @@ import {isTestBookingRecord} from '../utils/testBookings';
 import {BrandLogo} from './BrandLogo';
 import {PartnerRouteMap} from './PartnerRouteMap';
 import {RideCancelPanel} from './RideCancelPanel';
-import {ServiceCaptainPortalCard} from './ServiceCaptainPortalCard';
 import {ServiceIcon} from './ServiceIcon';
 import {TechnicianRegisterView} from './TechnicianRegisterView';
 
@@ -205,12 +205,12 @@ export function PartnerPortalView({
   onChangeTestPortalRole,
   onClearTestBookings,
   isClearingTestBookings = false,
-  onRegisterServiceCaptain,
-  onLoginServiceCaptain,
 }: PartnerPortalViewProps) {
   const t = translations[lang];
-  const [authTab, setAuthTab] = useState<PartnerAuthPortalTab>(() => {
-    if (authTabRequest) return authTabRequest.tab;
+  const [authTab, setAuthTab] = useState<Exclude<PartnerAuthPortalTab, 'captain'> | null>(() => {
+    if (authTabRequest) {
+      return authTabRequest.tab === 'captain' ? null : authTabRequest.tab;
+    }
     if (typeof window !== 'undefined') {
       const path = window.location.pathname.toLowerCase();
       const params = new URLSearchParams(window.location.search);
@@ -219,7 +219,7 @@ export function PartnerPortalView({
       const portalParam = params.get('portal')?.trim().toLowerCase();
       const regParam = params.get('register')?.trim().toLowerCase();
       if (tabParam === 'captain' || tabParam === 'service-captain' || portalParam === 'captain') {
-        return 'captain';
+        return null;
       }
       if (
         path.includes('tech-register') ||
@@ -238,8 +238,9 @@ export function PartnerPortalView({
         return 'tech_login';
       }
       if (tabParam === 'register') return 'register';
+      if (tabParam === 'login') return 'login';
     }
-    return 'login';
+    return null;
   });
   const [partnerNavTab, setPartnerNavTab] = useState<PartnerNavTab>('bookings');
   const [workTab, setWorkTab] = useState<'mine' | 'available'>('available');
@@ -316,10 +317,29 @@ export function PartnerPortalView({
   const [manualArea, setManualArea] = useState('');
   const [highlightedBookingId, setHighlightedBookingId] = useState<string | null>(null);
   const [cancellingDispatchId, setCancellingDispatchId] = useState<string | null>(null);
+  const [selectedPartnerRole, setSelectedPartnerRole] = useState<
+    'rider_delivery' | 'technician' | 'courier_boy'
+  >(() => (authTab === 'tech_register' || authTab === 'tech_login' ? 'technician' : 'rider_delivery'));
+  const authFormContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollToAuthForm = () => {
+    window.setTimeout(() => {
+      authFormContainerRef.current?.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+    }, 60);
+  };
 
   useEffect(() => {
     if (!authTabRequest) return;
-    setAuthTab(authTabRequest.tab);
+    if (authTabRequest.tab === 'captain') {
+      setAuthTab(null);
+    } else {
+      setAuthTab(authTabRequest.tab);
+      if (authTabRequest.tab === 'tech_register' || authTabRequest.tab === 'tech_login') {
+        setSelectedPartnerRole('technician');
+      } else {
+        setSelectedPartnerRole('rider_delivery');
+      }
+    }
     setForgotMode(false);
     setAuthError('');
     setTechAuthError('');
@@ -3077,104 +3097,178 @@ export function PartnerPortalView({
         </div>
       ) : (
         <div className="space-y-5">
-          <div className="max-w-4xl mx-auto bento-card p-3 sm:p-4 space-y-3">
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthTab('login');
-                  setForgotMode(false);
-                  setAuthError('');
-                }}
-                className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer tap-spring ${
-                  authTab === 'login'
-                    ? 'bg-[#1D6FB8] text-white shadow-sm'
-                    : 'bg-slate-100 text-slate-700 hover:bg-blue-50 hover:text-[#1D6FB8]'
-                }`}
-              >
-                <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                <span>{lang === 'te' ? 'డెలివరీ / రైడ్ లాగిన్' : 'Driver / Delivery Login'}</span>
-              </button>
+          <div className="max-w-xl mx-auto space-y-3.5">
+            {/* 1. Rider & Delivery Boy Card */}
+            <section
+              aria-label={lang === 'te' ? 'రైడర్ & డెలివరీ బాయ్' : 'Rider & Delivery Boy'}
+              className="rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 shadow-sm space-y-3.5"
+            >
+              <div className="flex items-center gap-2.5">
+                <Bike className="w-5 h-5 text-[#2563EB] shrink-0" strokeWidth={2.2} />
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
+                  {lang === 'te' ? 'రైడర్ & డెలివరీ బాయ్' : 'Rider & Delivery Boy'}
+                </h2>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPartnerRole('rider_delivery');
+                    setAuthTab('register');
+                    setForgotMode(false);
+                    setAuthError('');
+                    scrollToAuthForm();
+                  }}
+                  className={`min-h-[48px] px-2.5 sm:px-3.5 py-2 rounded-xl border-[1.5px] border-[#2563EB] text-xs sm:text-sm font-bold leading-tight inline-flex items-center justify-center gap-1.5 text-center transition-all cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+                    authTab === 'register' && selectedPartnerRole === 'rider_delivery'
+                      ? 'bg-blue-50 text-[#1D4ED8] ring-2 ring-blue-300'
+                      : 'bg-white text-slate-900 hover:bg-blue-50'
+                  }`}
+                >
+                  <KeyRound className="w-4 h-4 text-[#2563EB] shrink-0" strokeWidth={2.1} />
+                  <span>
+                    {lang === 'te' ? 'రైడర్ & డెలివరీ రిజిస్టర్' : 'Rider & Delivery Register'}
+                  </span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthTab('register');
-                  setForgotMode(false);
-                  setAuthError('');
-                }}
-                className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer tap-spring ${
-                  authTab === 'register'
-                    ? 'bg-[#1D6FB8] text-white shadow-sm'
-                    : 'bg-slate-100 text-slate-700 hover:bg-blue-50 hover:text-[#1D6FB8]'
-                }`}
-              >
-                <Bike className="w-3.5 h-3.5 shrink-0" />
-                <span>{lang === 'te' ? 'డెలివరీ / రైడ్ రిజిస్ట్రేషన్' : 'Driver / Delivery Register'}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPartnerRole('rider_delivery');
+                    setAuthTab('login');
+                    setForgotMode(false);
+                    setAuthError('');
+                    scrollToAuthForm();
+                  }}
+                  className={`min-h-[48px] px-2.5 sm:px-3.5 py-2 rounded-xl border-[1.5px] border-[#2563EB] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs sm:text-sm font-bold leading-tight inline-flex items-center justify-center gap-1.5 text-center transition-all cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+                    authTab === 'login' && selectedPartnerRole === 'rider_delivery'
+                      ? 'ring-2 ring-blue-300 shadow-sm'
+                      : ''
+                  }`}
+                >
+                  <KeyRound className="w-4 h-4 text-white shrink-0" strokeWidth={2.1} />
+                  <span>
+                    {lang === 'te' ? 'రైడర్ & డెలివరీ లాగిన్' : 'Rider & Delivery Login'}
+                  </span>
+                </button>
+              </div>
+            </section>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthTab('tech_register');
-                  setForgotMode(false);
-                  setTechAuthError('');
-                }}
-                className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer tap-spring ${
-                  authTab === 'tech_register'
-                    ? 'bg-[#EA580C] text-white shadow-sm'
-                    : 'bg-slate-100 text-slate-700 hover:bg-orange-50 hover:text-[#EA580C]'
-                }`}
-              >
-                <Wrench className="w-3.5 h-3.5 shrink-0" />
-                <span>{lang === 'te' ? 'టెక్నీషియన్ రిజిస్ట్రేషన్' : 'Tech Register'}</span>
-              </button>
+            {/* 2. Technician Card */}
+            <section
+              aria-label={lang === 'te' ? 'టెక్నీషియన్' : 'Technician'}
+              className="rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 shadow-sm space-y-3.5"
+            >
+              <div className="flex items-center gap-2.5">
+                <Wrench className="w-5 h-5 text-[#EA580C] shrink-0" strokeWidth={2.2} />
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
+                  {lang === 'te' ? 'టెక్నీషియన్' : 'Technician'}
+                </h2>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPartnerRole('technician');
+                    setAuthTab('tech_register');
+                    setForgotMode(false);
+                    setTechAuthError('');
+                    scrollToAuthForm();
+                  }}
+                  className={`min-h-[48px] px-2.5 sm:px-3.5 py-2 rounded-xl border-[1.5px] border-[#EA580C] text-xs sm:text-sm font-bold leading-tight inline-flex items-center justify-center gap-1.5 text-center transition-all cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 ${
+                    authTab === 'tech_register'
+                      ? 'bg-orange-50 text-[#C2410C] ring-2 ring-orange-300'
+                      : 'bg-white text-slate-900 hover:bg-orange-50'
+                  }`}
+                >
+                  <KeyRound className="w-4 h-4 text-[#EA580C] shrink-0" strokeWidth={2.1} />
+                  <span>
+                    {lang === 'te' ? 'టెక్నీషియన్ రిజిస్టర్' : 'Technician Register'}
+                  </span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthTab('tech_login');
-                  setForgotMode(false);
-                  setTechAuthError('');
-                }}
-                className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer tap-spring ${
-                  authTab === 'tech_login'
-                    ? 'bg-[#EA580C] text-white shadow-sm'
-                    : 'bg-slate-100 text-slate-700 hover:bg-orange-50 hover:text-[#EA580C]'
-                }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>{lang === 'te' ? 'టెక్నీషియన్ లాగిన్' : 'Tech Login'}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPartnerRole('technician');
+                    setAuthTab('tech_login');
+                    setForgotMode(false);
+                    setTechAuthError('');
+                    scrollToAuthForm();
+                  }}
+                  className={`min-h-[48px] px-2.5 sm:px-3.5 py-2 rounded-xl border-[1.5px] border-[#EA580C] bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs sm:text-sm font-bold leading-tight inline-flex items-center justify-center gap-1.5 text-center transition-all cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 ${
+                    authTab === 'tech_login' ? 'ring-2 ring-orange-300 shadow-sm' : ''
+                  }`}
+                >
+                  <KeyRound className="w-4 h-4 text-white shrink-0" strokeWidth={2.1} />
+                  <span>
+                    {lang === 'te' ? 'టెక్నీషియన్ లాగిన్' : 'Technician Login'}
+                  </span>
+                </button>
+              </div>
+            </section>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthTab('captain');
-                  setForgotMode(false);
-                  setAuthError('');
-                  setTechAuthError('');
-                }}
-                className={`col-span-2 lg:col-span-1 min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer tap-spring ${
-                  authTab === 'captain'
-                    ? 'bg-[#0284C7] text-white shadow-sm'
-                    : 'bg-sky-50 text-sky-900 border border-sky-200 hover:bg-sky-100'
-                }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>{lang === 'te' ? 'సర్వీస్ కెప్టెన్ పోర్టల్' : 'Service Captain'}</span>
-              </button>
-            </div>
+            {/* 3. Courier Boy Card */}
+            <section
+              aria-label={lang === 'te' ? 'కొరియర్ బాయ్' : 'Courier Boy'}
+              className="rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 shadow-sm space-y-3.5"
+            >
+              <div className="flex items-center gap-2.5">
+                <Package className="w-5 h-5 text-[#0E7490] shrink-0" strokeWidth={2.2} />
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
+                  {lang === 'te' ? 'కొరియర్ బాయ్' : 'Courier Boy'}
+                </h2>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPartnerRole('courier_boy');
+                    setAuthTab('register');
+                    setForgotMode(false);
+                    setAuthError('');
+                    setTechAuthError('');
+                    scrollToAuthForm();
+                  }}
+                  className={`min-h-[48px] px-2.5 sm:px-3.5 py-2 rounded-xl border-[1.5px] border-[#0E7490] text-xs sm:text-sm font-bold leading-tight inline-flex items-center justify-center gap-1.5 text-center transition-all cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                    authTab === 'register' && selectedPartnerRole === 'courier_boy'
+                      ? 'bg-cyan-50 text-[#0E7490] ring-2 ring-cyan-300'
+                      : 'bg-white text-slate-900 hover:bg-cyan-50'
+                  }`}
+                >
+                  <KeyRound className="w-4 h-4 text-[#0E7490] shrink-0" strokeWidth={2.1} />
+                  <span>
+                    {lang === 'te' ? 'కొరియర్ బాయ్ రిజిస్టర్' : 'Courier Boy Register'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPartnerRole('courier_boy');
+                    setAuthTab('login');
+                    setForgotMode(false);
+                    setAuthError('');
+                    setTechAuthError('');
+                    scrollToAuthForm();
+                  }}
+                  className={`min-h-[48px] px-2.5 sm:px-3.5 py-2 rounded-xl border-[1.5px] border-[#0E7490] bg-[#0E7490] hover:bg-[#155E75] text-white text-xs sm:text-sm font-bold leading-tight inline-flex items-center justify-center gap-1.5 text-center transition-all cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                    authTab === 'login' && selectedPartnerRole === 'courier_boy'
+                      ? 'ring-2 ring-cyan-300 shadow-sm'
+                      : ''
+                  }`}
+                >
+                  <KeyRound className="w-4 h-4 text-white shrink-0" strokeWidth={2.1} />
+                  <span>
+                    {lang === 'te' ? 'కొరియర్ బాయ్ లాగిన్' : 'Courier Boy Login'}
+                  </span>
+                </button>
+              </div>
+            </section>
           </div>
 
-          {authTab === 'captain' ? (
-            <ServiceCaptainPortalCard
-              lang={lang}
-              isSubmitting={isSubmittingPartner}
-              onRegisterServiceCaptain={onRegisterServiceCaptain}
-              onLoginServiceCaptain={onLoginServiceCaptain}
-            />
-          ) : authTab === 'tech_register' || authTab === 'tech_login' ? (
+          <div ref={authFormContainerRef}>
+          {authTab === null ? null : authTab === 'tech_register' || authTab === 'tech_login' ? (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
               <section
                 aria-label={lang === 'te' ? 'టెక్నీషియన్ రిజిస్ట్రేషన్' : 'Technician Registration'}
@@ -3420,20 +3514,53 @@ export function PartnerPortalView({
               </section>
             </div>
           ) : (
-            <div className="max-w-lg mx-auto bento-card p-6 sm:p-8 space-y-5">
-              <div className="flex items-center justify-center gap-3.5 pb-1">
-                <BrandLogo className="w-14 h-14 ring-1 ring-slate-200 shadow-xs" />
-                <div className="text-left">
-                  <p className="text-base font-extrabold text-slate-900 leading-tight">
-                    <span className="text-[#1D6FB8]">S Spot</span>{' '}
-                    <span className="text-[#EA580C]">Courier</span>
-                  </p>
-                  <p className="text-xs font-bold text-[#1D6FB8]">
-                    {lang === 'te'
-                      ? 'డెలివరీ & బైక్ రైడ్ పార్టనర్ పోర్టల్'
-                      : 'Delivery & Bike Ride Partner Portal'}
-                  </p>
+            <div
+              data-selected-role={selectedPartnerRole}
+              className="max-w-lg mx-auto bento-card p-6 sm:p-8 space-y-5"
+            >
+              <div className="flex items-start justify-between gap-3 pb-1">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <BrandLogo className="w-14 h-14 ring-1 ring-slate-200 shadow-xs shrink-0" />
+                  <div className="text-left min-w-0">
+                    <p className="text-base font-extrabold text-slate-900 leading-tight">
+                      <span className="text-[#1D6FB8]">S Spot</span>{' '}
+                      <span className="text-[#EA580C]">Courier</span>
+                    </p>
+                    <p
+                      className={`text-xs font-bold ${
+                        selectedPartnerRole === 'courier_boy' ? 'text-[#0E7490]' : 'text-[#1D6FB8]'
+                      }`}
+                    >
+                      {selectedPartnerRole === 'courier_boy'
+                        ? lang === 'te'
+                          ? authTab === 'register'
+                            ? 'కొరియర్ బాయ్ రిజిస్ట్రేషన్'
+                            : 'కొరియర్ బాయ్ లాగిన్'
+                          : authTab === 'register'
+                            ? 'Courier Boy Registration'
+                            : 'Courier Boy Login'
+                        : lang === 'te'
+                          ? authTab === 'register'
+                            ? 'రైడర్ & డెలివరీ రిజిస్ట్రేషన్'
+                            : 'రైడర్ & డెలివరీ లాగిన్'
+                          : authTab === 'register'
+                            ? 'Rider & Delivery Registration'
+                            : 'Rider & Delivery Login'}
+                    </p>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthTab(null);
+                    setForgotMode(false);
+                    setAuthError('');
+                  }}
+                  aria-label={lang === 'te' ? 'ఫారమ్ మూసివేయండి' : 'Close form'}
+                  className="min-w-[44px] min-h-[44px] rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
 
               {authError && (
@@ -3673,7 +3800,11 @@ export function PartnerPortalView({
                     <button
                       type="submit"
                       disabled={isSubmittingPartner}
-                      className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer"
+                      className={`w-full min-h-[46px] px-5 py-2.5 rounded-xl disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer ${
+                        selectedPartnerRole === 'courier_boy'
+                          ? 'bg-[#0E7490] hover:bg-[#155E75]'
+                          : 'bg-[#1D6FB8] hover:bg-[#1557b0]'
+                      }`}
                     >
                       {t.partnerLoginBtn}
                     </button>
@@ -3681,6 +3812,34 @@ export function PartnerPortalView({
                 )
               ) : (
                 <form onSubmit={(e) => void handleRegisterSubmit(e)} className="space-y-4">
+                  <div>
+                    <label
+                      htmlFor="partner-reg-role"
+                      className="block text-xs font-bold text-slate-700 mb-1.5"
+                    >
+                      {lang === 'te' ? 'ఎంచుకున్న సర్వీస్ రోల్' : 'Selected Service Role'}
+                    </label>
+                    <input
+                      id="partner-reg-role"
+                      type="text"
+                      readOnly
+                      value={
+                        selectedPartnerRole === 'courier_boy'
+                          ? lang === 'te'
+                            ? 'కొరియర్ బాయ్ (Courier Boy)'
+                            : 'Courier Boy'
+                          : lang === 'te'
+                            ? 'రైడర్ & డెలివరీ బాయ్ (Rider & Delivery)'
+                            : 'Rider & Delivery Boy'
+                      }
+                      className={`w-full h-11 px-3.5 rounded-xl border text-sm font-bold cursor-default focus:outline-none ${
+                        selectedPartnerRole === 'courier_boy'
+                          ? 'bg-cyan-50/70 border-cyan-200 text-[#0E7490]'
+                          : 'bg-blue-50/70 border-blue-200 text-[#1D4ED8]'
+                      }`}
+                    />
+                  </div>
+
                   <div>
                     <label
                       htmlFor="partner-reg-name"
@@ -3898,7 +4057,11 @@ export function PartnerPortalView({
                   <button
                     type="submit"
                     disabled={isSubmittingPartner || compressingDoc !== null}
-                    className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer"
+                    className={`w-full min-h-[46px] px-5 py-2.5 rounded-xl disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer ${
+                      selectedPartnerRole === 'courier_boy'
+                        ? 'bg-[#0E7490] hover:bg-[#155E75]'
+                        : 'bg-[#1D6FB8] hover:bg-[#1557b0]'
+                    }`}
                   >
                     {isSubmittingPartner
                       ? lang === 'te'
@@ -3910,6 +4073,7 @@ export function PartnerPortalView({
               )}
             </div>
           )}
+          </div>
         </div>
       )}
 

@@ -1,4 +1,4 @@
-import {useState, type FormEvent} from 'react';
+import {useEffect, useState, type FormEvent} from 'react';
 import {AlertTriangle, Bike, CheckCircle2, KeyRound, ShieldCheck, Wrench} from 'lucide-react';
 import {CARE_PHONE} from '../constants';
 import type {Lang, PartnerProfile, ServiceCaptain, ServiceCaptainType} from '../types';
@@ -6,6 +6,9 @@ import type {Lang, PartnerProfile, ServiceCaptain, ServiceCaptainType} from '../
 interface ServiceCaptainPortalCardProps {
   lang: Lang;
   isSubmitting?: boolean;
+  requestedMode?: 'register' | 'login';
+  modeRequestNonce?: number;
+  defaultServiceType?: ServiceCaptainType;
   onRegisterServiceCaptain?: (payload: {
     name: string;
     phone: string;
@@ -21,20 +24,30 @@ interface ServiceCaptainPortalCardProps {
 export function ServiceCaptainPortalCard({
   lang,
   isSubmitting = false,
+  requestedMode,
+  modeRequestNonce = 0,
+  defaultServiceType = 'Delivery Captain',
   onRegisterServiceCaptain,
   onLoginServiceCaptain,
 }: ServiceCaptainPortalCardProps) {
-  const [mode, setMode] = useState<'register' | 'login'>('register');
+  const [mode, setMode] = useState<'register' | 'login'>(requestedMode ?? 'register');
 
   const [capRegName, setCapRegName] = useState('');
   const [capRegPhone, setCapRegPhone] = useState('');
-  const [capRegType, setCapRegType] = useState<ServiceCaptainType>('Bike Ride Captain');
+  const [capRegType, setCapRegType] = useState<ServiceCaptainType>(defaultServiceType);
   const [capRegVehicle, setCapRegVehicle] = useState('');
 
   const [capLoginPhone, setCapLoginPhone] = useState('');
   const [capLoginVehicle, setCapLoginVehicle] = useState('');
 
   const [statusMessage, setStatusMessage] = useState<{ok: boolean; text: string} | null>(null);
+
+  useEffect(() => {
+    if (!modeRequestNonce || !requestedMode) return;
+    setMode(requestedMode);
+    setCapRegType(defaultServiceType);
+    setStatusMessage(null);
+  }, [modeRequestNonce, requestedMode, defaultServiceType]);
 
   const handleRegisterSubmit = async (e: FormEvent) => {
     e.preventDefault();

@@ -150,9 +150,9 @@ export function GoodsAutoTrolleySection({
 
   return (
     <>
-      <div className="bento-card overflow-hidden border border-emerald-200/80 shadow-[0_14px_34px_-14px_rgba(22,163,74,0.2)]">
-        <div className="grid grid-cols-1 md:grid-cols-12">
-          <div className="md:col-span-5 relative bg-slate-100 min-h-[190px] sm:min-h-[215px]">
+      <div className="bento-card overflow-hidden border border-emerald-200/80 shadow-[0_14px_34px_-14px_rgba(22,163,74,0.2)] bg-white p-4 sm:p-5 space-y-4">
+        <div className="flex items-start gap-3.5 sm:gap-4">
+          <div className="w-[72px] h-[72px] rounded-2xl overflow-hidden shrink-0 bg-slate-100 border border-slate-200/80">
             {!imgError ? (
               <img
                 src={GOODS_AUTO_TROLLEY_BANNER_URL}
@@ -163,76 +163,68 @@ export function GoodsAutoTrolleySection({
                 }
                 referrerPolicy="no-referrer"
                 onError={() => setImgError(true)}
-                className="w-full h-full max-h-[250px] md:max-h-none object-cover block"
+                className="w-full h-full object-cover block"
               />
             ) : (
-              <div className="w-full h-full min-h-[190px] bg-gradient-to-br from-emerald-700 via-emerald-800 to-slate-900 text-white flex flex-col items-center justify-center p-6 text-center gap-2.5">
-                <div className="w-12 h-12 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center">
-                  <Truck className="w-6 h-6 text-emerald-200" strokeWidth={2.2} />
-                </div>
-                <p className="font-extrabold text-base">{SERVICE_LABEL_TE}</p>
-                <p className="text-xs text-emerald-100/90">
-                  S Spot Transport Services
-                </p>
+              <div className="w-full h-full bg-gradient-to-br from-emerald-700 via-emerald-800 to-slate-900 text-white flex items-center justify-center p-2 text-center">
+                <Truck className="w-6 h-6 text-emerald-200" strokeWidth={2.2} />
               </div>
             )}
           </div>
 
-          <div className="md:col-span-7 p-5 sm:p-6 flex flex-col justify-between gap-4 bg-white">
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-2 text-xs font-extrabold text-emerald-700">
-                  <Truck className="w-4 h-4 shrink-0" strokeWidth={2.2} />
-                  <span>
-                    {lang === 'te'
-                      ? 'ఎస్ స్పాట్ ట్రాన్స్‌పోర్ట్ సర్వీసెస్'
-                      : 'S Spot Transport Services'}
-                  </span>
-                </div>
-                <span className="text-[11px] font-bold text-slate-500">
-                  {lang === 'te' ? '24/7 అందుబాటులో ఉంటుంది' : 'Available 24/7'}
-                </span>
-              </div>
-
-              <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 leading-snug">
-                {lang === 'te'
-                  ? `${SERVICE_LABEL_TE} · ${SERVICE_LABEL_EN}`
-                  : `${SERVICE_LABEL_EN} · ${SERVICE_LABEL_TE}`}
-              </h3>
-
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                {lang === 'te'
-                  ? 'ఎస్ స్పాట్ ట్రాన్స్‌పోర్ట్ సర్వీసెస్ - నమ్మకమైన మరియు వేగవంతమైన రవాణా సేవలు (24/7 అందుబాటులో ఉంటుంది).'
-                  : 'S Spot Transport Services — Reliable and fast commercial goods transport available 24/7 across Hyderabad.'}
-              </p>
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-medium text-slate-500">
-                  {lang === 'te' ? 'రవాణా ఛార్జీలు' : 'Transport Tariff'}
-                </p>
-                <p className="text-sm font-extrabold text-emerald-700">
-                  {lang === 'te'
-                    ? 'బేస్ ఛార్జ్ బట్టి / కి.మీ ప్రకారం'
-                    : 'Based on Base Charge / per km'}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={openModal}
-                className="w-full sm:w-auto min-h-[52px] px-5 py-3 rounded-2xl bg-gradient-to-r from-[#059669] via-[#10B981] to-[#047857] hover:brightness-110 border-2 border-[#FACC15]/75 text-white font-extrabold text-sm shadow-[0_10px_24px_-8px_rgba(16,185,129,0.55)] inline-flex items-center justify-center gap-2.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
-              >
-                <Truck className="w-[18px] h-[18px] text-[#FDE047] shrink-0" strokeWidth={2.2} />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-700">
+                <Truck className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
                 <span>
                   {lang === 'te'
-                    ? 'గూడ్స్ ఆటో ట్రాలీ బుక్ చేయండి'
-                    : 'Book Goods Auto Trolley'}
+                    ? 'ఎస్ స్పాట్ ట్రాన్స్‌పోర్ట్ సర్వీసెస్'
+                    : 'S Spot Transport Services'}
                 </span>
-              </button>
+              </div>
+              <span className="text-[11px] font-bold text-slate-500">
+                {lang === 'te' ? '24/7 అందుబాటులో ఉంటుంది' : 'Available 24/7'}
+              </span>
             </div>
+
+            <h3 className="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">
+              {lang === 'te'
+                ? `${SERVICE_LABEL_TE} · ${SERVICE_LABEL_EN}`
+                : `${SERVICE_LABEL_EN} · ${SERVICE_LABEL_TE}`}
+            </h3>
+
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              {lang === 'te'
+                ? 'ఎస్ స్పాట్ ట్రాన్స్‌పోర్ట్ సర్వీసెస్ - నమ్మకమైన మరియు వేగవంతమైన రవాణా సేవలు (24/7 అందుబాటులో ఉంటుంది).'
+                : 'S Spot Transport Services — Reliable and fast commercial goods transport available 24/7 across Hyderabad.'}
+            </p>
           </div>
+        </div>
+
+        <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-medium text-slate-500">
+              {lang === 'te' ? 'రవాణా ఛార్జీలు' : 'Transport Tariff'}
+            </p>
+            <p className="text-sm font-extrabold text-emerald-700">
+              {lang === 'te'
+                ? 'బేస్ ఛార్జ్ బట్టి / కి.మీ ప్రకారం'
+                : 'Based on Base Charge / per km'}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={openModal}
+            className="w-full sm:w-auto min-h-[52px] px-5 py-3 rounded-2xl bg-gradient-to-r from-[#059669] via-[#10B981] to-[#047857] hover:brightness-110 border-2 border-[#FACC15]/75 text-white font-extrabold text-sm shadow-[0_10px_24px_-8px_rgba(16,185,129,0.55)] inline-flex items-center justify-center gap-2.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
+          >
+            <Truck className="w-[18px] h-[18px] text-[#FDE047] shrink-0" strokeWidth={2.2} />
+            <span>
+              {lang === 'te'
+                ? 'గూడ్స్ ఆటో ట్రాలీ బుక్ చేయండి'
+                : 'Book Goods Auto Trolley'}
+            </span>
+          </button>
         </div>
       </div>
 
