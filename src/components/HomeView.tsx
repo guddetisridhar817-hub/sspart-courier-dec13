@@ -109,15 +109,17 @@ export function HomeView({
 }: HomeViewProps) {
   const t = translations[lang];
   const [heroImgErr, setHeroImgErr] = useState(false);
-  const spotBikePanelRef = useRef<HTMLDivElement | null>(null);
-  const [spotBikeTriggerNonce, setSpotBikeTriggerNonce] = useState(0);
+  const heroSpotBikeRef = useRef<HTMLDivElement | null>(null);
   const [heroSpotBikeOpen, setHeroSpotBikeOpen] = useState(false);
   const [heroSpotBikeTriggerNonce, setHeroSpotBikeTriggerNonce] = useState(0);
   const courierService = SERVICES.find((s) => s.id === 'courier') ?? SERVICES[0];
 
   const handleOpenSpotBikeRide = () => {
-    spotBikePanelRef.current?.scrollIntoView({behavior: 'smooth', block: 'center'});
-    setSpotBikeTriggerNonce((prev) => prev + 1);
+    setHeroSpotBikeOpen(true);
+    setHeroSpotBikeTriggerNonce((prev) => prev + 1);
+    window.setTimeout(() => {
+      heroSpotBikeRef.current?.scrollIntoView({behavior: 'smooth', block: 'center'});
+    }, 60);
   };
 
   const handleToggleHeroSpotBike = () => {
@@ -227,6 +229,7 @@ export function HomeView({
                 compact
                 lang={lang}
                 defaultPhone={loggedInPhone ?? ''}
+                panelRef={heroSpotBikeRef}
                 triggerLocationNonce={heroSpotBikeTriggerNonce}
                 onNotify={onNotify}
                 onSubmitDirectBikeRide={onSubmitDirectBikeRide}
@@ -553,18 +556,6 @@ export function HomeView({
               </div>
             </a>
           </div>
-
-          <SpotBikeRideBookingPanel
-            lang={lang}
-            defaultPhone={loggedInPhone ?? ''}
-            panelRef={spotBikePanelRef}
-            triggerLocationNonce={spotBikeTriggerNonce}
-            onNotify={onNotify}
-            onSubmitDirectBikeRide={onSubmitDirectBikeRide}
-            onCancelBikeRide={onCancelBikeRide}
-            liveBikeRides={liveBikeRides}
-            onTrackBooking={onTrackBooking}
-          />
 
           <GoodsAutoTrolleySection
             lang={lang}
