@@ -34,7 +34,6 @@ import {RatingModal} from './components/RatingModal';
 import {ReferralTrackingPage} from './components/ReferralTrackingPage';
 import {SpotCourierModal} from './components/SpotCourierModal';
 import {fetchActualRoadDistance} from './components/SpotCourierMapSection';
-import {FastSplashVideoPopup} from './components/SplashVideoPopup';
 import {TechniciansPage} from './components/TechniciansPage';
 import {
   AUTO_DELIVERY_DEFAULT_DISTANCE_KM,
@@ -304,7 +303,7 @@ function normalizeCoinsDashboard(
 }
 
 export function App() {
-  const [lang, setLang] = useState<Lang>(() => loadFromStorage<Lang>(STORAGE_KEYS.lang, 'te'));
+  const [lang, setLang] = useState<Lang>(() => loadFromStorage<Lang>(STORAGE_KEYS.lang, 'en'));
   const t = translations[lang];
 
   const [view, setViewState] = useState<ViewMode>(() => resolveViewFromLocation());
@@ -328,7 +327,6 @@ export function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const [showSplash, setShowSplash] = useState(true);
   const [showCelebration, setShowCelebration] = useState(false);
 
   const [userProfile, setUserProfile] = useState<UserProfile>(() =>
@@ -583,7 +581,7 @@ export function App() {
   }, [partners]);
 
   useEffect(() => {
-    if (showSplash || isDeliveryPortal || view === 'admin') return;
+    if (isDeliveryPortal || view === 'admin') return;
     const dismissed = loadFromStorage<boolean>(STORAGE_KEYS.celebrationDismissed, false);
     if (dismissed) return;
     setShowCelebration(true);
@@ -596,7 +594,7 @@ export function App() {
       }
     }, 6000);
     return () => window.clearTimeout(hideTimer);
-  }, [showSplash, isDeliveryPortal, view]);
+  }, [isDeliveryPortal, view]);
 
   useEffect(() => {
     if (isDeliveryPortal) return;
@@ -3919,11 +3917,7 @@ export function App() {
 
   return (
     <div className="min-h-screen w-full max-w-full min-w-0 overflow-x-clip bg-[#0B1120] bg-gradient-to-b from-[#0B1120] via-[#0F172A] to-[#111C35] text-slate-50 flex flex-col">
-      {showSplash && (
-        <FastSplashVideoPopup onFinish={() => setShowSplash(false)} />
-      )}
-
-      {showCelebration && !showSplash && (
+      {showCelebration && (
         <div
           onClick={() => {
             setShowCelebration(false);

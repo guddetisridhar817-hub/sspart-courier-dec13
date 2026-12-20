@@ -1,5 +1,5 @@
 export const STORAGE_KEYS = {
-  lang: 'sspart_lang_v2',
+  lang: 'sspart_lang_v3',
   profile: 'sspart_profile_v1',
   addresses: 'sspart_addresses_v1',
   bookings: 'sspart_bookings_v1',
