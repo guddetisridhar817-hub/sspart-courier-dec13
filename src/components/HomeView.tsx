@@ -332,20 +332,20 @@ export function HomeView({
               <button
                 type="button"
                 onClick={() => handleAction('AllTechnicians')}
-                className="group text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-orange-300/90 flex flex-col justify-between gap-2.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+                className="group text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-orange-300/90 flex flex-col justify-end gap-1 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
               >
-                <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-white border border-orange-200/80 overflow-hidden flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+                <div className="h-[68px] w-[88px] sm:h-[76px] sm:w-[98px] rounded-xl bg-white border border-orange-200/70 overflow-hidden flex items-end justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
                   <img
                     src="/assets/aistudio/file_000000007bfc82118815f6d571ca0320_c4a33f76.png"
                     alt="Technician Booking"
-                    className="w-full h-full object-cover object-top"
+                    className="w-full h-full object-contain object-bottom"
                   />
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
                     {lang === 'te' ? 'టెక్నీషియన్ బుకింగ్' : 'Technician Booking'}
                   </p>
-                  <p className="text-[11px] font-mono font-bold tabular-nums text-emerald-700 mt-1">
+                  <p className="text-[11px] font-mono font-bold tabular-nums text-emerald-700 mt-0.5">
                     ₹199 {lang === 'te' ? 'విజిట్' : 'visit'}
                   </p>
                 </div>

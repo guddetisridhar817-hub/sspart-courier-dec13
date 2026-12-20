@@ -105,6 +105,7 @@ import {
   where,
   writeBatch,
 } from './firebase';
+import {getCustomerCoinsBalance} from './customerAuth';
 import {useCourierAppConfig} from './hooks/useCourierAppConfig';
 import {translations} from './i18n';
 import type {
@@ -486,6 +487,55 @@ export function App() {
   }, []);
 
   const isAdminUser = useHeaderPrivacy(loggedInPhone);
+
+  useEffect(() => {
+    const cleanPhone = (loggedInPhone || '').replace(/\D/g, '').slice(-10);
+    if (cleanPhone.length !== 10 || cleanPhone === CARE_PHONE) return;
+    let active = true;
+    void getCustomerCoinsBalance(cleanPhone).then((balance) => {
+      if (!active || balance === null) return;
+      const settings = publicCoinSettings ?? DEFAULT_COIN_SETTINGS;
+      const conversionCoins = settings.conversionCoins || 60;
+      const conversionDiscountInr = settings.conversionDiscountInr || 20;
+      const redeemableDiscountInr =
+        Math.floor(balance / conversionCoins) * conversionDiscountInr;
+      const nowIso = new Date().toISOString();
+      setCoinsDashboard((prev) => {
+        if (prev && prev.customer?.phone === cleanPhone && prev.wallet.balance === balance) {
+          return prev;
+        }
+        return {
+          customer: prev?.customer ?? {
+            id: cleanPhone,
+            phone: cleanPhone,
+            name: userProfile.name || 'Customer',
+            referralCode: `SSP-${cleanPhone.slice(-4)}`,
+            referredByCode: null,
+            welcomeBonusCredited: true,
+            firstDeliveryCompleted: false,
+            createdAt: nowIso,
+          },
+          settings,
+          wallet: {
+            balance,
+            totalEarned: Math.max(prev?.wallet.totalEarned ?? 0, balance),
+            totalRedeemed: prev?.wallet.totalRedeemed ?? 0,
+            redeemableDiscountInr,
+            conversionCoins,
+            conversionDiscountInr,
+          },
+          transactions: prev?.transactions ?? [],
+          referrals: prev?.referrals ?? [],
+          pendingRewardsCount: prev?.pendingRewardsCount ?? 0,
+          notifications: prev?.notifications ?? [],
+          unreadCount: prev?.unreadCount ?? 0,
+        };
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [loggedInPhone, publicCoinSettings, userProfile.name]);
 
   useEffect(() => {
     const custId = coinsDashboard?.customer?.id;

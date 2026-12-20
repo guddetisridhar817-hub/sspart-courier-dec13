@@ -552,13 +552,17 @@ export function CareAdminView({
                 ? lang === 'te'
                   ? 'తనిఖీ చేస్తోంది...'
                   : 'Verifying...'
-                : needsPasswordSetup
+                : needsPasswordSetup === null
                   ? lang === 'te'
-                    ? 'పాస్‌వర్డ్ సేవ్ చేసి ఓపెన్ చేయండి'
-                    : 'Save Password & Open Admin Panel'
-                  : lang === 'te'
-                    ? 'అడ్మిన్ ప్యానెల్ ఓపెన్ చేయండి'
-                    : 'Sign In to Admin Panel'}
+                    ? 'దయచేసి వేచి ఉండండి...'
+                    : 'Checking status...'
+                  : needsPasswordSetup
+                    ? lang === 'te'
+                      ? 'పాస్‌వర్డ్ సేవ్ చేసి ఓపెన్ చేయండి'
+                      : 'Save Password & Open Admin Panel'
+                    : lang === 'te'
+                      ? 'అడ్మిన్ ప్యానెల్ ఓపెన్ చేయండి'
+                      : 'Sign In to Admin Panel'}
             </button>
           </form>
         </div>
