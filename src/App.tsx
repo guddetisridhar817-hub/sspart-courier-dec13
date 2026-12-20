@@ -22,6 +22,7 @@ import {CareAdminView} from './components/CareAdminView';
 import {CoinNotificationsModal, CoinsPopupModal} from './components/CoinsPopupModal';
 import {CoinsWalletPage} from './components/CoinsWalletPage';
 import {CustomerLoginModal} from './components/CustomerLoginModal';
+import {DraggableOnlineLogo} from './components/DraggableOnlineLogo';
 import {HomeView} from './components/HomeView';
 import {LiveTrackingModal} from './components/LiveTrackingModal';
 import {MenuModal} from './components/MenuModal';
@@ -4690,6 +4691,19 @@ export function App() {
           )}
         </>
       )}
+
+      <DraggableOnlineLogo
+        isOnline={Boolean(
+          partnerSession &&
+            partnerSession.status === 'approved' &&
+            partnerSession.isOnline !== false
+        )}
+        onLogoTap={() => {
+          if (!isDeliveryPortal) {
+            setView('partner');
+          }
+        }}
+      />
     </div>
   );
 }
