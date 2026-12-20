@@ -1532,10 +1532,17 @@ export function App() {
   const handleLoginSuccess = async ({
     phone,
     name,
+    isDeveloperBypass,
+    coins,
+    isNewAccount,
+    referralCode,
   }: {
     phone: string;
     name: string;
     isDeveloperBypass: boolean;
+    coins?: number;
+    isNewAccount?: boolean;
+    referralCode?: string;
   }) => {
     const cleanPhone = phone.replace(/\D/g, '').slice(-10);
     setLoggedInPhone(cleanPhone);
@@ -1553,7 +1560,56 @@ export function App() {
     };
     setUserProfile(updatedProfile);
 
-    await syncCustomerDirectory({
+    if (!isDeveloperBypass && typeof coins === 'number' && Number.isFinite(coins)) {
+      const settings = publicCoinSettings ?? DEFAULT_COIN_SETTINGS;
+      const conversionCoins = settings.conversionCoins || 60;
+      const conversionDiscountInr = settings.conversionDiscountInr || 20;
+      const redeemableDiscountInr =
+        Math.floor(coins / conversionCoins) * conversionDiscountInr;
+      const nowIso = new Date().toISOString();
+      setCoinsDashboard((prev) => ({
+        customer: prev?.customer ?? {
+          id: cleanPhone,
+          phone: cleanPhone,
+          name: updatedProfile.name,
+          referralCode: referralCode || `SSP-${cleanPhone.slice(-4)}`,
+          referredByCode: referralCode || null,
+          welcomeBonusCredited: true,
+          firstDeliveryCompleted: false,
+          createdAt: nowIso,
+        },
+        settings,
+        wallet: {
+          balance: coins,
+          totalEarned: Math.max(prev?.wallet.totalEarned ?? 0, coins),
+          totalRedeemed: prev?.wallet.totalRedeemed ?? 0,
+          redeemableDiscountInr,
+          conversionCoins,
+          conversionDiscountInr,
+        },
+        transactions: prev?.transactions ?? [],
+        referrals: prev?.referrals ?? [],
+        pendingRewardsCount: prev?.pendingRewardsCount ?? 0,
+        notifications: prev?.notifications ?? [],
+        unreadCount: prev?.unreadCount ?? 0,
+      }));
+      clearCapturedReferralCode();
+      setPendingRefCode('');
+      if (isNewAccount) {
+        setCoinPopupQueue((prev) => [
+          ...prev,
+          {
+            eventType: 'welcome_bonus',
+            title: lang === 'te' ? 'స్వాగతం! 20 ఉచిత కాయిన్స్' : 'Welcome! 20 Free Coins',
+            message: 'You received 20 Welcome Coins on registration.',
+            messageTe: 'మీ రిజిస్ట్రేషన్‌కు 20 వెల్‌కమ్ కాయిన్స్ క్రెడిట్ అయ్యాయి!',
+            coinsDelta: 20,
+          },
+        ]);
+      }
+    }
+
+    void syncCustomerDirectory({
       docId: clientId,
       name: updatedProfile.name,
       phone: cleanPhone,
@@ -1561,10 +1617,16 @@ export function App() {
       location: updatedProfile.defaultLocality || 'Hyderabad',
       pickupAddress: savedAddresses[0]?.fullAddress || updatedProfile.defaultLocality || 'Hyderabad',
       source: 'login',
-    });
+    })?.catch(() => {});
 
     playSoundEffect('login');
-    showToast(t.welcomeAppToast);
+    showToast(
+      isNewAccount
+        ? lang === 'te'
+          ? 'స్వాగతం! మీకు 20 వెల్‌కమ్ కాయిన్స్ క్రెడిట్ అయ్యాయి!'
+          : 'Welcome! 20 Welcome Coins credited!'
+        : t.welcomeAppToast
+    );
 
     if (showBookingSignInPrompt && pendingLoginBooking) {
       const nextPrefill = pendingLoginBooking;

@@ -310,30 +310,68 @@ service cloud.firestore {
     match /customers/{customerId} {
       allow get: if isValidId(customerId) && (
         isAdmin() ||
+        customerId.matches('^[0-9]{10}$') ||
         (customerId.matches('^cust_[a-zA-Z0-9_\\-]+$') && (resource == null || resource.data.uid == customerId))
       );
       allow list: if isAdmin() ||
         resource.data.source in ['app_open', 'gps', 'login', 'profile', 'booking'];
-      allow create: if isValidId(customerId) &&
-        request.resource.data.uid == customerId &&
-        request.resource.data.uid is string &&
-        request.resource.data.uid.size() <= 128 &&
-        request.resource.data.source in ['app_open', 'gps', 'login', 'profile', 'booking'] &&
-        request.resource.data.createdAt == request.time &&
-        request.resource.data.updatedAt == request.time &&
-        request.resource.data.lastActive == request.time;
-      allow update: if isValidId(customerId) &&
-        request.resource.data.uid == resource.data.uid &&
-        request.resource.data.createdAt == resource.data.createdAt &&
-        request.resource.data.updatedAt == request.time &&
-        request.resource.data.lastActive == request.time &&
-        request.resource.data.source in ['app_open', 'gps', 'login', 'profile', 'booking'] && (
-          isAdmin() ||
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'name', 'phone', 'email', 'location', 'pickupAddress',
-            'lat', 'lng', 'source', 'createdAtLabel', 'lastActive', 'updatedAt'
-          ])
-        );
+      allow create: if isValidId(customerId) && (
+        (
+          request.resource.data.uid == customerId &&
+          request.resource.data.uid is string &&
+          request.resource.data.uid.size() <= 128 &&
+          request.resource.data.source in ['app_open', 'gps', 'login', 'profile', 'booking'] &&
+          request.resource.data.createdAt == request.time &&
+          request.resource.data.updatedAt == request.time &&
+          request.resource.data.lastActive == request.time
+        ) ||
+        (
+          customerId.matches('^[0-9]{10}$') &&
+          request.resource.data.keys().hasAll([
+            'name', 'phone', 'referralCode', 'role', 'coins', 'welcomeCoinsGranted', 'createdAt'
+          ]) &&
+          request.resource.data.keys().hasOnly([
+            'name', 'phone', 'referralCode', 'role', 'coins', 'welcomeCoinsGranted', 'createdAt'
+          ]) &&
+          request.resource.data.phone is string &&
+          request.resource.data.phone == customerId &&
+          request.resource.data.name is string &&
+          request.resource.data.name.size() >= 1 &&
+          request.resource.data.name.size() <= 100 &&
+          request.resource.data.referralCode is string &&
+          request.resource.data.referralCode.size() <= 24 &&
+          request.resource.data.role == 'customer' &&
+          request.resource.data.coins == 20 &&
+          request.resource.data.welcomeCoinsGranted == true &&
+          request.resource.data.createdAt == request.time
+        )
+      );
+      allow update: if isValidId(customerId) && (
+        (
+          request.resource.data.uid == resource.data.uid &&
+          request.resource.data.createdAt == resource.data.createdAt &&
+          request.resource.data.updatedAt == request.time &&
+          request.resource.data.lastActive == request.time &&
+          request.resource.data.source in ['app_open', 'gps', 'login', 'profile', 'booking'] && (
+            isAdmin() ||
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'name', 'phone', 'email', 'location', 'pickupAddress',
+              'lat', 'lng', 'source', 'createdAtLabel', 'lastActive', 'updatedAt'
+            ])
+          )
+        ) ||
+        (
+          customerId.matches('^[0-9]{10}$') &&
+          request.resource.data.phone == resource.data.phone &&
+          request.resource.data.createdAt == resource.data.createdAt &&
+          request.resource.data.role == resource.data.role &&
+          request.resource.data.welcomeCoinsGranted == resource.data.welcomeCoinsGranted &&
+          request.resource.data.coins is number &&
+          request.resource.data.coins >= 0 &&
+          request.resource.data.coins <= 1000000 &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coins'])
+        )
+      );
       allow delete: if isAdmin() && isValidId(customerId);
     }
 

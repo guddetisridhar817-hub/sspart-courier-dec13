@@ -1210,6 +1210,24 @@
           "enum": ["app_open", "gps", "login", "profile", "booking"],
           "maxLength": 20
         },
+        "referralCode": {
+          "type": "string",
+          "description": "Optional referral code entered during direct customer registration.",
+          "maxLength": 24
+        },
+        "role": {
+          "type": "string",
+          "description": "Account role for phone-keyed customer records.",
+          "enum": ["customer", "admin"]
+        },
+        "coins": {
+          "type": "number",
+          "description": "Customer S Spot Coins balance (starts at 20 on new registration)."
+        },
+        "welcomeCoinsGranted": {
+          "type": "boolean",
+          "description": "Whether the 20 Welcome Coins bonus was granted on registration."
+        },
         "createdAtLabel": {
           "type": "string",
           "description": "Formatted timestamp string for quick display.",

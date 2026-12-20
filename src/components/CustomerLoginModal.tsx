@@ -9,10 +9,10 @@ import {
   X,
 } from 'lucide-react';
 import {CARE_DEV_PHONE} from '../constants';
+import {registerOrSignInCustomer} from '../customerAuth';
 import {translations} from '../i18n';
 import type {Lang, UserProfile} from '../types';
 import {
-  directCustomerLogin,
   previewReferralCode,
   type VerifyCustomerOtpResponse,
 } from '../utils/coinsApi';
@@ -23,7 +23,14 @@ interface CustomerLoginModalProps {
   profile?: UserProfile;
   loggedInPhone: string | null;
   initialReferralCode?: string;
-  onLoginSuccess: (payload: {phone: string; name: string; isDeveloperBypass: boolean}) => Promise<void> | void;
+  onLoginSuccess: (payload: {
+    phone: string;
+    name: string;
+    isDeveloperBypass: boolean;
+    coins?: number;
+    isNewAccount?: boolean;
+    referralCode?: string;
+  }) => Promise<void> | void;
   onOtpAuthComplete?: (res: VerifyCustomerOtpResponse) => Promise<void> | void;
   onLogout: () => void;
   onBackToHome?: () => void;
@@ -37,7 +44,6 @@ export function CustomerLoginModal({
   loggedInPhone,
   initialReferralCode = '',
   onLoginSuccess,
-  onOtpAuthComplete,
   onLogout,
   onBackToHome,
   onClose,
@@ -89,37 +95,23 @@ export function CustomerLoginModal({
       : 'Could not sign in. Please try again.';
   };
 
-  const completeSession = async (
-    res: VerifyCustomerOtpResponse | null,
-    digits: string,
-    cleanName: string,
-    isDeveloperBypass: boolean
-  ) => {
-    if (res && onOtpAuthComplete) {
-      await onOtpAuthComplete(res);
-    }
-    await onLoginSuccess({phone: digits, name: cleanName, isDeveloperBypass});
-    setChangingNumber(false);
-  };
-
   const handleDeveloperLogin = async () => {
     setErrorMsg('');
     setSubmitting(true);
-    const cleanName = nameInput.trim() || 'S Spot Developer';
+    const cleanName = nameInput.trim() || 'Admin / Developer';
     try {
-      let res: VerifyCustomerOtpResponse | null = null;
-      try {
-        res = await directCustomerLogin({
-          phone: CARE_DEV_PHONE,
-          name: cleanName,
-          referralCode: referralInput.trim().toUpperCase() || undefined,
-          isDeveloperBypass: true,
-        });
-      } catch {
-        // Developer phone 9491954341 always signs in directly without restrictions
-        res = null;
-      }
-      await completeSession(res, CARE_DEV_PHONE, cleanName, true);
+      const record = await registerOrSignInCustomer({
+        name: cleanName,
+        phone: CARE_DEV_PHONE,
+        referralCode: referralInput.trim().toUpperCase(),
+      });
+      await onLoginSuccess({
+        phone: record.phone,
+        name: record.name,
+        isDeveloperBypass: true,
+        isNewAccount: false,
+      });
+      setChangingNumber(false);
     } catch (err) {
       setErrorMsg(mapAuthError(err));
     } finally {
@@ -146,19 +138,21 @@ export function CustomerLoginModal({
     setErrorMsg('');
     setSubmitting(true);
     try {
-      let res: VerifyCustomerOtpResponse | null = null;
-      try {
-        res = await directCustomerLogin({
-          phone: digits,
-          name: cleanName,
-          referralCode: referralInput.trim().toUpperCase() || undefined,
-        });
-      } catch (err) {
-        if (err instanceof Error && err.message && !err.message.includes('Failed to fetch')) {
-          throw err;
-        }
-      }
-      await completeSession(res, digits, cleanName, false);
+      const cleanRef = referralInput.trim().toUpperCase();
+      const record = await registerOrSignInCustomer({
+        name: cleanName,
+        phone: digits,
+        referralCode: cleanRef,
+      });
+      await onLoginSuccess({
+        phone: record.phone,
+        name: record.name,
+        isDeveloperBypass: Boolean(record.isDirectDeveloper),
+        coins: record.coins,
+        isNewAccount: Boolean(record.isNewAccount),
+        referralCode: record.referralCode || cleanRef,
+      });
+      setChangingNumber(false);
     } catch (err) {
       setErrorMsg(mapAuthError(err));
     } finally {
