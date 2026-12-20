@@ -89,7 +89,23 @@ export function CustomerLoginModal({
   }, [referralInput]);
 
   const mapAuthError = (err: unknown): string => {
-    if (err instanceof Error && err.message) return err.message;
+    if (err instanceof Error && err.message) {
+      const raw = err.message.trim();
+      const low = raw.toLowerCase();
+      if (low.includes('permission-denied') || low.includes('permission denied')) {
+        return lang === 'te'
+          ? 'సైన్ ఇన్ అనుమతి లోపం వచ్చింది. దయచేసి మళ్ళీ ప్రయత్నించండి.'
+          : 'Could not complete sign in right now. Please try again.';
+      }
+      if (low.includes('offline') || low.includes('unavailable') || low.includes('network')) {
+        return lang === 'te'
+          ? 'ఇంటర్నెట్ కనెక్షన్ తనిఖీ చేసి మళ్ళీ ప్రయత్నించండి.'
+          : 'Please check your internet connection and try again.';
+      }
+      if (!raw.startsWith('{') && !low.includes('request failed') && !low.includes('unexpected html')) {
+        return raw;
+      }
+    }
     return lang === 'te'
       ? 'సైన్ ఇన్ చేయలేకపోయాము. దయచేసి మళ్ళీ ప్రయత్నించండి.'
       : 'Could not sign in. Please try again.';

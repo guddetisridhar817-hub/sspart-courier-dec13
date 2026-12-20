@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import {translations} from '../i18n';
 import type {CustomerCoinsDashboard, Lang} from '../types';
-import {createCustomerInvite} from '../utils/coinsApi';
+import {createCustomerInvite, isApiUnavailableError} from '../utils/coinsApi';
 import {getCustomerReferralShareUrl} from '../utils/routing';
 import {GoldCoinStackIcon} from './CoinsPopupModal';
 
@@ -137,7 +137,15 @@ export function ReferralTrackingPage({
           : 'Invite recorded! Share your link via WhatsApp or Social Share.'
       );
     } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : 'Could not save invite');
+      if (isApiUnavailableError(err)) {
+        onNotify?.(
+          lang === 'te'
+            ? 'మీ రెఫరల్ లింక్‌ను నేరుగా WhatsApp లో షేర్ చేయండి!'
+            : 'Share your referral link directly on WhatsApp!'
+        );
+      } else {
+        onNotify?.(err instanceof Error ? err.message : 'Could not save invite');
+      }
     } finally {
       setSavingInvite(false);
     }

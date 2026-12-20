@@ -11,7 +11,38 @@ const DEFAULT_HEADERS = {
   'X-Requested-With': 'SSpotApp',
 };
 
+let backendApiUnavailable = false;
+
+export class ApiUnavailableError extends Error {
+  status: number;
+  constructor(message: string, status = 0) {
+    super(message);
+    this.name = 'ApiUnavailableError';
+    this.status = status;
+  }
+}
+
+export function isCoinsApiUnavailable(): boolean {
+  return backendApiUnavailable;
+}
+
+export function isApiUnavailableError(err: unknown): boolean {
+  if (err instanceof ApiUnavailableError) return true;
+  if (!(err instanceof Error)) return false;
+  const msg = err.message || '';
+  return (
+    msg.includes('(404)') ||
+    msg.includes('(405)') ||
+    msg.includes('Unexpected HTML response') ||
+    msg.includes('Failed to fetch') ||
+    msg.includes('NetworkError')
+  );
+}
+
 async function apiJson<T>(url: string, init: RequestInit = {}): Promise<T> {
+  if (backendApiUnavailable) {
+    throw new ApiUnavailableError('Backend API unavailable on static hosting', 405);
+  }
   const res = await fetch(url, {
     credentials: 'include',
     ...init,
@@ -22,8 +53,9 @@ async function apiJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   });
   const text = await res.text();
   const trimmed = text.trim();
-  if (trimmed.startsWith('<')) {
-    throw new Error(`Unexpected HTML response (${res.status})`);
+  if (res.status === 404 || res.status === 405 || trimmed.startsWith('<')) {
+    backendApiUnavailable = true;
+    throw new ApiUnavailableError(`Backend API unavailable (${res.status})`, res.status);
   }
   let data: Record<string, unknown> = {};
   try {

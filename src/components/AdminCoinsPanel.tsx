@@ -10,12 +10,26 @@ import {
   Settings,
   Users,
 } from 'lucide-react';
+import {collection, doc, getDoc, getDocs, limit, query} from 'firebase/firestore';
+import {addCustomerCoins} from '../customerAuth';
+import {CUSTOMERS_COLLECTION, db} from '../firebase';
 import type {AdminCoinsOverview, Lang} from '../types';
 import {
   adjustCustomerCoinsByAdmin,
   fetchAdminCoinsOverview,
+  isApiUnavailableError,
   updateAdminCoinSettings,
 } from '../utils/coinsApi';
+
+const DEFAULT_FALLBACK_SETTINGS = {
+  welcomeBonusCoins: 20,
+  referralRegCoins: 20,
+  firstDeliveryCoins: 40,
+  conversionCoins: 60,
+  conversionDiscountInr: 20,
+  referralEnabled: true,
+  updatedAt: '',
+};
 
 interface AdminCoinsPanelProps {
   lang: Lang;
@@ -27,6 +41,7 @@ export function AdminCoinsPanel({lang, onNotify}: AdminCoinsPanelProps) {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [phoneSearch, setPhoneSearch] = useState('');
+  const [usingFirestoreFallback, setUsingFirestoreFallback] = useState(false);
 
   // Manual Adjustment Form
   const [targetPhone, setTargetPhone] = useState('');
@@ -44,11 +59,67 @@ export function AdminCoinsPanel({lang, onNotify}: AdminCoinsPanelProps) {
   const [referralEnabled, setReferralEnabled] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
 
+  const loadFirestoreFallback = useCallback(async (search = '') => {
+    const q = query(collection(db, CUSTOMERS_COLLECTION), limit(200));
+    const snap = await getDocs(q);
+    const filter = search.trim().toLowerCase();
+    const accounts: AdminCoinsOverview['customers'] = [];
+    let totalActive = 0;
+
+    snap.forEach((d) => {
+      if (!/^[0-9]{10}$/.test(d.id)) return;
+      const data = d.data() as Record<string, unknown>;
+      const phone = typeof data.phone === 'string' && data.phone ? data.phone : d.id;
+      const name = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : 'Customer';
+      const balance = typeof data.coins === 'number' && Number.isFinite(data.coins) ? Math.max(0, Math.round(data.coins)) : 0;
+      const referralCode = typeof data.referralCode === 'string' ? data.referralCode : `SSP-${phone.slice(-4)}`;
+      if (filter && !phone.includes(filter) && !name.toLowerCase().includes(filter)) {
+        return;
+      }
+      totalActive += balance;
+      accounts.push({
+        id: d.id,
+        phone,
+        name,
+        referralCode,
+        referredByCustomerId: null,
+        referredByCode: null,
+        welcomeBonusCredited: Boolean(data.welcomeCoinsGranted),
+        firstDeliveryCompleted: false,
+        firstDeliveryRewardCredited: false,
+        walletBalance: balance,
+        totalEarned: balance,
+        totalRedeemed: 0,
+        createdAt: '',
+        updatedAt: '',
+        lastLoginAt: '',
+      });
+    });
+
+    const fallback: AdminCoinsOverview = {
+      settings: DEFAULT_FALLBACK_SETTINGS,
+      totals: {
+        totalCustomers: accounts.length,
+        totalCoinsIssued: totalActive,
+        totalCoinsRedeemed: 0,
+        totalActiveBalance: totalActive,
+        pendingReferrals: 0,
+        completedReferrals: 0,
+      },
+      customers: accounts,
+      referrals: [],
+      recentTransactions: [],
+    };
+    setUsingFirestoreFallback(true);
+    setOverview(fallback);
+  }, []);
+
   const loadOverview = useCallback(async (search = '') => {
     setLoading(true);
     setErrorMsg('');
     try {
       const data = await fetchAdminCoinsOverview(search);
+      setUsingFirestoreFallback(false);
       setOverview(data);
       setWelcomeBonus(String(data.settings.welcomeBonusCoins));
       setReferralRegCoins(String(data.settings.referralRegCoins));
@@ -57,11 +128,23 @@ export function AdminCoinsPanel({lang, onNotify}: AdminCoinsPanelProps) {
       setConversionInr(String(data.settings.conversionDiscountInr));
       setReferralEnabled(data.settings.referralEnabled);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to load Coins overview');
+      if (isApiUnavailableError(err)) {
+        try {
+          await loadFirestoreFallback(search);
+        } catch {
+          setErrorMsg(
+            lang === 'te'
+              ? 'కాయిన్స్ వివరాలు లోడ్ చేయలేకపోయాము.'
+              : 'Could not load coin accounts right now.'
+          );
+        }
+      } else {
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to load Coins overview');
+      }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [lang, loadFirestoreFallback]);
 
   useEffect(() => {
     void loadOverview();
@@ -82,12 +165,38 @@ export function AdminCoinsPanel({lang, onNotify}: AdminCoinsPanelProps) {
     setSubmittingAdjust(true);
     setErrorMsg('');
     try {
-      await adjustCustomerCoinsByAdmin({
-        phone: digits,
-        action: adjustAction,
-        amount: amt,
-        reason: adjustReason.trim(),
-      });
+      if (usingFirestoreFallback) {
+        const userRef = doc(db, CUSTOMERS_COLLECTION, digits);
+        const snap = await getDoc(userRef);
+        if (!snap.exists()) {
+          setErrorMsg(
+            lang === 'te'
+              ? 'ఈ మొబైల్ నంబర్‌తో కస్టమర్ ఖాతా లేదు.'
+              : 'No registered customer found with this phone number.'
+          );
+          return;
+        }
+        const currentCoins =
+          typeof snap.data()?.coins === 'number' && Number.isFinite(snap.data()?.coins)
+            ? Number(snap.data()?.coins)
+            : 0;
+        if (adjustAction === 'deduct' && currentCoins < amt) {
+          setErrorMsg(
+            lang === 'te'
+              ? `తగినన్ని కాయిన్స్ లేవు (ప్రస్తుత బ్యాలెన్స్: ${currentCoins}).`
+              : `Insufficient coins (current balance: ${currentCoins}).`
+          );
+          return;
+        }
+        await addCustomerCoins(digits, adjustAction === 'add' ? amt : -amt);
+      } else {
+        await adjustCustomerCoinsByAdmin({
+          phone: digits,
+          action: adjustAction,
+          amount: amt,
+          reason: adjustReason.trim(),
+        });
+      }
       setAdjustReason('');
       await loadOverview(phoneSearch);
       onNotify?.(
@@ -96,7 +205,15 @@ export function AdminCoinsPanel({lang, onNotify}: AdminCoinsPanelProps) {
           : 'Customer Coin balance updated!'
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not update coins');
+      if (isApiUnavailableError(err)) {
+        setErrorMsg(
+          lang === 'te'
+            ? 'లైవ్ సర్వర్ లేకపోవడంతో కాయిన్స్ అప్‌డేట్ చేయలేకపోయాము.'
+            : 'Could not update coins right now.'
+        );
+      } else {
+        setErrorMsg(err instanceof Error ? err.message : 'Could not update coins');
+      }
     } finally {
       setSubmittingAdjust(false);
     }
@@ -104,6 +221,14 @@ export function AdminCoinsPanel({lang, onNotify}: AdminCoinsPanelProps) {
 
   const handleSaveSettings = async (e: FormEvent) => {
     e.preventDefault();
+    if (usingFirestoreFallback) {
+      onNotify?.(
+        lang === 'te'
+          ? 'డిఫాల్ట్ కాయిన్స్ నియమాలు లైవ్‌లో ఉన్నాయి (20 వెల్‌కమ్ కాయిన్స్).'
+          : 'Default coin rewards are active (20 Welcome Coins on signup).'
+      );
+      return;
+    }
     setSavingSettings(true);
     setErrorMsg('');
     try {
@@ -122,7 +247,9 @@ export function AdminCoinsPanel({lang, onNotify}: AdminCoinsPanelProps) {
           : 'Coins & Referral settings updated!'
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save coin settings');
+      if (!isApiUnavailableError(err)) {
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to save coin settings');
+      }
     } finally {
       setSavingSettings(false);
     }

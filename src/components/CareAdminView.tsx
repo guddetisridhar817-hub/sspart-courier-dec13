@@ -43,10 +43,11 @@ import {
 } from 'lucide-react';
 import {CARE_PHONE} from '../constants';
 import {
-  careAdminServerLogin,
-  careAdminServerSetup,
-  fetchCareAdminStatus,
-} from '../utils/coinsApi';
+  getAdminAuthStatus,
+  isReadableAdminAuthError,
+  setupAdminPassword,
+  verifyAdminLogin,
+} from '../utils/adminAuth';
 import {translations} from '../i18n';
 import type {
   Booking,
@@ -241,7 +242,7 @@ export function CareAdminView({
   useEffect(() => {
     if (isCareAuthenticated) return;
     let active = true;
-    fetchCareAdminStatus()
+    getAdminAuthStatus()
       .then((res) => {
         if (active) setNeedsPasswordSetup(!res.hasPassword);
       })
@@ -340,9 +341,9 @@ export function CareAdminView({
       setLoginError('');
       try {
         if (needsPasswordSetup) {
-          await careAdminServerSetup(digits, passwordInput);
+          await setupAdminPassword(digits, passwordInput);
         } else {
-          await careAdminServerLogin(digits, passwordInput);
+          await verifyAdminLogin(digits, passwordInput);
         }
         if (onCareLogin(digits)) {
           setPhoneInput('');
@@ -362,9 +363,22 @@ export function CareAdminView({
               ? 'మొదటిసారి అడ్మిన్ పాస్‌వర్డ్ సెట్ చేయండి.'
               : 'Please create your admin password first.'
           );
+        } else if (msg.toLowerCase().includes('already configured')) {
+          setNeedsPasswordSetup(false);
+          setLoginError(
+            lang === 'te'
+              ? 'పాస్‌వర్డ్ ఇప్పటికే సెట్ చేయబడింది. దయచేసి సైన్ ఇన్ చేయండి.'
+              : 'Admin password is already set. Please sign in.'
+          );
+        } else if (msg.toLowerCase().includes('invalid phone number or password')) {
+          setLoginError(
+            lang === 'te'
+              ? 'తప్పు ఫోన్ నంబర్ లేదా పాస్‌వర్డ్.'
+              : 'Invalid phone number or password.'
+          );
         } else {
           setLoginError(
-            msg ||
+            isReadableAdminAuthError(err) ||
               (lang === 'te'
                 ? 'తప్పు ఫోన్ నంబర్ లేదా పాస్‌వర్డ్.'
                 : 'Invalid phone number or password.')
@@ -376,13 +390,23 @@ export function CareAdminView({
     };
 
     return (
-      <div className="max-w-lg mx-auto py-8">
-        <div className="bento-card p-6 sm:p-8 space-y-5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <BrandLogo className="w-13 h-13 ring-1 ring-slate-200 shadow-xs" />
-              <div className="min-w-0">
-                <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 truncate">
+      <div className="max-w-lg mx-auto py-6 sm:py-8">
+        <div className="bento-card p-5 sm:p-8 space-y-5">
+          <div className="space-y-4">
+            <div className="flex items-center justify-end">
+              <button
+                type="button"
+                onClick={onBackToCustomer}
+                className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                <span>{t.backToCustomer}</span>
+              </button>
+            </div>
+            <div className="flex items-start gap-3.5">
+              <BrandLogo className="w-13 h-13 ring-1 ring-slate-200 shadow-xs shrink-0" />
+              <div className="min-w-0 flex-1">
+                <h1 className="text-xl font-extrabold text-slate-900 leading-tight">
                   {needsPasswordSetup
                     ? lang === 'te'
                       ? 'అడ్మిన్ పాస్‌వర్డ్ సెట్ చేయండి'
@@ -391,8 +415,10 @@ export function CareAdminView({
                       ? 'అడ్మిన్ లాగిన్'
                       : 'Admin Login'}
                 </h1>
-                <p className="text-xs font-bold text-[#1D6FB8]">S Spot Courier - sspartcourier.online</p>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs font-bold text-[#1D6FB8] mt-0.5 break-words">
+                  S Spot Courier - sspartcourier.online
+                </p>
+                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
                   {needsPasswordSetup
                     ? lang === 'te'
                       ? 'మొదటిసారి ఫోన్ నంబర్ & కొత్త పాస్‌వర్డ్ సెట్ చేసుకోండి'
@@ -403,14 +429,6 @@ export function CareAdminView({
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={onBackToCustomer}
-              className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>{t.backToCustomer}</span>
-            </button>
           </div>
 
           {loginError && (

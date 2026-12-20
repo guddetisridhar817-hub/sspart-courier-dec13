@@ -312,12 +312,16 @@ export function HomeView({
                 onClick={() => handleAction('Courier')}
                 className="group text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-orange-300/90 flex flex-col justify-between gap-2.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
               >
-                <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-200/80 text-[#EA580C] flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
-                  <Package className="w-5 h-5" strokeWidth={2.2} />
+                <div className="h-10 w-[86px] sm:h-11 sm:w-[96px] rounded-xl bg-white border border-orange-200/80 overflow-hidden flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+                  <img
+                    src="/assets/aistudio/file_00000000bc988211a70b1309333298b1_3fc2ab53.png"
+                    alt="Courier and Delivery"
+                    className="w-full h-full object-contain"
+                  />
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
-                    {lang === 'te' ? 'కొరియర్ & పార్సెల్' : 'Courier & Parcel'}
+                    {lang === 'te' ? 'కొరియర్, పార్సెల్ & Delivery' : 'Courier, Parcel & Delivery'}
                   </p>
                   <p className="text-[11px] font-mono font-bold tabular-nums text-emerald-700 mt-1">
                     {lang === 'te' ? '₹30 / 3 కి.మీ' : '₹30 / 3 km'}
@@ -330,8 +334,12 @@ export function HomeView({
                 onClick={() => handleAction('AllTechnicians')}
                 className="group text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-orange-300/90 flex flex-col justify-between gap-2.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
               >
-                <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-200/80 text-[#EA580C] flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
-                  <Wrench className="w-5 h-5" strokeWidth={2.2} />
+                <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-white border border-orange-200/80 overflow-hidden flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+                  <img
+                    src="/assets/aistudio/file_000000007bfc82118815f6d571ca0320_c4a33f76.png"
+                    alt="Technician Booking"
+                    className="w-full h-full object-cover object-top"
+                  />
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">

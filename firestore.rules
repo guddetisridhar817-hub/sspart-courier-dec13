@@ -406,12 +406,23 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidAdminAuth(data) {
+      return data.keys().hasAll(['phone', 'passwordHash', 'updatedAt']) &&
+        data.keys().hasOnly(['phone', 'passwordHash', 'updatedAt']) &&
+        data.phone is string &&
+        data.phone == '9491954341' &&
+        data.passwordHash is string &&
+        data.passwordHash.matches('^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$') &&
+        data.updatedAt == request.time;
+    }
+
     match /settings/{settingId} {
-      allow get: if isValidId(settingId) && (settingId == 'appConfig' || settingId == 'rateCard');
+      allow get: if isValidId(settingId) && (settingId == 'appConfig' || settingId == 'rateCard' || settingId == 'adminAuth');
       allow list: if isAdmin();
       allow create: if isValidId(settingId) && (
         (settingId == 'appConfig' && isValidAppConfig(request.resource.data)) ||
-        (settingId == 'rateCard' && isValidRateCard(request.resource.data))
+        (settingId == 'rateCard' && isValidRateCard(request.resource.data)) ||
+        (settingId == 'adminAuth' && isValidAdminAuth(request.resource.data))
       );
       allow update: if isValidId(settingId) && (
         (settingId == 'appConfig' && isValidAppConfig(request.resource.data) && (

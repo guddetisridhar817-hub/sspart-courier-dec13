@@ -146,6 +146,8 @@ import {
   careAdminServerLogout,
   fetchMyCoinsDashboard,
   fetchPublicCoinSettings,
+  isApiUnavailableError,
+  isCoinsApiUnavailable,
   logoutCustomerSession,
   markCoinNotificationsRead,
   prepareBookingWithCoins,
@@ -487,7 +489,7 @@ export function App() {
 
   useEffect(() => {
     const custId = coinsDashboard?.customer?.id;
-    if (!custId || typeof EventSource === 'undefined') return;
+    if (!custId || typeof EventSource === 'undefined' || isCoinsApiUnavailable()) return;
     const es = new EventSource('/api/coins/stream', {withCredentials: true});
     const onCoinEvent = (evt: Event) => {
       try {
@@ -507,9 +509,14 @@ export function App() {
         // Ignore malformed SSE frame
       }
     };
+    const onStreamError = () => {
+      es.close();
+    };
     es.addEventListener('coin_event', onCoinEvent);
+    es.addEventListener('error', onStreamError);
     return () => {
       es.removeEventListener('coin_event', onCoinEvent);
+      es.removeEventListener('error', onStreamError);
       es.close();
     };
   }, [coinsDashboard?.customer?.id, lang, refreshCoinsDashboard, showToast]);
@@ -1693,10 +1700,12 @@ export function App() {
             );
           }
         } catch (prepErr) {
-          if (requestedRedeemCoins > 0) {
+          if (requestedRedeemCoins > 0 && !isApiUnavailableError(prepErr)) {
             throw prepErr;
           }
-          console.warn('Non-blocking coin order registration warning:', prepErr);
+          if (!isApiUnavailableError(prepErr)) {
+            console.warn('Non-blocking coin order registration warning:', prepErr);
+          }
         }
       }
 
@@ -3775,7 +3784,9 @@ export function App() {
     } catch {
       // Ignore storage errors
     }
-    void careAdminServerLogout().catch(() => {});
+    if (!isCoinsApiUnavailable()) {
+      void careAdminServerLogout().catch(() => {});
+    }
     playSoundEffect('logout');
   };
 

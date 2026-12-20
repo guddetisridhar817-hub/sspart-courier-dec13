@@ -1410,6 +1410,37 @@
         "updatedBy",
         "updatedAt"
       ]
+    },
+    "AdminAuth": {
+      "title": "AdminAuth",
+      "description": "Immutable salted PBKDF2-SHA256 admin credential document stored at /settings/adminAuth for phone 9491954341.",
+      "type": "object",
+      "properties": {
+        "phone": {
+          "type": "string",
+          "description": "10-digit admin mobile number (9491954341).",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^9491954341$"
+        },
+        "passwordHash": {
+          "type": "string",
+          "description": "Salted PBKDF2-SHA256 digest of the admin password.",
+          "minLength": 100,
+          "maxLength": 140,
+          "pattern": "^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the admin password hash was created."
+        }
+      },
+      "required": [
+        "phone",
+        "passwordHash",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1471,7 +1502,7 @@
       "schema": {
         "$ref": "#/entities/AppConfig"
       },
-      "description": "Global application settings documents (appConfig for feature flags, rateCard for live transport fare tiers)."
+      "description": "Global application settings documents (appConfig for feature flags, rateCard for live transport fare tiers, adminAuth for immutable salted PBKDF2 admin login hash)."
     }
   }
 }
