@@ -310,20 +310,20 @@ export function HomeView({
               <button
                 type="button"
                 onClick={() => handleAction('Courier')}
-                className="group text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-orange-300/90 flex flex-col justify-between gap-2.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+                className="group text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-orange-300/90 flex flex-col justify-end gap-1 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
               >
-                <div className="h-10 w-[86px] sm:h-11 sm:w-[96px] rounded-xl bg-white border border-orange-200/80 overflow-hidden flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+                <div className="h-[68px] w-full sm:h-[76px] rounded-xl bg-white border border-orange-200/70 overflow-hidden flex items-end justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
                   <img
                     src="/assets/aistudio/file_00000000bc988211a70b1309333298b1_3fc2ab53.png"
                     alt="Courier and Delivery"
-                    className="w-full h-full object-contain"
+                    className="w-full h-full object-contain object-bottom"
                   />
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
                     {lang === 'te' ? 'కొరియర్, పార్సెల్ & Delivery' : 'Courier, Parcel & Delivery'}
                   </p>
-                  <p className="text-[11px] font-mono font-bold tabular-nums text-emerald-700 mt-1">
+                  <p className="text-[11px] font-mono font-bold tabular-nums text-emerald-700 mt-0.5">
                     {lang === 'te' ? '₹30 / 3 కి.మీ' : '₹30 / 3 km'}
                   </p>
                 </div>
@@ -613,32 +613,9 @@ export function HomeView({
 
           <div
             className={`grid gap-3.5 sm:gap-4 ${
-              spotBikeRideEnabled ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2'
+              spotBikeRideEnabled ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
             }`}
           >
-            <button
-              type="button"
-              onClick={() => handleAction('Courier')}
-              className={`${
-                spotBikeRideEnabled ? 'col-span-2 sm:col-span-1' : 'col-span-1'
-              } group text-left bento-card bento-card-interactive rounded-2xl p-4 sm:p-5 hover:border-blue-300 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]`}
-            >
-              <div className="flex items-center justify-between gap-2 mb-3.5">
-                <div className="w-11 h-11 bg-gradient-to-br from-[#2563EB] to-indigo-600 rounded-2xl flex items-center justify-center text-white shadow-[0_8px_18px_-6px_rgba(37,99,235,0.5)] transition-transform duration-150 group-hover:scale-105">
-                  <Package className="w-5 h-5" strokeWidth={2.2} />
-                </div>
-                <span className="text-[11px] font-bold text-[#2563EB] whitespace-nowrap">
-                  {lang === 'te' ? 'ఇన్‌స్టంట్' : 'Instant'}
-                </span>
-              </div>
-              <div className="font-bold text-sm sm:text-base text-slate-900 leading-snug">
-                {lang === 'te' ? 'S Spot Courier · పార్సల్' : 'S Spot Courier'}
-              </div>
-              <div className="text-[11px] sm:text-xs text-slate-500 mt-1">
-                {lang === 'te' ? 'లైవ్ మ్యాప్‌తో తక్షణ డెలివరీ' : 'Instant delivery with live map'}
-              </div>
-            </button>
-
             {spotBikeRideEnabled && (
               <SpotBikeRideCard lang={lang} onClick={handleOpenSpotBikeRide} />
             )}
