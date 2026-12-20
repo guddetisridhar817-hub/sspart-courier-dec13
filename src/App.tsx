@@ -33,8 +33,11 @@ import {RatingModal} from './components/RatingModal';
 import {ReferralTrackingPage} from './components/ReferralTrackingPage';
 import {SpotCourierModal} from './components/SpotCourierModal';
 import {fetchActualRoadDistance} from './components/SpotCourierMapSection';
+import {FastSplashVideoPopup} from './components/SplashVideoPopup';
 import {TechniciansPage} from './components/TechniciansPage';
 import {
+  AUTO_DELIVERY_DEFAULT_DISTANCE_KM,
+  calculateAutoDeliveryFare,
   calculateBikeRideFare,
   calculateCourierFare,
   CARE_PHONE,
@@ -59,7 +62,6 @@ import {
 } from './constants';
 import {
   addDoc,
-  APP_CONFIG_DOC_ID,
   auth,
   BOOKING_EPOCH,
   BOOKINGS_COLLECTION,
@@ -90,7 +92,6 @@ import {
   serverTimestamp,
   SERVICE_CAPTAINS_COLLECTION,
   serviceCaptainToPartnerProfile,
-  SETTINGS_COLLECTION,
   SSPART_BOOKINGS_COLLECTION,
   SSPART_COURIER_DISPATCH_COLLECTION,
   SSPART_PARTNERS_COLLECTION,
@@ -101,6 +102,7 @@ import {
   where,
   writeBatch,
 } from './firebase';
+import {useCourierAppConfig} from './hooks/useCourierAppConfig';
 import {translations} from './i18n';
 import type {
   Booking,
@@ -118,6 +120,9 @@ import type {
   SavedAddress,
   ServiceCaptain,
   ServiceCaptainType,
+  AutoDeliveryFareBreakdown,
+  AutoDeliveryLoadSize,
+  AutoDeliveryScheduleMode,
   ServiceItem,
   UserProfile,
   ViewMode,
@@ -410,7 +415,7 @@ export function App() {
 
   const [pendingRefCode, setPendingRefCode] = useState<string>(() => captureIncomingReferralCode());
   const [publicCoinSettings, setPublicCoinSettings] = useState<CoinSettings>(DEFAULT_COIN_SETTINGS);
-  const [spotBikeRideEnabled, setSpotBikeRideEnabled] = useState<boolean>(false);
+  const {spotBikeRideEnabled, rateCard} = useCourierAppConfig();
   const [coinsDashboard, setCoinsDashboard] = useState<CustomerCoinsDashboard | null>(null);
   const [coinsLoading, setCoinsLoading] = useState(false);
   const [coinPopupQueue, setCoinPopupQueue] = useState<CoinPopupPayload[]>([]);
@@ -556,25 +561,25 @@ export function App() {
     }
   }, [bookings]);
 
+  const stripDataUrlDocs = (p: PartnerProfile): PartnerProfile => ({
+    ...p,
+    aadhaarDoc: p.aadhaarDoc?.startsWith('data:') ? undefined : p.aadhaarDoc,
+    licenseDoc: p.licenseDoc?.startsWith('data:') ? undefined : p.licenseDoc,
+    rcDoc: p.rcDoc?.startsWith('data:') ? undefined : p.rcDoc,
+    insuranceDoc: p.insuranceDoc?.startsWith('data:') ? undefined : p.insuranceDoc,
+    fitnessDoc: p.fitnessDoc?.startsWith('data:') ? undefined : p.fitnessDoc,
+    vehiclePhotoDoc: p.vehiclePhotoDoc?.startsWith('data:') ? undefined : p.vehiclePhotoDoc,
+    selfiePhotoDoc: p.selfiePhotoDoc?.startsWith('data:') ? undefined : p.selfiePhotoDoc,
+  });
+
   useEffect(() => {
     try {
-      const compactPartners = partners.map((p) => ({
-        ...p,
-        aadhaarDoc: p.aadhaarDoc?.startsWith('data:') ? undefined : p.aadhaarDoc,
-        licenseDoc: p.licenseDoc?.startsWith('data:') ? undefined : p.licenseDoc,
-      }));
+      const compactPartners = partners.map(stripDataUrlDocs);
       localStorage.setItem(STORAGE_KEYS.partners, JSON.stringify(compactPartners));
     } catch {
       // Ignore storage errors
     }
   }, [partners]);
-
-  useEffect(() => {
-    const splashTimer = window.setTimeout(() => {
-      setShowSplash(false);
-    }, 1400);
-    return () => window.clearTimeout(splashTimer);
-  }, []);
 
   useEffect(() => {
     if (showSplash || isDeliveryPortal || view === 'admin') return;
@@ -605,20 +610,6 @@ export function App() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId]);
-
-  useEffect(() => {
-    const configRef = doc(db, SETTINGS_COLLECTION, APP_CONFIG_DOC_ID);
-    const unsub = onSnapshot(
-      configRef,
-      (snap) => {
-        setSpotBikeRideEnabled(Boolean(snap.data()?.spotBikeRideEnabled));
-      },
-      (err) => {
-        console.warn('App config listener error:', err);
-      }
-    );
-    return () => unsub();
-  }, []);
 
   useEffect(() => {
     const qBookings = query(
@@ -732,12 +723,10 @@ export function App() {
           if (updated) {
             setPartnerSession(updated);
             try {
-              const compactSession = {
-                ...updated,
-                aadhaarDoc: updated.aadhaarDoc?.startsWith('data:') ? undefined : updated.aadhaarDoc,
-                licenseDoc: updated.licenseDoc?.startsWith('data:') ? undefined : updated.licenseDoc,
-              };
-              localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(compactSession));
+              localStorage.setItem(
+                STORAGE_KEYS.partnerSession,
+                JSON.stringify(stripDataUrlDocs(updated))
+              );
             } catch {
               // Ignore storage errors
             }
@@ -774,12 +763,10 @@ export function App() {
           if (updated) {
             setPartnerSession(updated);
             try {
-              const compactSession = {
-                ...updated,
-                aadhaarDoc: updated.aadhaarDoc?.startsWith('data:') ? undefined : updated.aadhaarDoc,
-                licenseDoc: updated.licenseDoc?.startsWith('data:') ? undefined : updated.licenseDoc,
-              };
-              localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(compactSession));
+              localStorage.setItem(
+                STORAGE_KEYS.partnerSession,
+                JSON.stringify(stripDataUrlDocs(updated))
+              );
             } catch {
               // Ignore storage errors
             }
@@ -1973,6 +1960,233 @@ export function App() {
     [clientId, lang, showToast, userProfile]
   );
 
+  const handleAutoDeliveryBooking = useCallback(
+    async (input: {
+      customerName: string;
+      pickup: string;
+      drop: string;
+      goodsCategory: string;
+      loadSize: AutoDeliveryLoadSize;
+      helperNeeded: boolean;
+      scheduleMode: AutoDeliveryScheduleMode;
+      scheduledAt?: string;
+      senderPhone: string;
+      receiverPhone: string;
+      distanceKm: number;
+      isEstimatedDistance: boolean;
+      fareBreakdown: AutoDeliveryFareBreakdown;
+      notes?: string;
+    }): Promise<{ok: boolean; booking?: Booking; error?: string}> => {
+      const cleanPickup = input.pickup.trim();
+      const cleanDrop = input.drop.trim();
+      const cleanSenderPhone = input.senderPhone.replace(/\D/g, '').slice(-10);
+      const cleanReceiverPhone = input.receiverPhone.replace(/\D/g, '').slice(-10);
+      const cleanCustomerName =
+        input.customerName.trim() ||
+        userProfile.name.trim() ||
+        (lang === 'te' ? 'గూడ్స్ ఆటో కస్టమర్' : 'Goods Auto Customer');
+
+      if (!cleanPickup || !cleanDrop) {
+        return {
+          ok: false,
+          error:
+            lang === 'te'
+              ? 'దయచేసి పికప్ మరియు డ్రాప్ లొకేషన్లు నమోదు చేయండి.'
+              : 'Please enter both pickup and drop locations.',
+        };
+      }
+      if (cleanSenderPhone.length !== 10 || cleanReceiverPhone.length !== 10) {
+        return {
+          ok: false,
+          error:
+            lang === 'te'
+              ? 'దయచేసి సరైన 10 అంకెల సెండర్ మరియు రిసీవర్ ఫోన్ నంబర్లు ఇవ్వండి.'
+              : 'Please enter valid 10-digit sender and receiver phone numbers.',
+        };
+      }
+      if (input.scheduleMode === 'scheduled' && !input.scheduledAt?.trim()) {
+        return {
+          ok: false,
+          error:
+            lang === 'te'
+              ? 'దయచేసి షెడ్యూల్ తేదీ మరియు సమయం ఎంచుకోండి.'
+              : 'Please choose a pickup date and time.',
+        };
+      }
+
+      const pickupCoord = tryResolveLocalityCoord(cleanPickup);
+      const dropCoord = tryResolveLocalityCoord(cleanDrop);
+      const distanceKm =
+        Number.isFinite(input.distanceKm) && input.distanceKm > 0
+          ? Math.max(1, Math.min(200, Math.round(input.distanceKm * 10) / 10))
+          : AUTO_DELIVERY_DEFAULT_DISTANCE_KM;
+      const fareBreakdown = calculateAutoDeliveryFare({
+        distanceKm,
+        loadSize: input.loadSize,
+        helperNeeded: input.helperNeeded,
+        isEstimatedDistance: input.isEstimatedDistance,
+        rateCard,
+      });
+
+      const bookingRef = doc(collection(db, SSPART_BOOKINGS_COLLECTION));
+      const legacyBookingRef = doc(db, BOOKINGS_COLLECTION, bookingRef.id);
+      const dispatchRef = doc(collection(db, SSPART_COURIER_DISPATCH_COLLECTION));
+      const nextOrderNumber = Math.floor(1000 + Math.random() * 9000);
+      const trackingId = `SSP-${nextOrderNumber}`;
+      const pickupOtp = generateOtp();
+      const timeLabel = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+      const createdAtLabel = `Today, ${timeLabel}`;
+      const combinedAddress = `${cleanPickup} -> ${cleanDrop}`;
+      const timeSlotLabel =
+        input.scheduleMode === 'scheduled' && input.scheduledAt?.trim()
+          ? `scheduled: ${input.scheduledAt.trim()}`
+          : 'now';
+      const summaryNote = [
+        input.goodsCategory,
+        `Load: ${input.loadSize}`,
+        input.helperNeeded ? 'Helper: Yes' : 'Helper: No',
+        `Rcv: ${cleanReceiverPhone}`,
+        input.notes?.trim() ? input.notes.trim() : '',
+      ]
+        .filter(Boolean)
+        .join(' | ');
+
+      setIsSubmittingBooking(true);
+      try {
+        const bookingInput = {
+          orderNumber: nextOrderNumber,
+          bookingId: bookingRef.id,
+          trackingId,
+          serviceId: 'auto_delivery',
+          serviceType: 'auto_delivery',
+          serviceTe: 'గూడ్స్ ఆటో ట్రాలీ',
+          serviceEn: 'Goods Auto Trolley',
+          customer: cleanCustomerName,
+          phone: cleanSenderPhone,
+          senderPhone: cleanSenderPhone,
+          receiverPhone: cleanReceiverPhone,
+          address: combinedAddress,
+          pickupLocality: cleanPickup,
+          dropLocality: cleanDrop,
+          pickupLat: pickupCoord?.lat,
+          pickupLng: pickupCoord?.lng,
+          dropLat: dropCoord?.lat,
+          dropLng: dropCoord?.lng,
+          pickupOtp,
+          courierMode: 'SpotDelivery' as const,
+          distanceKm: fareBreakdown.distanceKm,
+          estimatedAmount: fareBreakdown.totalFare,
+          fareBreakdown,
+          goodsCategory: input.goodsCategory,
+          loadSize: input.loadSize,
+          helperNeeded: input.helperNeeded,
+          scheduleMode: input.scheduleMode,
+          scheduledAt: input.scheduleMode === 'scheduled' ? input.scheduledAt?.trim() : undefined,
+          timeSlot: timeSlotLabel,
+          notes: summaryNote,
+          type: 'courier' as const,
+          createdAtLabel,
+        };
+
+        const batch = writeBatch(db);
+        batch.set(legacyBookingRef, buildLegacyBookingPayload(bookingRef.id, bookingInput, clientId));
+        batch.set(bookingRef, buildBookingPayload(bookingInput, clientId));
+        batch.set(
+          dispatchRef,
+          buildDispatchPayload(bookingRef.id, bookingInput, clientId, dispatchRef.id)
+        );
+        await batch.commit();
+
+        const nextProfile: UserProfile = {
+          ...userProfile,
+          name: userProfile.name.trim() || cleanCustomerName,
+          phone: userProfile.phone.trim() || cleanSenderPhone,
+        };
+        setUserProfile(nextProfile);
+
+        void syncCustomerDirectory({
+          docId: clientId,
+          name: nextProfile.name,
+          phone: cleanSenderPhone,
+          email: nextProfile.email,
+          location: cleanPickup,
+          pickupAddress: cleanPickup,
+          lat: pickupCoord?.lat,
+          lng: pickupCoord?.lng,
+          source: 'booking',
+          createdAtLabel,
+        });
+
+        const localConfirmed: Booking = {
+          id: nextOrderNumber,
+          docId: bookingRef.id,
+          bookingId: bookingRef.id,
+          trackingId,
+          orderNumber: nextOrderNumber,
+          ownerUid: clientId,
+          serviceId: 'auto_delivery',
+          serviceType: 'auto_delivery',
+          serviceTe: 'గూడ్స్ ఆటో ట్రాలీ',
+          serviceEn: 'Goods Auto Trolley',
+          customer: cleanCustomerName,
+          customerName: cleanCustomerName,
+          phone: cleanSenderPhone,
+          customerPhone: cleanSenderPhone,
+          senderPhone: cleanSenderPhone,
+          receiverPhone: cleanReceiverPhone,
+          address: combinedAddress,
+          pickup: cleanPickup,
+          drop: cleanDrop,
+          pickupLocality: cleanPickup,
+          dropLocality: cleanDrop,
+          pickupLat: pickupCoord?.lat,
+          pickupLng: pickupCoord?.lng,
+          dropLat: dropCoord?.lat,
+          dropLng: dropCoord?.lng,
+          pickupOtp,
+          courierMode: 'SpotDelivery',
+          distanceKm: fareBreakdown.distanceKm,
+          estimatedAmount: fareBreakdown.totalFare,
+          fare: fareBreakdown.totalFare,
+          fareBreakdown,
+          goodsCategory: input.goodsCategory,
+          loadSize: input.loadSize,
+          helperNeeded: input.helperNeeded,
+          scheduleMode: input.scheduleMode,
+          scheduledAt: input.scheduleMode === 'scheduled' ? input.scheduledAt?.trim() : undefined,
+          timeSlot: timeSlotLabel,
+          notes: summaryNote,
+          type: 'courier',
+          status: 'pending',
+          createdAtLabel,
+          createdAtMs: Date.now(),
+          bookingEpoch: BOOKING_EPOCH,
+        };
+
+        setLastConfirmedBooking(localConfirmed);
+        playSoundEffect('success');
+        showToast(
+          lang === 'te'
+            ? `గూడ్స్ ఆటో ట్రాలీ బుకింగ్ #${trackingId} సేవ్ చేయబడింది!`
+            : `Goods Auto Trolley booking #${trackingId} saved!`
+        );
+        return {ok: true, booking: localConfirmed};
+      } catch (err) {
+        console.error('Auto delivery booking error:', err);
+        const msg =
+          err instanceof Error
+            ? err.message
+            : lang === 'te'
+              ? 'బుకింగ్ సేవ్ చేయడంలో సమస్య వచ్చింది. మళ్లీ ప్రయత్నించండి.'
+              : 'Could not save your booking. Please try again.';
+        return {ok: false, error: msg};
+      } finally {
+        setIsSubmittingBooking(false);
+      }
+    },
+    [clientId, lang, rateCard, showToast, userProfile]
+  );
+
   const commitLifecycleUpdate = async (
     targetBookingId: string,
     targetDispatchDocId: string | undefined,
@@ -2475,6 +2689,11 @@ export function App() {
     houseAddress: string;
     aadhaarFile: PreparedKycDocument;
     licenseFile: PreparedKycDocument;
+    rcFile: PreparedKycDocument;
+    insuranceFile: PreparedKycDocument;
+    fitnessFile: PreparedKycDocument;
+    vehiclePhotoFile: PreparedKycDocument;
+    selfiePhotoFile: PreparedKycDocument;
     password: string;
   }): Promise<{ok: boolean; partner?: PartnerProfile; error?: string}> => {
     setIsSubmittingPartner(true);
@@ -2494,9 +2713,23 @@ export function App() {
       }
 
       const riderUid = `rider_${cleanPhone}`;
-      const [aadhaarUpload, licenseUpload, passwordHash] = await Promise.all([
+      const [
+        aadhaarUpload,
+        licenseUpload,
+        rcUpload,
+        insuranceUpload,
+        fitnessUpload,
+        vehiclePhotoUpload,
+        selfiePhotoUpload,
+        passwordHash,
+      ] = await Promise.all([
         uploadKycDocument('partners', riderUid, 'aadhaar', payload.aadhaarFile),
         uploadKycDocument('partners', riderUid, 'license', payload.licenseFile),
+        uploadKycDocument('partners', riderUid, 'rc', payload.rcFile),
+        uploadKycDocument('partners', riderUid, 'insurance', payload.insuranceFile),
+        uploadKycDocument('partners', riderUid, 'fitness', payload.fitnessFile),
+        uploadKycDocument('partners', riderUid, 'vehiclePhoto', payload.vehiclePhotoFile),
+        uploadKycDocument('partners', riderUid, 'selfiePhoto', payload.selfiePhotoFile),
         hashPartnerPassword(payload.password),
       ]);
 
@@ -2510,8 +2743,16 @@ export function App() {
         houseAddress: payload.houseAddress,
         aadhaarDoc: aadhaarUpload.url,
         licenseDoc: licenseUpload.url,
+        rcDoc: rcUpload.url,
+        insuranceDoc: insuranceUpload.url,
+        fitnessDoc: fitnessUpload.url,
+        vehiclePhotoDoc: vehiclePhotoUpload.url,
+        selfiePhotoDoc: selfiePhotoUpload.url,
         aadhaarDocType: aadhaarUpload.docType,
         licenseDocType: licenseUpload.docType,
+        rcDocType: rcUpload.docType,
+        insuranceDocType: insuranceUpload.docType,
+        fitnessDocType: fitnessUpload.docType,
         passwordHash,
       });
 
@@ -2528,8 +2769,19 @@ export function App() {
         houseAddress: firestoreData.houseAddress,
         aadhaarDoc: firestoreData.aadhaarDoc,
         licenseDoc: firestoreData.licenseDoc,
+        rcDoc: firestoreData.rcDoc,
+        insuranceDoc: firestoreData.insuranceDoc,
+        fitnessDoc: firestoreData.fitnessDoc,
+        vehiclePhotoDoc: firestoreData.vehiclePhotoDoc,
+        selfiePhotoDoc: firestoreData.selfiePhotoDoc,
         aadhaarDocType: firestoreData.aadhaarDocType,
         licenseDocType: firestoreData.licenseDocType,
+        rcDocType: firestoreData.rcDocType,
+        insuranceDocType: firestoreData.insuranceDocType,
+        fitnessDocType: firestoreData.fitnessDocType,
+        vehiclePhotoDocType: 'image',
+        selfiePhotoDocType: 'image',
+        rejectionReason: '',
         passwordHash,
         status: 'pending',
         isOnline: false,
@@ -2540,17 +2792,19 @@ export function App() {
       setPartners((prev) => [created, ...prev.filter((p) => p.uid !== created.uid)]);
       setPartnerSession(created);
       try {
-        const compactSession = {
-          ...created,
-          aadhaarDoc: created.aadhaarDoc?.startsWith('data:') ? undefined : created.aadhaarDoc,
-          licenseDoc: created.licenseDoc?.startsWith('data:') ? undefined : created.licenseDoc,
-        };
-        localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(compactSession));
+        localStorage.setItem(
+          STORAGE_KEYS.partnerSession,
+          JSON.stringify(stripDataUrlDocs(created))
+        );
         localStorage.setItem(STORAGE_KEYS.partnerDocId, ref.id);
       } catch {
         // Ignore storage errors
       }
-      showToast(t.partnerRegistrationPendingToast);
+      showToast(
+        lang === 'te'
+          ? 'రిజిస్ట్రేషన్ పూర్తయింది! Customer Care వెరిఫికేషన్ తర్వాత మీకు Approval వస్తుంది.'
+          : t.partnerRegistrationPendingToast
+      );
       return {ok: true, partner: created};
     } catch (err) {
       console.error('Partner registration Firestore error:', err);
@@ -2980,15 +3234,35 @@ export function App() {
         return {ok: false, error: t.partnerInvalidCredentialsError};
       }
 
+      if (matched.status === 'pending') {
+        return {
+          ok: false,
+          error:
+            lang === 'te'
+              ? 'మీ డాక్యుమెంట్లు ఇంకా Customer Care వెరిఫికేషన్‌లో ఉన్నాయి. Approval వచ్చాక లాగిన్ అవ్వండి.'
+              : 'Your documents are still under Customer Care verification. Please log in after approval.',
+        };
+      }
+
+      if (matched.status === 'rejected') {
+        const reason = matched.rejectionReason?.trim() || (lang === 'te' ? 'డాక్యుమెంట్లు స్పష్టంగా లేవు.' : 'Documents unclear.');
+        return {
+          ok: false,
+          error:
+            lang === 'te'
+              ? `మీ అప్లికేషన్ రిజెక్ట్ చేయబడింది. కారణం: ${reason}`
+              : `Your application was rejected. Reason: ${reason}`,
+        };
+      }
+
       const targetCollection =
         matched.role === 'technician' || matched.partnerId.toUpperCase().startsWith('TECH-')
           ? SSPART_TECHNICIANS_COLLECTION
           : SSPART_PARTNERS_COLLECTION;
 
-      const sessionObj: PartnerProfile =
-        matched.status === 'approved' ? {...matched, isOnline: true} : matched;
+      const sessionObj: PartnerProfile = {...matched, isOnline: true};
 
-      if (matched.status === 'approved' && matched.docId) {
+      if (matched.docId) {
         void updateDoc(doc(db, targetCollection, matched.docId), {
           isOnline: true,
           updatedAt: serverTimestamp(),
@@ -2998,15 +3272,16 @@ export function App() {
       setPartnerSession(sessionObj);
       if (view === 'tech-register') setView('partner');
       try {
-        localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(sessionObj));
+        localStorage.setItem(
+          STORAGE_KEYS.partnerSession,
+          JSON.stringify(stripDataUrlDocs(sessionObj))
+        );
         if (sessionObj.docId) localStorage.setItem(STORAGE_KEYS.partnerDocId, sessionObj.docId);
       } catch {
         // Ignore storage errors
       }
-      if (matched.status === 'approved') {
-        void requestAlertPermissions();
-        void enableDriverScreenKeepAwake();
-      }
+      void requestAlertPermissions();
+      void enableDriverScreenKeepAwake();
       playSoundEffect('login');
       return {ok: true, partner: sessionObj};
     } catch (err) {
@@ -3444,19 +3719,36 @@ export function App() {
     playSoundEffect('logout');
   };
 
-  const handleUpdatePartnerStatus = async (uid: string, status: 'approved' | 'rejected') => {
+  const handleUpdatePartnerStatus = async (
+    uid: string,
+    status: 'approved' | 'rejected',
+    rejectionReason?: string
+  ) => {
+    const cleanReason =
+      status === 'approved'
+        ? ''
+        : (rejectionReason?.trim() || 'Documents unclear').slice(0, 400);
     const target = partners.find(
       (p) => Boolean(p && typeof p === 'object') && (p?.uid === uid || p?.docId === uid)
     );
     setPartners((prev) =>
       prev.map((p) =>
-        p && typeof p === 'object' && (p?.uid === uid || p?.docId === uid) ? {...p, status} : p
+        p && typeof p === 'object' && (p?.uid === uid || p?.docId === uid)
+          ? {
+              ...p,
+              status,
+              rejectionReason: cleanReason,
+              ...(status === 'rejected' ? {isOnline: false} : {}),
+            }
+          : p
       )
     );
     if (target?.docId) {
       try {
         await updateDoc(doc(db, SSPART_PARTNERS_COLLECTION, target.docId), {
           status,
+          rejectionReason: cleanReason,
+          ...(status === 'rejected' ? {isOnline: false} : {}),
           updatedAt: serverTimestamp(),
         });
       } catch (err) {
@@ -3565,18 +3857,7 @@ export function App() {
   return (
     <div className="min-h-screen w-full max-w-full min-w-0 overflow-x-clip bg-[#0B1120] bg-gradient-to-b from-[#0B1120] via-[#0F172A] to-[#111C35] text-slate-50 flex flex-col">
       {showSplash && (
-        <div
-          onClick={() => setShowSplash(false)}
-          className="fixed inset-0 z-[10000] bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] flex flex-col items-center justify-center p-6 text-white cursor-pointer"
-        >
-          <BrandLogo className="w-24 h-24 sm:w-28 sm:h-28 ring-4 ring-[#FACC15]/90 shadow-[0_24px_60px_-10px_rgba(250,204,21,0.4)] animate-pulse" />
-          <h1 className="mt-5 text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-            S Spot Courier
-          </h1>
-          <p className="mt-1.5 text-xs sm:text-sm font-semibold text-[#FDE047]">
-            sspartcourier.online · Hyderabad
-          </p>
-        </div>
+        <FastSplashVideoPopup onFinish={() => setShowSplash(false)} />
       )}
 
       {showCelebration && !showSplash && (
@@ -3866,6 +4147,7 @@ export function App() {
                 lang={lang}
                 loggedInPhone={loggedInPhone}
                 spotBikeRideEnabled={spotBikeRideEnabled}
+                rateCard={rateCard}
                 coinsBalance={coinsDashboard?.wallet?.balance ?? 0}
                 referralCode={coinsDashboard?.customer?.referralCode ?? ''}
                 welcomeBonusCoins={
@@ -3902,6 +4184,8 @@ export function App() {
                 onOpenLogin={() => setView('login')}
                 onOpenCoinsWallet={() => setView('coins')}
                 onOpenReferrals={() => setView('referrals')}
+                defaultName={userProfile.name}
+                onSubmitAutoDelivery={handleAutoDeliveryBooking}
                 onSubmitDirectBikeRide={handleDirectBikeRideBooking}
                 onCancelBikeRide={(id, docId, meta) =>
                   handleUpdateStatus(id, 'cancelled', docId, meta)
@@ -4044,7 +4328,9 @@ export function App() {
                 onTestAlert={handleTestAlert}
                 onStopRingtone={handleStopRingtone}
                 onUpdateStatus={(id, status, docId) => void handleUpdateStatus(id, status, docId)}
-                onUpdatePartnerStatus={(uid, status) => void handleUpdatePartnerStatus(uid, status)}
+                onUpdatePartnerStatus={(uid, status, reason) =>
+                  void handleUpdatePartnerStatus(uid, status, reason)
+                }
                 onUpdateTechnicianStatus={(uid, status) => void handleUpdateTechnicianStatus(uid, status)}
                 onUpdateServiceCaptainStatus={(uid, status) =>
                   void handleUpdateServiceCaptainStatus(uid, status)

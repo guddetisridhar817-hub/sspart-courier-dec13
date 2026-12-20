@@ -382,6 +382,49 @@
         "bookingEpoch": {
           "type": "number",
           "description": "Production booking stream epoch separating fresh live bookings from cleared legacy test bookings."
+        },
+        "serviceType": {
+          "type": "string",
+          "description": "Service subtype identifier (e.g. auto_delivery for Goods Auto Trolley).",
+          "maxLength": 40
+        },
+        "goodsCategory": {
+          "type": "string",
+          "description": "Category of goods being transported for Goods Auto Trolley bookings.",
+          "maxLength": 80
+        },
+        "loadSize": {
+          "type": "string",
+          "description": "Selected load size tier for Goods Auto Trolley.",
+          "enum": ["small", "medium", "full"]
+        },
+        "helperNeeded": {
+          "type": "boolean",
+          "description": "Whether a loading/unloading helper was requested."
+        },
+        "scheduleMode": {
+          "type": "string",
+          "description": "Immediate (now) or scheduled booking mode.",
+          "enum": ["now", "scheduled"]
+        },
+        "scheduledAt": {
+          "type": "string",
+          "description": "Requested date and time label when scheduleMode is scheduled.",
+          "maxLength": 60
+        },
+        "senderPhone": {
+          "type": "string",
+          "description": "10-digit sender contact number.",
+          "maxLength": 15
+        },
+        "receiverPhone": {
+          "type": "string",
+          "description": "10-digit receiver contact number.",
+          "maxLength": 15
+        },
+        "fareBreakdown": {
+          "type": "object",
+          "description": "Itemized Goods Auto Trolley fare breakdown (baseFare, distanceCharge, loadSurcharge, helperCharge, totalFare)."
         }
       },
       "required": [
@@ -546,6 +589,15 @@
         "ratedAt": { "type": "string", "format": "date-time" },
         "createdAtLabel": { "type": "string", "maxLength": 60 },
         "bookingEpoch": { "type": "integer" },
+        "serviceType": { "type": "string", "maxLength": 40 },
+        "goodsCategory": { "type": "string", "maxLength": 80 },
+        "loadSize": { "type": "string", "enum": ["small", "medium", "full"] },
+        "helperNeeded": { "type": "boolean" },
+        "scheduleMode": { "type": "string", "enum": ["now", "scheduled"] },
+        "scheduledAt": { "type": "string", "maxLength": 60 },
+        "senderPhone": { "type": "string", "maxLength": 15 },
+        "receiverPhone": { "type": "string", "maxLength": 15 },
+        "fareBreakdown": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -626,6 +678,26 @@
           "type": "string",
           "description": "Permanent Firebase Storage URL or compressed data URL for Driving License (image/PDF)."
         },
+        "rcDoc": {
+          "type": "string",
+          "description": "Permanent Firebase Storage URL or compressed data URL for RC Copy (image/PDF)."
+        },
+        "insuranceDoc": {
+          "type": "string",
+          "description": "Permanent Firebase Storage URL or compressed data URL for Vehicle Insurance (image/PDF)."
+        },
+        "fitnessDoc": {
+          "type": "string",
+          "description": "Permanent Firebase Storage URL or compressed data URL for Fitness Certificate (image/PDF)."
+        },
+        "vehiclePhotoDoc": {
+          "type": "string",
+          "description": "Permanent Firebase Storage URL or compressed data URL for Vehicle Photo (image)."
+        },
+        "selfiePhotoDoc": {
+          "type": "string",
+          "description": "Permanent Firebase Storage URL or compressed data URL for Partner Selfie Photo (image)."
+        },
         "aadhaarDocType": {
           "type": "string",
           "enum": ["image", "pdf"]
@@ -633,6 +705,31 @@
         "licenseDocType": {
           "type": "string",
           "enum": ["image", "pdf"]
+        },
+        "rcDocType": {
+          "type": "string",
+          "enum": ["image", "pdf"]
+        },
+        "insuranceDocType": {
+          "type": "string",
+          "enum": ["image", "pdf"]
+        },
+        "fitnessDocType": {
+          "type": "string",
+          "enum": ["image", "pdf"]
+        },
+        "vehiclePhotoDocType": {
+          "type": "string",
+          "enum": ["image"]
+        },
+        "selfiePhotoDocType": {
+          "type": "string",
+          "enum": ["image"]
+        },
+        "rejectionReason": {
+          "type": "string",
+          "description": "Optional reason provided by Customer Care when rejecting partner documents.",
+          "maxLength": 400
         },
         "passwordHash": {
           "type": "string",
@@ -685,6 +782,11 @@
         "houseAddress",
         "aadhaarDoc",
         "licenseDoc",
+        "rcDoc",
+        "insuranceDoc",
+        "fitnessDoc",
+        "vehiclePhotoDoc",
+        "selfiePhotoDoc",
         "passwordHash",
         "status",
         "createdAt",
@@ -1257,6 +1359,39 @@
         "updatedBy",
         "updatedAt"
       ]
+    },
+    "RateCardConfig": {
+      "title": "RateCardConfig",
+      "description": "Live transport fare tiers (smallTrolley and bigTruck) managed by Admin (9491954341) at /settings/rateCard.",
+      "type": "object",
+      "properties": {
+        "smallTrolley": {
+          "type": "object",
+          "description": "Pricing tier for small/medium goods auto trolley (baseFare, baseKm, perKm, extraCharge)."
+        },
+        "bigTruck": {
+          "type": "object",
+          "description": "Pricing tier for big truck / full load transport (baseFare, baseKm, perKm, extraCharge)."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "10-digit admin mobile number updating the rate card.",
+          "minLength": 10,
+          "maxLength": 15,
+          "pattern": "^[0-9]{10,15}$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated last update timestamp."
+        }
+      },
+      "required": [
+        "smallTrolley",
+        "bigTruck",
+        "updatedBy",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1318,7 +1453,7 @@
       "schema": {
         "$ref": "#/entities/AppConfig"
       },
-      "description": "Global application settings document (appConfig) controlling customer feature visibility flags."
+      "description": "Global application settings documents (appConfig for feature flags, rateCard for live transport fare tiers)."
     }
   }
 }

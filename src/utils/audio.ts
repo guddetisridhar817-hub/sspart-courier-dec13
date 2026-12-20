@@ -98,7 +98,7 @@ export function showBrowserNotification(title: string, body: string) {
     try {
       new Notification(title, {
         body,
-        icon: '/assets/aistudio/file_0000000068c88211a2fe9429e85bc7a7_a154461b.png',
+        icon: '/assets/sspot_logo.png',
       });
     } catch {
       // Ignore notification errors in restricted contexts

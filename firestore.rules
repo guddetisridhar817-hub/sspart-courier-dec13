@@ -147,8 +147,29 @@ service cloud.firestore {
         request.resource.data.licenseDoc is string &&
         request.resource.data.licenseDoc.size() >= 10 &&
         request.resource.data.licenseDoc.size() <= 380000 &&
+        request.resource.data.rcDoc is string &&
+        request.resource.data.rcDoc.size() >= 10 &&
+        request.resource.data.rcDoc.size() <= 380000 &&
+        request.resource.data.insuranceDoc is string &&
+        request.resource.data.insuranceDoc.size() >= 10 &&
+        request.resource.data.insuranceDoc.size() <= 380000 &&
+        request.resource.data.fitnessDoc is string &&
+        request.resource.data.fitnessDoc.size() >= 10 &&
+        request.resource.data.fitnessDoc.size() <= 380000 &&
+        request.resource.data.vehiclePhotoDoc is string &&
+        request.resource.data.vehiclePhotoDoc.size() >= 10 &&
+        request.resource.data.vehiclePhotoDoc.size() <= 380000 &&
+        request.resource.data.selfiePhotoDoc is string &&
+        request.resource.data.selfiePhotoDoc.size() >= 10 &&
+        request.resource.data.selfiePhotoDoc.size() <= 380000 &&
         (!('aadhaarDocType' in request.resource.data) || request.resource.data.aadhaarDocType in ['image', 'pdf']) &&
         (!('licenseDocType' in request.resource.data) || request.resource.data.licenseDocType in ['image', 'pdf']) &&
+        (!('rcDocType' in request.resource.data) || request.resource.data.rcDocType in ['image', 'pdf']) &&
+        (!('insuranceDocType' in request.resource.data) || request.resource.data.insuranceDocType in ['image', 'pdf']) &&
+        (!('fitnessDocType' in request.resource.data) || request.resource.data.fitnessDocType in ['image', 'pdf']) &&
+        (!('vehiclePhotoDocType' in request.resource.data) || request.resource.data.vehiclePhotoDocType == 'image') &&
+        (!('selfiePhotoDocType' in request.resource.data) || request.resource.data.selfiePhotoDocType == 'image') &&
+        (!('rejectionReason' in request.resource.data) || (request.resource.data.rejectionReason is string && request.resource.data.rejectionReason.size() <= 400)) &&
         request.resource.data.passwordHash is string &&
         request.resource.data.passwordHash.matches('^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$') &&
         request.resource.data.status == 'pending' &&
@@ -162,7 +183,8 @@ service cloud.firestore {
           (
             request.resource.data.passwordHash == resource.data.passwordHash &&
             request.resource.data.status in ['pending', 'approved', 'rejected'] &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isOnline', 'updatedAt'])
+            (!('rejectionReason' in request.resource.data) || (request.resource.data.rejectionReason is string && request.resource.data.rejectionReason.size() <= 400)) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isOnline', 'rejectionReason', 'updatedAt'])
           ) ||
           (
             request.resource.data.passwordHash == resource.data.passwordHash &&
@@ -325,22 +347,53 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidRateTier(tier) {
+      return tier is map &&
+        tier.keys().hasAll(['baseFare', 'baseKm', 'perKm', 'extraCharge']) &&
+        tier.keys().hasOnly(['baseFare', 'baseKm', 'perKm', 'extraCharge']) &&
+        tier.baseFare is number && tier.baseFare >= 0 && tier.baseFare <= 100000 &&
+        tier.baseKm is number && tier.baseKm >= 0 && tier.baseKm <= 200 &&
+        tier.perKm is number && tier.perKm >= 0 && tier.perKm <= 5000 &&
+        tier.extraCharge is number && tier.extraCharge >= 0 && tier.extraCharge <= 50000;
+    }
+
+    function isValidRateCard(data) {
+      return data.keys().hasAll(['smallTrolley', 'bigTruck', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['smallTrolley', 'bigTruck', 'updatedBy', 'updatedAt']) &&
+        isValidRateTier(data.smallTrolley) &&
+        isValidRateTier(data.bigTruck) &&
+        data.updatedBy is string &&
+        data.updatedBy.size() == 10 &&
+        data.updatedBy == '9491954341' &&
+        data.updatedAt == request.time;
+    }
+
     match /settings/{settingId} {
-      allow get: if isValidId(settingId) && settingId == 'appConfig';
+      allow get: if isValidId(settingId) && (settingId == 'appConfig' || settingId == 'rateCard');
       allow list: if isAdmin();
-      allow create: if isValidId(settingId) &&
-        settingId == 'appConfig' &&
-        isValidAppConfig(request.resource.data);
-      allow update: if isValidId(settingId) &&
-        settingId == 'appConfig' &&
-        isValidAppConfig(request.resource.data) && (
+      allow create: if isValidId(settingId) && (
+        (settingId == 'appConfig' && isValidAppConfig(request.resource.data)) ||
+        (settingId == 'rateCard' && isValidRateCard(request.resource.data))
+      );
+      allow update: if isValidId(settingId) && (
+        (settingId == 'appConfig' && isValidAppConfig(request.resource.data) && (
           isAdmin() ||
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'spotBikeRideEnabled',
             'updatedBy',
             'updatedAt'
           ])
-        );
+        )) ||
+        (settingId == 'rateCard' && isValidRateCard(request.resource.data) && (
+          isAdmin() ||
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'smallTrolley',
+            'bigTruck',
+            'updatedBy',
+            'updatedAt'
+          ])
+        ))
+      );
       allow delete: if isAdmin() && isValidId(settingId);
     }
 

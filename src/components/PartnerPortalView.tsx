@@ -6,6 +6,7 @@ import {
   BellRing,
   Bike,
   CalendarDays,
+  Camera,
   CheckCircle2,
   CircleDot,
   ClipboardList,
@@ -13,6 +14,7 @@ import {
   Eye,
   EyeOff,
   FileBadge,
+  FileCheck2,
   FileText,
   Home,
   IdCard,
@@ -29,6 +31,7 @@ import {
   Power,
   ShieldCheck,
   Trash2,
+  Truck,
   Upload,
   User,
   Wrench,
@@ -119,6 +122,11 @@ interface PartnerPortalViewProps {
     houseAddress: string;
     aadhaarFile: PreparedKycDocument;
     licenseFile: PreparedKycDocument;
+    rcFile: PreparedKycDocument;
+    insuranceFile: PreparedKycDocument;
+    fitnessFile: PreparedKycDocument;
+    vehiclePhotoFile: PreparedKycDocument;
+    selfiePhotoFile: PreparedKycDocument;
     password: string;
   }) => Promise<{ok: boolean; partner?: PartnerProfile; error?: string}>;
   onRegisterTechnician?: (payload: {
@@ -291,11 +299,43 @@ export function PartnerPortalView({
   const [regArea, setRegArea] = useState('');
   const [regBike, setRegBike] = useState('');
   const [regHouseAddress, setRegHouseAddress] = useState('');
-  const [regAadhaarFile, setRegAadhaarFile] = useState<PreparedKycDocument | null>(null);
-  const [regAadhaarPreview, setRegAadhaarPreview] = useState('');
-  const [regLicenseFile, setRegLicenseFile] = useState<PreparedKycDocument | null>(null);
-  const [regLicensePreview, setRegLicensePreview] = useState('');
-  const [compressingDoc, setCompressingDoc] = useState<'aadhaar' | 'license' | null>(null);
+  const [regDocs, setRegDocs] = useState<{
+    aadhaar: PreparedKycDocument | null;
+    license: PreparedKycDocument | null;
+    rc: PreparedKycDocument | null;
+    insurance: PreparedKycDocument | null;
+    fitness: PreparedKycDocument | null;
+    vehiclePhoto: PreparedKycDocument | null;
+    selfiePhoto: PreparedKycDocument | null;
+  }>({
+    aadhaar: null,
+    license: null,
+    rc: null,
+    insurance: null,
+    fitness: null,
+    vehiclePhoto: null,
+    selfiePhoto: null,
+  });
+  const [regDocPreviews, setRegDocPreviews] = useState<{
+    aadhaar: string;
+    license: string;
+    rc: string;
+    insurance: string;
+    fitness: string;
+    vehiclePhoto: string;
+    selfiePhoto: string;
+  }>({
+    aadhaar: '',
+    license: '',
+    rc: '',
+    insurance: '',
+    fitness: '',
+    vehiclePhoto: '',
+    selfiePhoto: '',
+  });
+  const [compressingDoc, setCompressingDoc] = useState<
+    'aadhaar' | 'license' | 'rc' | 'insurance' | 'fitness' | 'vehiclePhoto' | 'selfiePhoto' | null
+  >(null);
   const [regPassword, setRegPassword] = useState('');
   const [showRegPwd, setShowRegPwd] = useState(false);
 
@@ -723,45 +763,56 @@ export function PartnerPortalView({
     saveLeaveRequests(leaveRequests.filter((item) => item.id !== id));
   };
 
+  const regDocPreviewsRef = useRef(regDocPreviews);
+  regDocPreviewsRef.current = regDocPreviews;
+
   useEffect(() => {
     return () => {
-      if (regAadhaarPreview.startsWith('blob:')) URL.revokeObjectURL(regAadhaarPreview);
-      if (regLicensePreview.startsWith('blob:')) URL.revokeObjectURL(regLicensePreview);
+      Object.values(regDocPreviewsRef.current).forEach((url) => {
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+      });
     };
-  }, [regAadhaarPreview, regLicensePreview]);
+  }, []);
 
   const handleRegDocumentChange = async (
     e: ChangeEvent<HTMLInputElement>,
-    kind: 'aadhaar' | 'license'
+    kind: 'aadhaar' | 'license' | 'rc' | 'insurance' | 'fitness' | 'vehiclePhoto' | 'selfiePhoto'
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setAuthError('');
     setCompressingDoc(kind);
+    const imagesOnly = kind === 'vehiclePhoto' || kind === 'selfiePhoto';
     try {
-      const prepared = await prepareKycDocument(file);
+      const prepared = await prepareKycDocument(file, {
+        maxDimension: 640,
+        quality: 0.5,
+        maxDataUrlLength: 115000,
+        imagesOnly,
+      });
       const previewUrl = prepared.isPdf
         ? ''
         : prepared.fallbackDataUrl || URL.createObjectURL(prepared.blob);
-      if (kind === 'aadhaar') {
-        if (regAadhaarPreview.startsWith('blob:')) URL.revokeObjectURL(regAadhaarPreview);
-        setRegAadhaarFile(prepared);
-        setRegAadhaarPreview(previewUrl);
-      } else {
-        if (regLicensePreview.startsWith('blob:')) URL.revokeObjectURL(regLicensePreview);
-        setRegLicenseFile(prepared);
-        setRegLicensePreview(previewUrl);
-      }
+      setRegDocPreviews((prev) => {
+        if (prev[kind]?.startsWith('blob:')) URL.revokeObjectURL(prev[kind]);
+        return {...prev, [kind]: previewUrl};
+      });
+      setRegDocs((prev) => ({...prev, [kind]: prepared}));
     } catch (err) {
       setAuthError(
         err instanceof Error
           ? err.message
           : lang === 'te'
-            ? 'దయచేసి స్పష్టమైన ఫోటో లేదా PDF అప్‌లోడ్ చేయండి.'
-            : 'Please upload a valid clear image or PDF file.'
+            ? imagesOnly
+              ? 'దయచేసి స్పష్టమైన ఫోటో (JPG/PNG) అప్‌లోడ్ చేయండి.'
+              : 'దయచేసి స్పష్టమైన ఫోటో లేదా PDF అప్‌లోడ్ చేయండి.'
+            : imagesOnly
+              ? 'Please upload a clear photo (JPG or PNG).'
+              : 'Please upload a valid clear image or PDF file.'
       );
     } finally {
       setCompressingDoc(null);
+      e.target.value = '';
     }
   };
 
@@ -783,12 +834,13 @@ export function PartnerPortalView({
       setAuthError(t.partnerHouseAddressRequiredError);
       return;
     }
-    if (!regAadhaarFile) {
-      setAuthError(t.partnerAadhaarRequiredError);
-      return;
-    }
-    if (!regLicenseFile) {
-      setAuthError(t.partnerLicenseRequiredError);
+    const {aadhaar, license, rc, insurance, fitness, vehiclePhoto, selfiePhoto} = regDocs;
+    if (!aadhaar || !license || !rc || !insurance || !fitness || !vehiclePhoto || !selfiePhoto) {
+      setAuthError(
+        lang === 'te'
+          ? 'దయచేసి అన్ని 7 డాక్యుమెంట్లు & ఫోటోలు (ఆధార్, DL, RC, ఇన్సూరెన్స్, ఫిట్‌నెస్, వెహికల్ ఫోటో, సెల్ఫీ ఫోటో) అప్‌లోడ్ చేయండి.'
+          : 'Please upload all 7 mandatory documents & photos (Aadhaar, DL, RC, Insurance, Fitness, Vehicle Photo, Selfie Photo).'
+      );
       return;
     }
     if (password.length < 6) {
@@ -801,8 +853,13 @@ export function PartnerPortalView({
       area,
       bikeNumber,
       houseAddress,
-      aadhaarFile: regAadhaarFile,
-      licenseFile: regLicenseFile,
+      aadhaarFile: aadhaar,
+      licenseFile: license,
+      rcFile: rc,
+      insuranceFile: insurance,
+      fitnessFile: fitness,
+      vehiclePhotoFile: vehiclePhoto,
+      selfiePhotoFile: selfiePhoto,
       password,
     });
     if (res.ok && res.partner) {
@@ -812,10 +869,27 @@ export function PartnerPortalView({
       setRegArea('');
       setRegBike('');
       setRegHouseAddress('');
-      setRegAadhaarFile(null);
-      setRegAadhaarPreview('');
-      setRegLicenseFile(null);
-      setRegLicensePreview('');
+      Object.values(regDocPreviews).forEach((url) => {
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+      });
+      setRegDocs({
+        aadhaar: null,
+        license: null,
+        rc: null,
+        insurance: null,
+        fitness: null,
+        vehiclePhoto: null,
+        selfiePhoto: null,
+      });
+      setRegDocPreviews({
+        aadhaar: '',
+        license: '',
+        rc: '',
+        insurance: '',
+        fitness: '',
+        vehiclePhoto: '',
+        selfiePhoto: '',
+      });
       setRegPassword('');
     } else if (res.error) {
       setAuthError(res.error);
@@ -2185,6 +2259,12 @@ export function PartnerPortalView({
                   <p className="text-xs sm:text-sm text-rose-900 mt-1 leading-relaxed">
                     {t.partnerRejectedDesc}
                   </p>
+                  {partnerProfile.rejectionReason?.trim() && (
+                    <p className="mt-2 rounded-lg bg-white/80 border border-rose-200 px-3 py-2 text-xs font-bold text-rose-900">
+                      {lang === 'te' ? 'కారణం: ' : 'Reason: '}
+                      {partnerProfile.rejectionReason.trim()}
+                    </p>
+                  )}
                 </div>
               </div>
               <a
@@ -3939,93 +4019,170 @@ export function PartnerPortalView({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-3.5 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                          <IdCard className="w-4 h-4 text-[#1D6FB8] shrink-0" />
-                          <span className="truncate">{t.careAadhaarLabel} *</span>
-                        </span>
-                        {regAadhaarFile && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
-                      </div>
-
-                      {regAadhaarFile && (
-                        <div className="rounded-xl overflow-hidden border border-slate-200 bg-white">
-                          {regAadhaarFile.isPdf ? (
-                            <div className="p-3 flex items-center gap-2 bg-blue-50/60">
-                              <FileText className="w-6 h-6 text-[#1D6FB8] shrink-0" />
-                              <span className="text-[11px] font-mono text-slate-700 truncate">
-                                {regAadhaarFile.fileName}
-                              </span>
-                            </div>
-                          ) : (
-                            <img
-                              src={regAadhaarPreview}
-                              alt={t.careAadhaarLabel}
-                              className="w-full h-24 object-cover"
-                            />
-                          )}
-                        </div>
-                      )}
-
-                      <label className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 text-[#1D6FB8] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
-                        {compressingDoc === 'aadhaar' ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Upload className="w-4 h-4" />
-                        )}
-                        <span>{regAadhaarFile ? t.techChangePhotoBtn : t.techUploadPhotoBtn}</span>
-                        <input
-                          type="file"
-                          accept="image/*,application/pdf,.pdf"
-                          onChange={(e) => void handleRegDocumentChange(e, 'aadhaar')}
-                          className="sr-only"
-                        />
-                      </label>
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-800">
+                        {lang === 'te'
+                          ? 'తప్పనిసరి డాక్యుమెంట్లు & ఫోటోలు (7)'
+                          : 'Mandatory Documents & Photos (7)'}
+                      </span>
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-[#1D6FB8] border border-blue-200">
+                        {Object.values(regDocs).filter(Boolean).length} / 7
+                      </span>
                     </div>
 
-                    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-3.5 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                          <FileBadge className="w-4 h-4 text-[#EA580C] shrink-0" />
-                          <span className="truncate">{t.careLicenseLabel} *</span>
-                        </span>
-                        {regLicenseFile && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
-                      </div>
-
-                      {regLicenseFile && (
-                        <div className="rounded-xl overflow-hidden border border-slate-200 bg-white">
-                          {regLicenseFile.isPdf ? (
-                            <div className="p-3 flex items-center gap-2 bg-orange-50/60">
-                              <FileText className="w-6 h-6 text-[#EA580C] shrink-0" />
-                              <span className="text-[11px] font-mono text-slate-700 truncate">
-                                {regLicenseFile.fileName}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {(
+                        [
+                          {
+                            key: 'aadhaar' as const,
+                            labelTe: 'ఆధార్ కార్డ్ (Aadhaar Card) *',
+                            labelEn: 'Aadhaar Card *',
+                            accept: 'image/*,application/pdf,.pdf',
+                            imagesOnly: false,
+                            accent: 'text-[#1D6FB8]',
+                            border: 'border-blue-200 hover:bg-blue-50 text-[#1D6FB8]',
+                            bgSoft: 'bg-blue-50/60',
+                            Icon: IdCard,
+                          },
+                          {
+                            key: 'license' as const,
+                            labelTe: 'డ్రైవింగ్ లైసెన్స్ (Driving License) *',
+                            labelEn: 'Driving License *',
+                            accept: 'image/*,application/pdf,.pdf',
+                            imagesOnly: false,
+                            accent: 'text-[#EA580C]',
+                            border: 'border-orange-200 hover:bg-orange-50 text-[#EA580C]',
+                            bgSoft: 'bg-orange-50/60',
+                            Icon: FileBadge,
+                          },
+                          {
+                            key: 'rc' as const,
+                            labelTe: 'ఆర్.సి (RC Copy) *',
+                            labelEn: 'RC Copy *',
+                            accept: 'image/*,application/pdf,.pdf',
+                            imagesOnly: false,
+                            accent: 'text-indigo-600',
+                            border: 'border-indigo-200 hover:bg-indigo-50 text-indigo-700',
+                            bgSoft: 'bg-indigo-50/60',
+                            Icon: FileText,
+                          },
+                          {
+                            key: 'insurance' as const,
+                            labelTe: 'ఇన్సూరెన్స్ (Insurance) *',
+                            labelEn: 'Vehicle Insurance *',
+                            accept: 'image/*,application/pdf,.pdf',
+                            imagesOnly: false,
+                            accent: 'text-emerald-700',
+                            border: 'border-emerald-200 hover:bg-emerald-50 text-emerald-700',
+                            bgSoft: 'bg-emerald-50/60',
+                            Icon: ShieldCheck,
+                          },
+                          {
+                            key: 'fitness' as const,
+                            labelTe: 'ఫిట్‌నెస్ సర్టిఫికెట్ (Fitness Certificate) *',
+                            labelEn: 'Fitness Certificate *',
+                            accept: 'image/*,application/pdf,.pdf',
+                            imagesOnly: false,
+                            accent: 'text-teal-700',
+                            border: 'border-teal-200 hover:bg-teal-50 text-teal-700',
+                            bgSoft: 'bg-teal-50/60',
+                            Icon: FileCheck2,
+                          },
+                          {
+                            key: 'vehiclePhoto' as const,
+                            labelTe: 'వెహికల్ ఫోటో (Vehicle Photo) *',
+                            labelEn: 'Vehicle Photo *',
+                            accept: 'image/*',
+                            imagesOnly: true,
+                            accent: 'text-amber-700',
+                            border: 'border-amber-200 hover:bg-amber-50 text-amber-700',
+                            bgSoft: 'bg-amber-50/60',
+                            Icon: Truck,
+                          },
+                          {
+                            key: 'selfiePhoto' as const,
+                            labelTe: 'సెల్ఫీ ఫోటో (Selfie Photo) *',
+                            labelEn: 'Selfie Photo *',
+                            accept: 'image/*',
+                            imagesOnly: true,
+                            accent: 'text-rose-700',
+                            border: 'border-rose-200 hover:bg-rose-50 text-rose-700',
+                            bgSoft: 'bg-rose-50/60',
+                            Icon: Camera,
+                          },
+                        ] as const
+                      ).map((field) => {
+                        const docFile = regDocs[field.key];
+                        const preview = regDocPreviews[field.key];
+                        const DocIcon = field.Icon;
+                        const label = lang === 'te' ? field.labelTe : field.labelEn;
+                        return (
+                          <div
+                            key={field.key}
+                            className={`rounded-2xl border border-dashed p-3.5 space-y-2.5 ${
+                              docFile
+                                ? 'border-emerald-400 bg-emerald-50/30'
+                                : 'border-slate-300 bg-slate-50/70'
+                            } ${field.key === 'selfiePhoto' ? 'sm:col-span-2' : ''}`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5 min-w-0">
+                                <DocIcon className={`w-4 h-4 shrink-0 ${field.accent}`} />
+                                <span className="truncate">{label}</span>
                               </span>
+                              {docFile && (
+                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                              )}
                             </div>
-                          ) : (
-                            <img
-                              src={regLicensePreview}
-                              alt={t.careLicenseLabel}
-                              className="w-full h-24 object-cover"
-                            />
-                          )}
-                        </div>
-                      )}
 
-                      <label className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white hover:bg-orange-50 border border-orange-200 text-[#EA580C] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
-                        {compressingDoc === 'license' ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Upload className="w-4 h-4" />
-                        )}
-                        <span>{regLicenseFile ? t.techChangePhotoBtn : t.techUploadPhotoBtn}</span>
-                        <input
-                          type="file"
-                          accept="image/*,application/pdf,.pdf"
-                          onChange={(e) => void handleRegDocumentChange(e, 'license')}
-                          className="sr-only"
-                        />
-                      </label>
+                            {docFile && (
+                              <div className="rounded-xl overflow-hidden border border-slate-200 bg-white">
+                                {docFile.isPdf ? (
+                                  <div className={`p-3 flex items-center gap-2 ${field.bgSoft}`}>
+                                    <FileText className={`w-6 h-6 shrink-0 ${field.accent}`} />
+                                    <span className="text-[11px] font-mono text-slate-700 truncate">
+                                      {docFile.fileName}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <img
+                                    src={preview}
+                                    alt={label}
+                                    className="w-full h-24 object-cover"
+                                  />
+                                )}
+                              </div>
+                            )}
+
+                            <label
+                              className={`w-full min-h-[42px] px-3 py-1.5 rounded-xl bg-white border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${field.border}`}
+                            >
+                              {compressingDoc === field.key ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Upload className="w-4 h-4" />
+                              )}
+                              <span>
+                                {docFile
+                                  ? t.techChangePhotoBtn
+                                  : field.imagesOnly
+                                    ? lang === 'te'
+                                      ? 'ఫోటో అప్‌లోడ్ చేయండి'
+                                      : 'Upload Photo'
+                                    : t.techUploadPhotoBtn}
+                              </span>
+                              <input
+                                type="file"
+                                accept={field.accept}
+                                capture={field.key === 'selfiePhoto' ? 'user' : undefined}
+                                onChange={(e) => void handleRegDocumentChange(e, field.key)}
+                                className="sr-only"
+                              />
+                            </label>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
 

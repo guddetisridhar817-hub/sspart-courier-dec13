@@ -25,12 +25,21 @@ import {
   SERVICES,
 } from '../constants';
 import {translations} from '../i18n';
-import type {Booking, CourierMode, Lang, ServiceItem} from '../types';
+import type {
+  AutoDeliveryFareBreakdown,
+  AutoDeliveryLoadSize,
+  AutoDeliveryScheduleMode,
+  Booking,
+  CourierMode,
+  Lang,
+  ServiceItem,
+} from '../types';
 import {AutoTrolleyBookingButton, type DeliveryServiceType} from './AutoTrolleyBookingButton';
 import {BrandLogo} from './BrandLogo';
 import {EvScooterRentalSection} from './EvScooterRentalSection';
 import {GoldCoinStackIcon} from './CoinsPopupModal';
 import {GoodsAutoTrolleySection} from './GoodsAutoTrolleySection';
+import type {RateCardConfig} from '../hooks/useCourierAppConfig';
 import {InstallAppCard} from './InstallAppCard';
 import {MyCoinsBadge} from './MyCoinsBadge';
 import {ReferralCoinsAddonCard} from './ReferralCoinsAddonCard';
@@ -41,6 +50,7 @@ interface HomeViewProps {
   lang: Lang;
   loggedInPhone?: string | null;
   spotBikeRideEnabled?: boolean;
+  rateCard?: RateCardConfig;
   coinsBalance?: number;
   referralCode?: string;
   welcomeBonusCoins?: number;
@@ -78,6 +88,23 @@ interface HomeViewProps {
     cancelMeta?: {cancelledBy?: 'customer' | 'rider' | 'admin'; cancellationReason?: string}
   ) => Promise<void> | void;
   liveBikeRides?: Booking[];
+  defaultName?: string;
+  onSubmitAutoDelivery?: (input: {
+    customerName: string;
+    pickup: string;
+    drop: string;
+    goodsCategory: string;
+    loadSize: AutoDeliveryLoadSize;
+    helperNeeded: boolean;
+    scheduleMode: AutoDeliveryScheduleMode;
+    scheduledAt?: string;
+    senderPhone: string;
+    receiverPhone: string;
+    distanceKm: number;
+    isEstimatedDistance: boolean;
+    fareBreakdown: AutoDeliveryFareBreakdown;
+    notes?: string;
+  }) => Promise<{ok: boolean; booking?: Booking; error?: string}>;
   onTrackBooking?: (booking: Booking) => void;
 }
 
@@ -85,6 +112,7 @@ export function HomeView({
   lang,
   loggedInPhone = null,
   spotBikeRideEnabled = false,
+  rateCard,
   coinsBalance = 0,
   referralCode = '',
   welcomeBonusCoins = 20,
@@ -108,6 +136,8 @@ export function HomeView({
   onSubmitDirectBikeRide,
   onCancelBikeRide,
   liveBikeRides = [],
+  defaultName = '',
+  onSubmitAutoDelivery,
   onTrackBooking,
 }: HomeViewProps) {
   const t = translations[lang];
@@ -116,6 +146,7 @@ export function HomeView({
   const [heroSpotBikeOpen, setHeroSpotBikeOpen] = useState(false);
   const [heroSpotBikeTriggerNonce, setHeroSpotBikeTriggerNonce] = useState(0);
   const [trolleyModalNonce, setTrolleyModalNonce] = useState(0);
+  const [trolleyInitialLoadSize, setTrolleyInitialLoadSize] = useState<AutoDeliveryLoadSize>('small');
   const courierService = SERVICES.find((s) => s.id === 'courier') ?? SERVICES[0];
 
   const handleOpenSpotBikeRide = () => {
@@ -155,10 +186,21 @@ export function HomeView({
 
   const handleAutoTrolleyServiceSelect = (serviceType: DeliveryServiceType) => {
     if (serviceType === 'auto_delivery') {
+      setTrolleyInitialLoadSize('small');
       onNotify?.(
         lang === 'te'
           ? 'గూడ్స్ ఆటో ట్రాలీ బుకింగ్ ఓపెన్ అవుతోంది...'
           : 'Opening Goods Auto Trolley booking...'
+      );
+      setTrolleyModalNonce((n) => n + 1);
+      return;
+    }
+    if (serviceType === 'big_truck_delivery') {
+      setTrolleyInitialLoadSize('full');
+      onNotify?.(
+        lang === 'te'
+          ? 'బిగ్ ట్రక్ బుకింగ్ ఓపెన్ అవుతోంది...'
+          : 'Opening Big Truck booking...'
       );
       setTrolleyModalNonce((n) => n + 1);
       return;
@@ -589,9 +631,14 @@ export function HomeView({
 
           <GoodsAutoTrolleySection
             lang={lang}
+            defaultName={defaultName}
             defaultPhone={loggedInPhone ?? ''}
             openModalNonce={trolleyModalNonce}
+            initialLoadSize={trolleyInitialLoadSize}
             hideCard
+            rateCard={rateCard}
+            onSubmitAutoDelivery={onSubmitAutoDelivery}
+            onViewOrders={onOpenMyBookings}
             onNotify={onNotify}
           />
 

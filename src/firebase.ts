@@ -46,6 +46,7 @@ export const SSPART_COURIER_DISPATCH_COLLECTION = 'sspart_courier_dispatch';
 export const CUSTOMERS_COLLECTION = 'customers';
 export const SETTINGS_COLLECTION = 'settings';
 export const APP_CONFIG_DOC_ID = 'appConfig';
+export const RATE_CARD_DOC_ID = 'rateCard';
 export const BOOKING_EPOCH = 3;
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
@@ -94,10 +95,20 @@ export const PARTNER_LIMITS = {
   bikeNumberMax: 30,
   specialtyMax: 120,
   houseAddressMax: 400,
+  rejectionReasonMax: 400,
   docMax: 380000,
   passwordHashPattern: /^pbkdf2\$[0-9a-f]{32}\$[0-9a-f]{64}$/,
   passwordHashMax: 140,
 } as const;
+
+export type PartnerKycDocKind =
+  | 'aadhaar'
+  | 'license'
+  | 'rc'
+  | 'insurance'
+  | 'fitness'
+  | 'vehiclePhoto'
+  | 'selfiePhoto';
 
 export function isValidDocUrl(val: string): boolean {
   const trimmed = val.trim();
@@ -111,7 +122,7 @@ export function isValidDocUrl(val: string): boolean {
 export async function uploadKycDocument(
   folder: 'partners' | 'technicians',
   uid: string,
-  kind: 'aadhaar' | 'license',
+  kind: PartnerKycDocKind,
   prepared: PreparedKycDocument
 ): Promise<{url: string; docType: 'image' | 'pdf'; storedInCloudStorage: boolean}> {
   const safeUid = uid.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'applicant';
@@ -230,6 +241,26 @@ export interface BookingCreateInput {
   notes?: string;
   type: 'courier' | 'service';
   createdAtLabel: string;
+  serviceType?: string;
+  goodsCategory?: string;
+  loadSize?: 'small' | 'medium' | 'full';
+  helperNeeded?: boolean;
+  scheduleMode?: 'now' | 'scheduled';
+  scheduledAt?: string;
+  senderPhone?: string;
+  receiverPhone?: string;
+  fareBreakdown?: {
+    baseFare: number;
+    includedKm: number;
+    distanceKm: number;
+    extraKm: number;
+    perKmRate: number;
+    distanceCharge: number;
+    loadSurcharge: number;
+    helperCharge: number;
+    totalFare: number;
+    isEstimatedDistance: boolean;
+  };
 }
 
 export function buildBookingPayload(input: BookingCreateInput, ownerUid: string): Record<string, unknown> {
@@ -350,6 +381,46 @@ export function buildBookingPayload(input: BookingCreateInput, ownerUid: string)
   if (input.notes?.trim()) {
     payload.notes = clampStr(input.notes, FIELD_LIMITS.notesMax);
   }
+  if (input.serviceType?.trim()) {
+    payload.serviceType = clampStr(input.serviceType, 40);
+  }
+  if (input.goodsCategory?.trim()) {
+    payload.goodsCategory = clampStr(input.goodsCategory, 80);
+  }
+  if (input.loadSize === 'small' || input.loadSize === 'medium' || input.loadSize === 'full') {
+    payload.loadSize = input.loadSize;
+  }
+  if (typeof input.helperNeeded === 'boolean') {
+    payload.helperNeeded = input.helperNeeded;
+  }
+  if (input.scheduleMode === 'now' || input.scheduleMode === 'scheduled') {
+    payload.scheduleMode = input.scheduleMode;
+  }
+  if (input.scheduledAt?.trim()) {
+    payload.scheduledAt = clampStr(input.scheduledAt, 60);
+  }
+  if (input.senderPhone) {
+    const cleanSender = input.senderPhone.replace(/\D/g, '').slice(-10);
+    if (cleanSender.length === 10) payload.senderPhone = cleanSender;
+  }
+  if (input.receiverPhone) {
+    const cleanReceiver = input.receiverPhone.replace(/\D/g, '').slice(-10);
+    if (cleanReceiver.length === 10) payload.receiverPhone = cleanReceiver;
+  }
+  if (input.fareBreakdown && typeof input.fareBreakdown === 'object') {
+    payload.fareBreakdown = {
+      baseFare: Math.round(input.fareBreakdown.baseFare),
+      includedKm: Math.round(input.fareBreakdown.includedKm),
+      distanceKm: Number(input.fareBreakdown.distanceKm.toFixed(1)),
+      extraKm: Math.round(input.fareBreakdown.extraKm),
+      perKmRate: Math.round(input.fareBreakdown.perKmRate),
+      distanceCharge: Math.round(input.fareBreakdown.distanceCharge),
+      loadSurcharge: Math.round(input.fareBreakdown.loadSurcharge),
+      helperCharge: Math.round(input.fareBreakdown.helperCharge),
+      totalFare: Math.round(input.fareBreakdown.totalFare),
+      isEstimatedDistance: Boolean(input.fareBreakdown.isEstimatedDistance),
+    };
+  }
 
   return payload;
 }
@@ -461,6 +532,46 @@ export function buildLegacyBookingPayload(
   if (input.notes?.trim()) {
     payload.notes = clampStr(input.notes, 600);
   }
+  if (input.serviceType?.trim()) {
+    payload.serviceType = clampStr(input.serviceType, 40);
+  }
+  if (input.goodsCategory?.trim()) {
+    payload.goodsCategory = clampStr(input.goodsCategory, 80);
+  }
+  if (input.loadSize === 'small' || input.loadSize === 'medium' || input.loadSize === 'full') {
+    payload.loadSize = input.loadSize;
+  }
+  if (typeof input.helperNeeded === 'boolean') {
+    payload.helperNeeded = input.helperNeeded;
+  }
+  if (input.scheduleMode === 'now' || input.scheduleMode === 'scheduled') {
+    payload.scheduleMode = input.scheduleMode;
+  }
+  if (input.scheduledAt?.trim()) {
+    payload.scheduledAt = clampStr(input.scheduledAt, 60);
+  }
+  if (input.senderPhone) {
+    const cleanSender = input.senderPhone.replace(/\D/g, '').slice(-10);
+    if (cleanSender.length === 10) payload.senderPhone = cleanSender;
+  }
+  if (input.receiverPhone) {
+    const cleanReceiver = input.receiverPhone.replace(/\D/g, '').slice(-10);
+    if (cleanReceiver.length === 10) payload.receiverPhone = cleanReceiver;
+  }
+  if (input.fareBreakdown && typeof input.fareBreakdown === 'object') {
+    payload.fareBreakdown = {
+      baseFare: Math.round(input.fareBreakdown.baseFare),
+      includedKm: Math.round(input.fareBreakdown.includedKm),
+      distanceKm: Number(input.fareBreakdown.distanceKm.toFixed(1)),
+      extraKm: Math.round(input.fareBreakdown.extraKm),
+      perKmRate: Math.round(input.fareBreakdown.perKmRate),
+      distanceCharge: Math.round(input.fareBreakdown.distanceCharge),
+      loadSurcharge: Math.round(input.fareBreakdown.loadSurcharge),
+      helperCharge: Math.round(input.fareBreakdown.helperCharge),
+      totalFare: Math.round(input.fareBreakdown.totalFare),
+      isEstimatedDistance: Boolean(input.fareBreakdown.isEstimatedDistance),
+    };
+  }
 
   return payload;
 }
@@ -474,8 +585,16 @@ export function buildPartnerPayload(input: {
   houseAddress: string;
   aadhaarDoc: string;
   licenseDoc: string;
+  rcDoc: string;
+  insuranceDoc: string;
+  fitnessDoc: string;
+  vehiclePhotoDoc: string;
+  selfiePhotoDoc: string;
   aadhaarDocType?: 'image' | 'pdf';
   licenseDocType?: 'image' | 'pdf';
+  rcDocType?: 'image' | 'pdf';
+  insuranceDocType?: 'image' | 'pdf';
+  fitnessDocType?: 'image' | 'pdf';
   passwordHash: string;
 }) {
   const cleanPhone = input.phone.replace(/\D/g, '').slice(-10);
@@ -506,6 +625,21 @@ export function buildPartnerPayload(input: {
   if (!isValidDocUrl(input.licenseDoc)) {
     throw new Error('Please upload a valid Driving License image or PDF.');
   }
+  if (!isValidDocUrl(input.rcDoc)) {
+    throw new Error('Please upload a valid RC Copy image or PDF.');
+  }
+  if (!isValidDocUrl(input.insuranceDoc)) {
+    throw new Error('Please upload a valid Insurance copy image or PDF.');
+  }
+  if (!isValidDocUrl(input.fitnessDoc)) {
+    throw new Error('Please upload a valid Fitness Certificate image or PDF.');
+  }
+  if (!isValidDocUrl(input.vehiclePhotoDoc)) {
+    throw new Error('Please upload a valid Vehicle Photo.');
+  }
+  if (!isValidDocUrl(input.selfiePhotoDoc)) {
+    throw new Error('Please upload a valid Selfie Photo.');
+  }
   if (!PARTNER_LIMITS.passwordHashPattern.test(input.passwordHash)) {
     throw new Error('Invalid password credential digest.');
   }
@@ -521,8 +655,20 @@ export function buildPartnerPayload(input: {
     houseAddress: cleanHouseAddress,
     aadhaarDoc: input.aadhaarDoc.trim(),
     licenseDoc: input.licenseDoc.trim(),
+    rcDoc: input.rcDoc.trim(),
+    insuranceDoc: input.insuranceDoc.trim(),
+    fitnessDoc: input.fitnessDoc.trim(),
+    vehiclePhotoDoc: input.vehiclePhotoDoc.trim(),
+    selfiePhotoDoc: input.selfiePhotoDoc.trim(),
     aadhaarDocType: input.aadhaarDocType ?? (input.aadhaarDoc.includes('pdf') ? 'pdf' : 'image'),
     licenseDocType: input.licenseDocType ?? (input.licenseDoc.includes('pdf') ? 'pdf' : 'image'),
+    rcDocType: input.rcDocType ?? (input.rcDoc.includes('pdf') ? 'pdf' : 'image'),
+    insuranceDocType:
+      input.insuranceDocType ?? (input.insuranceDoc.includes('pdf') ? 'pdf' : 'image'),
+    fitnessDocType: input.fitnessDocType ?? (input.fitnessDoc.includes('pdf') ? 'pdf' : 'image'),
+    vehiclePhotoDocType: 'image' as const,
+    selfiePhotoDocType: 'image' as const,
+    rejectionReason: '',
     passwordHash: input.passwordHash,
     status: 'pending' as const,
     isOnline: false,
@@ -743,6 +889,28 @@ export function buildDispatchPayload(
   }
   if (input.notes?.trim()) {
     payload.itemSummary = clampStr(input.notes, DISPATCH_LIMITS.itemSummaryMax);
+  }
+  if (input.serviceType?.trim()) {
+    payload.serviceType = clampStr(input.serviceType, 40);
+  }
+  if (input.goodsCategory?.trim()) {
+    payload.goodsCategory = clampStr(input.goodsCategory, 80);
+  }
+  if (input.loadSize === 'small' || input.loadSize === 'medium' || input.loadSize === 'full') {
+    payload.loadSize = input.loadSize;
+  }
+  if (typeof input.helperNeeded === 'boolean') {
+    payload.helperNeeded = input.helperNeeded;
+  }
+  if (input.scheduleMode === 'now' || input.scheduleMode === 'scheduled') {
+    payload.scheduleMode = input.scheduleMode;
+  }
+  if (input.scheduledAt?.trim()) {
+    payload.scheduledAt = clampStr(input.scheduledAt, 60);
+  }
+  if (input.receiverPhone) {
+    const cleanReceiver = input.receiverPhone.replace(/\D/g, '').slice(-10);
+    if (cleanReceiver.length === 10) payload.receiverPhone = cleanReceiver;
   }
 
   return payload;
@@ -1007,6 +1175,22 @@ export function mapBookingDoc(snap?: DocumentSnapshot | null): Booking | null {
     ratingComment: typeof d.ratingComment === 'string' ? d.ratingComment : undefined,
     ratedAtMs,
     bookingEpoch: typeof d.bookingEpoch === 'number' ? d.bookingEpoch : undefined,
+    serviceType: typeof d.serviceType === 'string' ? d.serviceType : undefined,
+    goodsCategory: typeof d.goodsCategory === 'string' ? d.goodsCategory : undefined,
+    loadSize:
+      d.loadSize === 'small' || d.loadSize === 'medium' || d.loadSize === 'full'
+        ? d.loadSize
+        : undefined,
+    helperNeeded: typeof d.helperNeeded === 'boolean' ? d.helperNeeded : undefined,
+    scheduleMode:
+      d.scheduleMode === 'now' || d.scheduleMode === 'scheduled' ? d.scheduleMode : undefined,
+    scheduledAt: typeof d.scheduledAt === 'string' ? d.scheduledAt : undefined,
+    senderPhone: typeof d.senderPhone === 'string' ? d.senderPhone : undefined,
+    receiverPhone: typeof d.receiverPhone === 'string' ? d.receiverPhone : undefined,
+    fareBreakdown:
+      d.fareBreakdown && typeof d.fareBreakdown === 'object'
+        ? (d.fareBreakdown as Booking['fareBreakdown'])
+        : undefined,
   };
 }
 
@@ -1045,10 +1229,25 @@ export function mapPartnerDoc(
     houseAddress: typeof d.houseAddress === 'string' ? d.houseAddress : undefined,
     aadhaarDoc: typeof d.aadhaarDoc === 'string' ? d.aadhaarDoc : undefined,
     licenseDoc: typeof d.licenseDoc === 'string' ? d.licenseDoc : undefined,
+    rcDoc: typeof d.rcDoc === 'string' ? d.rcDoc : undefined,
+    insuranceDoc: typeof d.insuranceDoc === 'string' ? d.insuranceDoc : undefined,
+    fitnessDoc: typeof d.fitnessDoc === 'string' ? d.fitnessDoc : undefined,
+    vehiclePhotoDoc: typeof d.vehiclePhotoDoc === 'string' ? d.vehiclePhotoDoc : undefined,
+    selfiePhotoDoc: typeof d.selfiePhotoDoc === 'string' ? d.selfiePhotoDoc : undefined,
     aadhaarDocType:
       d.aadhaarDocType === 'pdf' || d.aadhaarDocType === 'image' ? d.aadhaarDocType : undefined,
     licenseDocType:
       d.licenseDocType === 'pdf' || d.licenseDocType === 'image' ? d.licenseDocType : undefined,
+    rcDocType: d.rcDocType === 'pdf' || d.rcDocType === 'image' ? d.rcDocType : undefined,
+    insuranceDocType:
+      d.insuranceDocType === 'pdf' || d.insuranceDocType === 'image'
+        ? d.insuranceDocType
+        : undefined,
+    fitnessDocType:
+      d.fitnessDocType === 'pdf' || d.fitnessDocType === 'image' ? d.fitnessDocType : undefined,
+    vehiclePhotoDocType: d.vehiclePhotoDocType === 'image' ? 'image' : undefined,
+    selfiePhotoDocType: d.selfiePhotoDocType === 'image' ? 'image' : undefined,
+    rejectionReason: typeof d.rejectionReason === 'string' ? d.rejectionReason : undefined,
     passwordHash: typeof d.passwordHash === 'string' ? d.passwordHash : '',
     status,
     isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : undefined,

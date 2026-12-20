@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 
-export type DeliveryServiceType = 'auto_delivery' | 'bike_delivery';
+export type DeliveryServiceType = 'auto_delivery' | 'big_truck_delivery' | 'bike_delivery';
 
 interface AutoTrolleyBookingButtonProps {
   onSelectService: (serviceType: DeliveryServiceType) => void;
@@ -33,6 +33,36 @@ const TrolleyAutoThumb: React.FC = () => (
     {/* Wheels */}
     <circle cx="13" cy="23" r="4" fill="#1E293B" stroke="#F8FAFC" strokeWidth="1.4" />
     <circle cx="36" cy="23" r="4" fill="#1E293B" stroke="#F8FAFC" strokeWidth="1.4" />
+  </svg>
+);
+
+const BigTruckThumb: React.FC = () => (
+  <svg viewBox="0 0 48 32" className="h-6 w-9 shrink-0" fill="none" aria-hidden="true">
+    {/* Heavy Container Body */}
+    <rect
+      x="2"
+      y="5"
+      width="27"
+      height="16"
+      rx="2"
+      fill="#10B981"
+      stroke="#064E3B"
+      strokeWidth="1.8"
+    />
+    <path d="M7 10H24M7 15H24" stroke="#D1FAE5" strokeWidth="1.5" strokeLinecap="round" />
+    {/* Truck Cabin */}
+    <path
+      d="M29 9H38.5L44 15.5V21H29V9Z"
+      fill="#059669"
+      stroke="#064E3B"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+    />
+    <path d="M32 11.5H37.5L41 15.5H32V11.5Z" fill="#ECFDF5" />
+    {/* Heavy Wheels */}
+    <circle cx="10" cy="23" r="4" fill="#0F172A" stroke="#F8FAFC" strokeWidth="1.4" />
+    <circle cx="22" cy="23" r="4" fill="#0F172A" stroke="#F8FAFC" strokeWidth="1.4" />
+    <circle cx="38" cy="23" r="4" fill="#0F172A" stroke="#F8FAFC" strokeWidth="1.4" />
   </svg>
 );
 
@@ -112,20 +142,39 @@ export const AutoTrolleyBookingButton: React.FC<AutoTrolleyBookingButtonProps> =
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-50 mt-2 w-full sm:w-72 rounded-2xl border border-slate-600/80 bg-slate-900/95 p-2 shadow-2xl backdrop-blur-md"
+          className="absolute right-0 z-50 mt-2 w-full sm:w-80 rounded-2xl border border-slate-600/80 bg-slate-900/95 p-2 shadow-2xl backdrop-blur-md space-y-1"
         >
           <button
             type="button"
             role="menuitem"
             onClick={() => choose('auto_delivery')}
-            className="flex w-full min-h-[48px] items-center gap-3 rounded-xl px-3 py-2.5 text-left text-white transition hover:bg-slate-800 cursor-pointer"
+            className="flex w-full min-h-[52px] items-center gap-3 rounded-xl px-3 py-2.5 text-left text-white transition hover:bg-slate-800 cursor-pointer"
           >
             <div className="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg bg-amber-500/15">
               <TrolleyAutoThumb />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 leading-snug">
               <div className="text-sm font-semibold">గూడ్స్ ఆటో ట్రాలీ బుకింగ్</div>
-              <div className="text-[11px] text-slate-300">ఆటో డెలివరీ · లగేజీ / సరుకులు</div>
+              <div className="text-[11px] font-bold text-amber-400">
+                Goods Auto Trolley Booking
+              </div>
+              <div className="text-[11px] text-slate-300">ఆటో డెలివరీ • లగేజీ / సరుకులు</div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => choose('big_truck_delivery')}
+            className="flex w-full min-h-[52px] items-center gap-3 rounded-xl px-3 py-2.5 text-left text-white transition hover:bg-slate-800 cursor-pointer"
+          >
+            <div className="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15">
+              <BigTruckThumb />
+            </div>
+            <div className="min-w-0 leading-snug">
+              <div className="text-sm font-semibold">బిగ్ ట్రక్ బుకింగ్</div>
+              <div className="text-[11px] font-bold text-amber-400">Big Truck Booking</div>
+              <div className="text-[11px] text-slate-300">పెద్ద ట్రక్ డెలివరీ • భారీ సరుకులు</div>
             </div>
           </button>
 
@@ -133,13 +182,14 @@ export const AutoTrolleyBookingButton: React.FC<AutoTrolleyBookingButtonProps> =
             type="button"
             role="menuitem"
             onClick={() => choose('bike_delivery')}
-            className="mt-1 flex w-full min-h-[48px] items-center gap-3 rounded-xl px-3 py-2.5 text-left text-white transition hover:bg-slate-800 cursor-pointer"
+            className="flex w-full min-h-[52px] items-center gap-3 rounded-xl px-3 py-2.5 text-left text-white transition hover:bg-slate-800 cursor-pointer"
           >
             <div className="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg bg-sky-500/15">
               <BikeDeliveryThumb />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 leading-snug">
               <div className="text-sm font-semibold">బైక్ డెలివరీ</div>
+              <div className="text-[11px] font-bold text-amber-400">Bike Delivery</div>
               <div className="text-[11px] text-slate-300">పార్సెల్ &amp; కొరియర్ డెలివరీ</div>
             </div>
           </button>

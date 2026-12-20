@@ -37,7 +37,8 @@ function readFileAsDataUrl(file: File): Promise<string> {
 export async function compressDocumentImage(
   file: File,
   maxDimension = 760,
-  quality = 0.6
+  quality = 0.6,
+  maxDataUrlLength = 340000
 ): Promise<string> {
   if (!file.type.startsWith('image/')) {
     throw new Error('Please upload an image file (JPG, PNG, or WebP).');
@@ -77,31 +78,55 @@ export async function compressDocumentImage(
   ctx.drawImage(img, 0, 0, targetW, targetH);
 
   let encoded = canvas.toDataURL('image/jpeg', quality);
-  if (encoded.length > 340000) {
-    encoded = canvas.toDataURL('image/jpeg', 0.42);
+  if (encoded.length > maxDataUrlLength) {
+    encoded = canvas.toDataURL('image/jpeg', Math.min(0.42, quality));
   }
-  if (encoded.length > 340000) {
-    const smallerCanvas = document.createElement('canvas');
-    const ratio = 0.72;
-    smallerCanvas.width = Math.max(1, Math.round(targetW * ratio));
-    smallerCanvas.height = Math.max(1, Math.round(targetH * ratio));
-    const smallCtx = smallerCanvas.getContext('2d');
-    if (smallCtx) {
-      smallCtx.fillStyle = '#FFFFFF';
-      smallCtx.fillRect(0, 0, smallerCanvas.width, smallerCanvas.height);
-      smallCtx.drawImage(canvas, 0, 0, smallerCanvas.width, smallerCanvas.height);
-      encoded = smallerCanvas.toDataURL('image/jpeg', 0.4);
+  if (encoded.length > maxDataUrlLength) {
+    let workingCanvas = canvas;
+    let currentW = targetW;
+    let currentH = targetH;
+    for (const ratio of [0.72, 0.72, 0.75]) {
+      const smallerCanvas = document.createElement('canvas');
+      currentW = Math.max(1, Math.round(currentW * ratio));
+      currentH = Math.max(1, Math.round(currentH * ratio));
+      smallerCanvas.width = currentW;
+      smallerCanvas.height = currentH;
+      const smallCtx = smallerCanvas.getContext('2d');
+      if (smallCtx) {
+        smallCtx.fillStyle = '#FFFFFF';
+        smallCtx.fillRect(0, 0, currentW, currentH);
+        smallCtx.drawImage(workingCanvas, 0, 0, currentW, currentH);
+        encoded = smallerCanvas.toDataURL('image/jpeg', 0.38);
+        workingCanvas = smallerCanvas;
+        if (encoded.length <= maxDataUrlLength) break;
+      }
     }
   }
-  if (encoded.length > 340000) {
+  if (encoded.length > maxDataUrlLength) {
     throw new Error('Compressed document image is still too large. Please use a clearer smaller photo.');
   }
   return encoded;
 }
 
-export async function prepareKycDocument(file: File): Promise<PreparedKycDocument> {
+export interface PrepareKycDocumentOptions {
+  maxDimension?: number;
+  quality?: number;
+  maxDataUrlLength?: number;
+  imagesOnly?: boolean;
+}
+
+export async function prepareKycDocument(
+  file: File,
+  options?: PrepareKycDocumentOptions
+): Promise<PreparedKycDocument> {
   const lowerName = file.name.toLowerCase();
   const isPdf = file.type === 'application/pdf' || lowerName.endsWith('.pdf');
+  const maxDataUrlLength = options?.maxDataUrlLength ?? 340000;
+  const maxPdfFallback = Math.min(360000, maxDataUrlLength);
+
+  if (options?.imagesOnly && isPdf) {
+    throw new Error('Please upload a photo (JPG, PNG, or WebP) instead of a PDF.');
+  }
 
   if (isPdf) {
     if (file.size > 10 * 1024 * 1024) {
@@ -116,15 +141,24 @@ export async function prepareKycDocument(file: File): Promise<PreparedKycDocumen
       extension: 'pdf',
       fileName: file.name,
       isPdf: true,
-      fallbackDataUrl: dataUrl.length <= 360000 ? dataUrl : null,
+      fallbackDataUrl: dataUrl.length <= maxPdfFallback ? dataUrl : null,
     };
   }
 
   if (!file.type.startsWith('image/')) {
-    throw new Error('Please upload an image (JPG/PNG) or PDF document.');
+    throw new Error(
+      options?.imagesOnly
+        ? 'Please upload an image file (JPG, PNG, or WebP).'
+        : 'Please upload an image (JPG/PNG) or PDF document.'
+    );
   }
 
-  const compressedDataUrl = await compressDocumentImage(file);
+  const compressedDataUrl = await compressDocumentImage(
+    file,
+    options?.maxDimension ?? 760,
+    options?.quality ?? 0.6,
+    maxDataUrlLength
+  );
   const blob = dataUrlToBlob(compressedDataUrl, 'image/jpeg');
   return {
     blob,

@@ -5,6 +5,7 @@ import {
   Bell,
   BellRing,
   Bike,
+  Camera,
   Check,
   CheckCircle2,
   Clock,
@@ -14,6 +15,7 @@ import {
   ExternalLink,
   Eye,
   FileBadge,
+  FileCheck2,
   FileText,
   Home,
   IdCard,
@@ -27,7 +29,9 @@ import {
   Power,
   Search,
   Share2,
+  ShieldCheck,
   Star,
+  Truck,
   User,
   UserCheck,
   Users,
@@ -50,6 +54,7 @@ import {isPdfDocUrl, isSafeDocumentUrl} from '../utils/imageCompress';
 import {getPartnerPortalShareUrl, getTechnicianRegistrationShareUrl} from '../utils/routing';
 import {AdminCoinsPanel} from './AdminCoinsPanel';
 import {BrandLogo} from './BrandLogo';
+import {RateCardAdminPanel} from './RateCardAdminPanel';
 import {ServiceIcon} from './ServiceIcon';
 import {SpotBikeRideToggle} from './SpotBikeRideToggle';
 
@@ -70,7 +75,11 @@ interface CareAdminViewProps {
   onTestAlert: () => void;
   onStopRingtone: () => void;
   onUpdateStatus: (bookingId: number, status: BookingStatus, docId?: string) => void;
-  onUpdatePartnerStatus: (uid: string, status: 'approved' | 'rejected') => void;
+  onUpdatePartnerStatus: (
+    uid: string,
+    status: 'approved' | 'rejected',
+    rejectionReason?: string
+  ) => void;
   onUpdateTechnicianStatus: (uid: string, status: 'approved' | 'rejected') => void;
   onUpdateServiceCaptainStatus?: (uid: string, status: 'approved' | 'rejected') => void;
   onOpenTechRegister?: () => void;
@@ -112,8 +121,18 @@ export function CareAdminView({
   const [copiedTechPortalId, setCopiedTechPortalId] = useState<string | null>(null);
   const [inspectedDocModal, setInspectedDocModal] = useState<{
     profile: PartnerProfile;
-    kind: 'aadhaar' | 'license' | 'both';
+    kind:
+      | 'aadhaar'
+      | 'license'
+      | 'rc'
+      | 'insurance'
+      | 'fitness'
+      | 'vehiclePhoto'
+      | 'selfiePhoto'
+      | 'both';
   } | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<PartnerProfile | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
   const [otpStep, setOtpStep] = useState(false);
   const [generatedOtp, setGeneratedOtp] = useState('');
@@ -853,6 +872,7 @@ export function CareAdminView({
       {!showCustomers && !showCoinsAdmin && (
         <>
           <SpotBikeRideToggle currentUserPhone={CARE_PHONE} onNotify={onNotify} />
+          <RateCardAdminPanel currentUserPhone={CARE_PHONE} onNotify={onNotify} />
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <div className="rounded-2xl bg-[#0F172A] border-2 border-[#FACC15]/60 text-white p-4 sm:p-5 shadow-[0_14px_32px_-12px_rgba(2,6,23,0.65)]">
@@ -926,10 +946,88 @@ export function CareAdminView({
                         : p.status === 'approved'
                           ? 'border-emerald-200 bg-emerald-50/25'
                           : 'border-rose-200 bg-rose-50/30';
-                    const hasAadhaar = isSafeDocumentUrl(p.aadhaarDoc);
-                    const hasLicense = isSafeDocumentUrl(p.licenseDoc);
-                    const isAadhaarPdf = hasAadhaar && isPdfDocUrl(p.aadhaarDoc, p.aadhaarDocType);
-                    const isLicensePdf = hasLicense && isPdfDocUrl(p.licenseDoc, p.licenseDocType);
+                    const partnerDocEntries = [
+                      {
+                        key: 'aadhaar' as const,
+                        label: lang === 'te' ? 'ఆధార్' : 'Aadhaar',
+                        fullLabel: t.careAadhaarLabel,
+                        url: p.aadhaarDoc,
+                        docType: p.aadhaarDocType,
+                        accent: 'text-[#1D6FB8]',
+                        hoverBorder: 'hover:border-[#1D6FB8]',
+                        pdfBg: 'bg-blue-50/70',
+                        Icon: IdCard,
+                      },
+                      {
+                        key: 'license' as const,
+                        label: lang === 'te' ? 'లైసెన్స్' : 'DL',
+                        fullLabel: t.careLicenseLabel,
+                        url: p.licenseDoc,
+                        docType: p.licenseDocType,
+                        accent: 'text-[#EA580C]',
+                        hoverBorder: 'hover:border-[#EA580C]',
+                        pdfBg: 'bg-orange-50/70',
+                        Icon: FileBadge,
+                      },
+                      {
+                        key: 'rc' as const,
+                        label: 'RC',
+                        fullLabel: lang === 'te' ? 'ఆర్.సి (RC)' : 'RC Copy',
+                        url: p.rcDoc,
+                        docType: p.rcDocType,
+                        accent: 'text-indigo-700',
+                        hoverBorder: 'hover:border-indigo-500',
+                        pdfBg: 'bg-indigo-50/70',
+                        Icon: FileText,
+                      },
+                      {
+                        key: 'insurance' as const,
+                        label: lang === 'te' ? 'ఇన్సూరెన్స్' : 'Insurance',
+                        fullLabel: lang === 'te' ? 'ఇన్సూరెన్స్' : 'Vehicle Insurance',
+                        url: p.insuranceDoc,
+                        docType: p.insuranceDocType,
+                        accent: 'text-emerald-700',
+                        hoverBorder: 'hover:border-emerald-500',
+                        pdfBg: 'bg-emerald-50/70',
+                        Icon: ShieldCheck,
+                      },
+                      {
+                        key: 'fitness' as const,
+                        label: lang === 'te' ? 'ఫిట్‌నెస్' : 'Fitness',
+                        fullLabel: lang === 'te' ? 'ఫిట్‌నెస్ సర్టిఫికెట్' : 'Fitness Certificate',
+                        url: p.fitnessDoc,
+                        docType: p.fitnessDocType,
+                        accent: 'text-teal-700',
+                        hoverBorder: 'hover:border-teal-500',
+                        pdfBg: 'bg-teal-50/70',
+                        Icon: FileCheck2,
+                      },
+                      {
+                        key: 'vehiclePhoto' as const,
+                        label: lang === 'te' ? 'వెహికల్ ఫోటో' : 'Vehicle',
+                        fullLabel: lang === 'te' ? 'వెహికల్ ఫోటో' : 'Vehicle Photo',
+                        url: p.vehiclePhotoDoc,
+                        docType: p.vehiclePhotoDocType,
+                        accent: 'text-amber-700',
+                        hoverBorder: 'hover:border-amber-500',
+                        pdfBg: 'bg-amber-50/70',
+                        Icon: Truck,
+                      },
+                      {
+                        key: 'selfiePhoto' as const,
+                        label: lang === 'te' ? 'సెల్ఫీ' : 'Selfie',
+                        fullLabel: lang === 'te' ? 'సెల్ఫీ ఫోటో' : 'Selfie Photo',
+                        url: p.selfiePhotoDoc,
+                        docType: p.selfiePhotoDocType,
+                        accent: 'text-rose-700',
+                        hoverBorder: 'hover:border-rose-500',
+                        pdfBg: 'bg-rose-50/70',
+                        Icon: Camera,
+                      },
+                    ] as const;
+                    const uploadedDocCount = partnerDocEntries.filter((d) =>
+                      isSafeDocumentUrl(d.url)
+                    ).length;
                     return (
                       <article
                         key={p.uid}
@@ -1010,6 +1108,15 @@ export function CareAdminView({
                             </div>
                           </div>
 
+                          {p.status === 'rejected' && p.rejectionReason?.trim() && (
+                            <div className="rounded-lg bg-rose-100/80 border border-rose-300 px-3 py-2 text-xs text-rose-900 font-semibold">
+                              <span className="font-bold">
+                                {lang === 'te' ? 'రిజెక్ట్ కారణం: ' : 'Rejection Reason: '}
+                              </span>
+                              <span>{p.rejectionReason.trim()}</span>
+                            </div>
+                          )}
+
                           {p.houseAddress && (
                             <div className="rounded-lg bg-white/90 border border-slate-200 p-2.5 text-xs text-slate-700 flex items-start gap-2">
                               <Home className="w-3.5 h-3.5 text-[#1D6FB8] shrink-0 mt-0.5" />
@@ -1022,97 +1129,107 @@ export function CareAdminView({
                             </div>
                           )}
 
-                          {(hasAadhaar || hasLicense) && (
-                            <div className="grid grid-cols-2 gap-2">
-                              {hasAadhaar && (
-                                <button
-                                  type="button"
-                                  onClick={() => setInspectedDocModal({profile: p, kind: 'aadhaar'})}
-                                  className="text-left rounded-lg border border-slate-200 bg-white overflow-hidden hover:border-[#1D6FB8] transition-colors cursor-pointer"
-                                >
-                                  {isAadhaarPdf ? (
-                                    <div className="w-full h-20 bg-blue-50/70 flex flex-col items-center justify-center gap-1 text-[#1D6FB8]">
-                                      <FileText className="w-6 h-6" />
-                                      <span className="text-[10px] font-extrabold uppercase tracking-wider">
-                                        PDF
-                                      </span>
-                                    </div>
-                                  ) : (
-                                    <img
-                                      src={p.aadhaarDoc}
-                                      alt={t.careAadhaarLabel}
-                                      className="w-full h-20 object-cover"
-                                    />
-                                  )}
-                                  <p className="px-2 py-1 text-[10px] font-bold text-slate-700 truncate flex items-center gap-1">
-                                    <IdCard className="w-3 h-3 text-[#1D6FB8] shrink-0" />
-                                    <span className="truncate">{t.careAadhaarLabel}</span>
-                                  </p>
-                                </button>
-                              )}
-                              {hasLicense && (
-                                <button
-                                  type="button"
-                                  onClick={() => setInspectedDocModal({profile: p, kind: 'license'})}
-                                  className="text-left rounded-lg border border-slate-200 bg-white overflow-hidden hover:border-[#EA580C] transition-colors cursor-pointer"
-                                >
-                                  {isLicensePdf ? (
-                                    <div className="w-full h-20 bg-orange-50/70 flex flex-col items-center justify-center gap-1 text-[#EA580C]">
-                                      <FileText className="w-6 h-6" />
-                                      <span className="text-[10px] font-extrabold uppercase tracking-wider">
-                                        PDF
-                                      </span>
-                                    </div>
-                                  ) : (
-                                    <img
-                                      src={p.licenseDoc}
-                                      alt={t.careLicenseLabel}
-                                      className="w-full h-20 object-cover"
-                                    />
-                                  )}
-                                  <p className="px-2 py-1 text-[10px] font-bold text-slate-700 truncate flex items-center gap-1">
-                                    <FileBadge className="w-3 h-3 text-[#EA580C] shrink-0" />
-                                    <span className="truncate">{t.careLicenseLabel}</span>
-                                  </p>
-                                </button>
-                              )}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
+                              <span>
+                                {lang === 'te'
+                                  ? 'అప్‌లోడ్ చేసిన డాక్యుమెంట్లు'
+                                  : 'Uploaded Documents'}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  uploadedDocCount === 7
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-amber-100 text-amber-900'
+                                }`}
+                              >
+                                {uploadedDocCount} / 7
+                              </span>
                             </div>
-                          )}
+                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                              {partnerDocEntries.map((docItem) => {
+                                const hasDoc = isSafeDocumentUrl(docItem.url);
+                                const isPdf =
+                                  hasDoc && isPdfDocUrl(docItem.url, docItem.docType);
+                                const DocIcon = docItem.Icon;
+                                return hasDoc ? (
+                                  <button
+                                    key={docItem.key}
+                                    type="button"
+                                    onClick={() =>
+                                      setInspectedDocModal({profile: p, kind: docItem.key})
+                                    }
+                                    className={`text-left rounded-lg border border-slate-200 bg-white overflow-hidden transition-colors cursor-pointer ${docItem.hoverBorder}`}
+                                  >
+                                    {isPdf ? (
+                                      <div
+                                        className={`w-full h-16 ${docItem.pdfBg} flex flex-col items-center justify-center gap-0.5 ${docItem.accent}`}
+                                      >
+                                        <FileText className="w-5 h-5" />
+                                        <span className="text-[9px] font-extrabold uppercase tracking-wider">
+                                          PDF
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <img
+                                        src={docItem.url}
+                                        alt={docItem.fullLabel}
+                                        className="w-full h-16 object-cover"
+                                      />
+                                    )}
+                                    <p className="px-2 py-1 text-[10px] font-bold text-slate-700 truncate flex items-center gap-1">
+                                      <DocIcon className={`w-3 h-3 shrink-0 ${docItem.accent}`} />
+                                      <span className="truncate">{docItem.label}</span>
+                                    </p>
+                                  </button>
+                                ) : (
+                                  <div
+                                    key={docItem.key}
+                                    className="rounded-lg border border-dashed border-slate-300 bg-slate-50/70 p-2 flex flex-col items-center justify-center gap-1 text-slate-400 min-h-[82px]"
+                                  >
+                                    <DocIcon className="w-4 h-4 opacity-50" />
+                                    <span className="text-[10px] font-bold truncate max-w-full">
+                                      {docItem.label}
+                                    </span>
+                                    <span className="text-[9px] uppercase font-semibold text-rose-500">
+                                      {lang === 'te' ? 'లేదు' : 'Missing'}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/70">
                           <button
                             type="button"
-                            disabled={!hasAadhaar}
-                            onClick={() => setInspectedDocModal({profile: p, kind: 'aadhaar'})}
+                            disabled={uploadedDocCount === 0}
+                            onClick={() =>
+                              setInspectedDocModal({
+                                profile: p,
+                                kind:
+                                  partnerDocEntries.find((d) => isSafeDocumentUrl(d.url))?.key ??
+                                  'aadhaar',
+                              })
+                            }
                             className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${
-                              hasAadhaar
+                              uploadedDocCount > 0
                                 ? 'bg-white border-blue-200 hover:bg-blue-50 text-[#1D6FB8] cursor-pointer'
                                 : 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
                             }`}
-                            title={hasAadhaar ? t.careViewAadhaarBtn : t.careMissingDocLabel}
                           >
-                            <IdCard className="w-3.5 h-3.5" />
-                            <span>{t.careViewAadhaarBtn}</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={!hasLicense}
-                            onClick={() => setInspectedDocModal({profile: p, kind: 'license'})}
-                            className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${
-                              hasLicense
-                                ? 'bg-white border-orange-200 hover:bg-orange-50 text-[#EA580C] cursor-pointer'
-                                : 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
-                            }`}
-                            title={hasLicense ? t.careViewLicenseBtn : t.careMissingDocLabel}
-                          >
-                            <FileBadge className="w-3.5 h-3.5" />
-                            <span>{t.careViewLicenseBtn}</span>
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>
+                              {lang === 'te'
+                                ? `డాక్యుమెంట్లు (${uploadedDocCount}/7)`
+                                : `Inspect Docs (${uploadedDocCount}/7)`}
+                            </span>
                           </button>
                           {p.status !== 'approved' && (
                             <button
                               type="button"
-                              onClick={() => onUpdatePartnerStatus(p.uid, 'approved')}
+                              onClick={() => onUpdatePartnerStatus(p.uid, 'approved', '')}
                               className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
                             >
                               <UserCheck className="w-3.5 h-3.5" />
@@ -1122,7 +1239,10 @@ export function CareAdminView({
                           {p.status !== 'rejected' && (
                             <button
                               type="button"
-                              onClick={() => onUpdatePartnerStatus(p.uid, 'rejected')}
+                              onClick={() => {
+                                setRejectTarget(p);
+                                setRejectReason(p.rejectionReason ?? '');
+                              }}
                               className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
                             >
                               <XCircle className="w-3.5 h-3.5" />
@@ -1876,11 +1996,96 @@ export function CareAdminView({
           const handleStatusAction = (nextStatus: 'approved' | 'rejected') => {
             if (isTech) {
               onUpdateTechnicianStatus(profile.uid, nextStatus);
+              setInspectedDocModal(null);
+            } else if (nextStatus === 'rejected') {
+              setInspectedDocModal(null);
+              setRejectTarget(profile);
+              setRejectReason(profile.rejectionReason ?? '');
             } else {
-              onUpdatePartnerStatus(profile.uid, nextStatus);
+              onUpdatePartnerStatus(profile.uid, 'approved', '');
+              setInspectedDocModal(null);
             }
-            setInspectedDocModal(null);
           };
+
+          const modalDocTabs = isTech
+            ? ([
+                {
+                  key: 'aadhaar' as const,
+                  label: t.careAadhaarLabel,
+                  url: profile.aadhaarDoc,
+                  docType: profile.aadhaarDocType,
+                  activeClass: 'bg-[#1D6FB8] text-white',
+                  accentClass: 'text-sky-300',
+                },
+                {
+                  key: 'license' as const,
+                  label: t.careLicenseLabel,
+                  url: profile.licenseDoc,
+                  docType: profile.licenseDocType,
+                  activeClass: 'bg-[#EA580C] text-white',
+                  accentClass: 'text-orange-300',
+                },
+              ] as const)
+            : ([
+                {
+                  key: 'aadhaar' as const,
+                  label: lang === 'te' ? 'ఆధార్' : 'Aadhaar',
+                  url: profile.aadhaarDoc,
+                  docType: profile.aadhaarDocType,
+                  activeClass: 'bg-[#1D6FB8] text-white',
+                  accentClass: 'text-sky-300',
+                },
+                {
+                  key: 'license' as const,
+                  label: lang === 'te' ? 'లైసెన్స్' : 'DL',
+                  url: profile.licenseDoc,
+                  docType: profile.licenseDocType,
+                  activeClass: 'bg-[#EA580C] text-white',
+                  accentClass: 'text-orange-300',
+                },
+                {
+                  key: 'rc' as const,
+                  label: 'RC',
+                  url: profile.rcDoc,
+                  docType: profile.rcDocType,
+                  activeClass: 'bg-indigo-600 text-white',
+                  accentClass: 'text-indigo-300',
+                },
+                {
+                  key: 'insurance' as const,
+                  label: lang === 'te' ? 'ఇన్సూరెన్స్' : 'Insurance',
+                  url: profile.insuranceDoc,
+                  docType: profile.insuranceDocType,
+                  activeClass: 'bg-emerald-600 text-white',
+                  accentClass: 'text-emerald-300',
+                },
+                {
+                  key: 'fitness' as const,
+                  label: lang === 'te' ? 'ఫిట్‌నెస్' : 'Fitness',
+                  url: profile.fitnessDoc,
+                  docType: profile.fitnessDocType,
+                  activeClass: 'bg-teal-600 text-white',
+                  accentClass: 'text-teal-300',
+                },
+                {
+                  key: 'vehiclePhoto' as const,
+                  label: lang === 'te' ? 'వెహికల్' : 'Vehicle',
+                  url: profile.vehiclePhotoDoc,
+                  docType: profile.vehiclePhotoDocType,
+                  activeClass: 'bg-amber-600 text-white',
+                  accentClass: 'text-amber-300',
+                },
+                {
+                  key: 'selfiePhoto' as const,
+                  label: lang === 'te' ? 'సెల్ఫీ' : 'Selfie',
+                  url: profile.selfiePhotoDoc,
+                  docType: profile.selfiePhotoDocType,
+                  activeClass: 'bg-rose-600 text-white',
+                  accentClass: 'text-rose-300',
+                },
+              ] as const);
+
+          const activeDocTab = modalDocTabs.find((tab) => tab.key === kind) ?? modalDocTabs[0];
 
           const renderDocumentPane = (
             label: string,
@@ -1946,59 +2151,63 @@ export function CareAdminView({
                 onClick={(e) => e.stopPropagation()}
                 className="flex flex-col h-full w-full max-w-6xl mx-auto p-3 sm:p-5 gap-3"
               >
-                <header className="flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-slate-700/80 rounded-2xl px-4 py-3 text-white shrink-0">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-mono font-bold text-sky-300 flex items-center gap-2 flex-wrap">
-                      <span>{t.careDocModalFullscreenTitle}</span>
-                      <span className="text-slate-500" aria-hidden="true">
-                        ·
-                      </span>
-                      <span>{profile.partnerId}</span>
-                      <span className="text-slate-500" aria-hidden="true">
-                        ·
-                      </span>
-                      <a href={`tel:${profile.phone}`} className="underline text-amber-300">
-                        {profile.phone}
-                      </a>
-                    </p>
-                    <h3 className="text-base sm:text-lg font-extrabold text-white truncate mt-0.5">
-                      {profile.name}{' '}
-                      <span className="text-xs font-semibold text-orange-300">
-                        {isTech
-                          ? `(${lang === 'te' ? profile.specialtyTe || profile.specialty : profile.specialty})`
-                          : `(${profile.bikeNumber})`}
-                      </span>
-                    </h3>
+                <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900 border border-slate-700/80 rounded-2xl px-4 py-3 text-white shrink-0">
+                  <div className="flex items-start justify-between gap-3 min-w-0">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-mono font-bold text-sky-300 flex items-center gap-2 flex-wrap">
+                        <span>{t.careDocModalFullscreenTitle}</span>
+                        <span className="text-slate-500" aria-hidden="true">
+                          ·
+                        </span>
+                        <span>{profile.partnerId}</span>
+                        <span className="text-slate-500" aria-hidden="true">
+                          ·
+                        </span>
+                        <a href={`tel:${profile.phone}`} className="underline text-amber-300">
+                          {profile.phone}
+                        </a>
+                      </p>
+                      <h3 className="text-base sm:text-lg font-extrabold text-white truncate mt-0.5">
+                        {profile.name}{' '}
+                        <span className="text-xs font-semibold text-orange-300">
+                          {isTech
+                            ? `(${lang === 'te' ? profile.specialtyTe || profile.specialty : profile.specialty})`
+                            : `(${profile.bikeNumber})`}
+                        </span>
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setInspectedDocModal(null)}
+                      aria-label="Close"
+                      className="sm:hidden min-h-[40px] min-w-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-800 border border-slate-700">
-                      <button
-                        type="button"
-                        onClick={() => setInspectedDocModal({profile, kind: 'aadhaar'})}
-                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                          kind === 'aadhaar'
-                            ? 'bg-[#1D6FB8] text-white'
-                            : 'text-slate-300 hover:text-white'
-                        }`}
-                      >
-                        {t.careAadhaarLabel}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setInspectedDocModal({profile, kind: 'license'})}
-                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                          kind === 'license'
-                            ? 'bg-[#EA580C] text-white'
-                            : 'text-slate-300 hover:text-white'
-                        }`}
-                      >
-                        {t.careLicenseLabel}
-                      </button>
+                  <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+                    <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-800 border border-slate-700 shrink-0">
+                      {modalDocTabs.map((tab) => (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          onClick={() => setInspectedDocModal({profile, kind: tab.key})}
+                          className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                            kind === tab.key
+                              ? tab.activeClass
+                              : isSafeDocumentUrl(tab.url)
+                                ? 'text-slate-200 hover:text-white'
+                                : 'text-slate-500 hover:text-slate-300'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
                       <button
                         type="button"
                         onClick={() => setInspectedDocModal({profile, kind: 'both'})}
-                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer hidden sm:inline-flex items-center ${
+                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer hidden sm:inline-flex items-center whitespace-nowrap ${
                           kind === 'both'
                             ? 'bg-emerald-600 text-white'
                             : 'text-slate-300 hover:text-white'
@@ -2012,7 +2221,7 @@ export function CareAdminView({
                       type="button"
                       onClick={() => setInspectedDocModal(null)}
                       aria-label="Close"
-                      className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white flex items-center justify-center cursor-pointer"
+                      className="hidden sm:flex min-h-[40px] min-w-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white items-center justify-center cursor-pointer shrink-0"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -2045,19 +2254,12 @@ export function CareAdminView({
                         'text-orange-300'
                       )}
                     </div>
-                  ) : kind === 'aadhaar' ? (
-                    renderDocumentPane(
-                      t.careAadhaarLabel,
-                      profile.aadhaarDoc,
-                      profile.aadhaarDocType,
-                      'text-sky-300'
-                    )
                   ) : (
                     renderDocumentPane(
-                      t.careLicenseLabel,
-                      profile.licenseDoc,
-                      profile.licenseDocType,
-                      'text-orange-300'
+                      activeDocTab.label,
+                      activeDocTab.url,
+                      activeDocTab.docType,
+                      activeDocTab.accentClass
                     )
                   )}
                 </div>
@@ -2095,6 +2297,119 @@ export function CareAdminView({
             </div>
           );
         })()}
+
+      {rejectTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={lang === 'te' ? 'రిజెక్ట్ కారణం' : 'Rejection Reason'}
+          onClick={() => setRejectTarget(null)}
+          className="fixed inset-0 z-[130] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">
+                  {lang === 'te' ? 'అప్లికేషన్ రిజెక్ట్ కారణం' : 'Reject Partner Application'}
+                </h3>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {rejectTarget.name} · <span className="font-mono">{rejectTarget.partnerId}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setRejectTarget(null)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {(lang === 'te'
+                ? [
+                    'RC స్పష్టంగా లేదు',
+                    'ఇన్సూరెన్స్ గడువు ముగిసింది',
+                    'సెల్ఫీ ఫోటో స్పష్టంగా లేదు',
+                    'డ్రైవింగ్ లైసెన్స్ అస్పష్టంగా ఉంది',
+                    'ఫిట్‌నెస్ సర్టిఫికెట్ గడువు ముగిసింది',
+                  ]
+                : [
+                    'RC copy unclear',
+                    'Insurance expired',
+                    'Selfie photo unclear',
+                    'Driving License blurred',
+                    'Fitness certificate expired',
+                  ]
+              ).map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => setRejectReason(chip)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                    rejectReason === chip
+                      ? 'bg-rose-600 text-white border-rose-600'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-rose-50 hover:border-rose-200'
+                  }`}
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+
+            <div>
+              <label
+                htmlFor="partner-reject-reason"
+                className="block text-xs font-bold text-slate-700 mb-1.5"
+              >
+                {lang === 'te' ? 'కారణం వివరాలు' : 'Reason details'}
+              </label>
+              <textarea
+                id="partner-reject-reason"
+                rows={3}
+                maxLength={400}
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder={
+                  lang === 'te'
+                    ? 'ఉదా: RC & ఇన్సూరెన్స్ స్పష్టంగా మళ్ళీ అప్‌లోడ్ చేయండి.'
+                    : 'e.g. RC photo is blurry, please upload clearly.'
+                }
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRejectTarget(null)}
+                className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                {t.cancelBtn}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const reason =
+                    rejectReason.trim() ||
+                    (lang === 'te' ? 'డాక్యుమెంట్లు స్పష్టంగా లేవు.' : 'Documents unclear.');
+                  onUpdatePartnerStatus(rejectTarget.uid, 'rejected', reason);
+                  setRejectTarget(null);
+                  setRejectReason('');
+                }}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <XCircle className="w-4 h-4" />
+                <span>{lang === 'te' ? 'రిజెక్ట్ కన్ఫర్మ్' : 'Confirm Reject'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

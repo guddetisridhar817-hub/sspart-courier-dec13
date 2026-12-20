@@ -111,6 +111,31 @@ export interface Booking {
   ratingComment?: string;
   ratedAtMs?: number;
   bookingEpoch?: number;
+  serviceType?: string;
+  goodsCategory?: string;
+  loadSize?: AutoDeliveryLoadSize;
+  helperNeeded?: boolean;
+  scheduleMode?: AutoDeliveryScheduleMode;
+  scheduledAt?: string;
+  senderPhone?: string;
+  receiverPhone?: string;
+  fareBreakdown?: AutoDeliveryFareBreakdown;
+}
+
+export type AutoDeliveryLoadSize = 'small' | 'medium' | 'full';
+export type AutoDeliveryScheduleMode = 'now' | 'scheduled';
+
+export interface AutoDeliveryFareBreakdown {
+  baseFare: number;
+  includedKm: number;
+  distanceKm: number;
+  extraKm: number;
+  perKmRate: number;
+  distanceCharge: number;
+  loadSurcharge: number;
+  helperCharge: number;
+  totalFare: number;
+  isEstimatedDistance: boolean;
 }
 
 export type DualTestRoleFilter = 'all' | 'partner' | 'technician';
@@ -131,8 +156,19 @@ export interface PartnerProfile {
   houseAddress?: string;
   aadhaarDoc?: string;
   licenseDoc?: string;
+  rcDoc?: string;
+  insuranceDoc?: string;
+  fitnessDoc?: string;
+  vehiclePhotoDoc?: string;
+  selfiePhotoDoc?: string;
   aadhaarDocType?: 'image' | 'pdf';
   licenseDocType?: 'image' | 'pdf';
+  rcDocType?: 'image' | 'pdf';
+  insuranceDocType?: 'image' | 'pdf';
+  fitnessDocType?: 'image' | 'pdf';
+  vehiclePhotoDocType?: 'image';
+  selfiePhotoDocType?: 'image';
+  rejectionReason?: string;
   passwordHash: string;
   status: 'pending' | 'approved' | 'rejected';
   isOnline?: boolean;

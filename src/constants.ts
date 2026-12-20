@@ -47,7 +47,7 @@ export const PARTNER_TEST_UID = 'partner_test_9059415231';
 export const PARTNER_TEST_ID = 'SSP-9059';
 export const PARTNER_TEST_TECH_ID = 'TECH-9059';
 
-export const BRAND_LOGO_URL = '/assets/aistudio/file_0000000068c88211a2fe9429e85bc7a7_a154461b.png';
+export const BRAND_LOGO_URL = '/assets/sspot_logo.png';
 export const HERO_BANNER_IMAGE_URL = '/assets/aistudio/file_0000000005288211afd95a4848ce352a_4e5e606f.png';
 export const SCOOTERS_BANNER_IMAGE_URL = '/assets/aistudio/1796373661989_e2b78981.png';
 export const GOODS_AUTO_TROLLEY_BANNER_URL = '/src/assets/images/goods_auto_trolley_banner_1797409440332.jpg';
@@ -509,6 +509,109 @@ export function calculateBikeRideFare(distanceKm: number): number {
   if (normalizedKm <= 3) return 30;
   const extraStartedKm = Math.ceil(Number((normalizedKm - 3).toFixed(2)));
   return 30 + extraStartedKm * 10;
+}
+
+export const AUTO_DELIVERY_BASE_FARE = 250;
+export const AUTO_DELIVERY_INCLUDED_KM = 3;
+export const AUTO_DELIVERY_PER_KM_RATE = 22;
+export const AUTO_DELIVERY_HELPER_CHARGE = 150;
+export const AUTO_DELIVERY_DEFAULT_DISTANCE_KM = 5;
+
+export const AUTO_DELIVERY_CATEGORIES: readonly {id: string; en: string; te: string}[] = [
+  {id: 'home_shifting', en: 'Home Shifting', te: 'ఇల్లు షిఫ్టింగ్'},
+  {id: 'furniture', en: 'Furniture', te: 'ఫర్నిచర్'},
+  {id: 'appliances', en: 'Appliances', te: 'ఉపకరణాలు'},
+  {id: 'groceries_stock', en: 'Groceries / Stock', te: 'కిరాణా / స్టాక్'},
+  {id: 'hardware', en: 'Hardware / Material', te: 'హార్డ్‌వేర్ / నిర్మాణం'},
+  {id: 'boxes_luggage', en: 'Boxes / Luggage', te: 'బాక్సులు / లగేజ్'},
+  {id: 'other', en: 'Other', te: 'ఇతరం'},
+] as const;
+
+export const AUTO_DELIVERY_LOAD_SIZES: readonly {
+  id: 'small' | 'medium' | 'full';
+  labelEn: string;
+  labelTe: string;
+  weightEn: string;
+  weightTe: string;
+  surcharge: number;
+}[] = [
+  {
+    id: 'small',
+    labelEn: 'Small Trolley',
+    labelTe: 'చిన్న ట్రాలీ',
+    weightEn: 'Up to 150 kg',
+    weightTe: '150 కిలోల వరకు',
+    surcharge: 0,
+  },
+  {
+    id: 'medium',
+    labelEn: 'Medium Trolley',
+    labelTe: 'మధ్యస్థ ట్రాలీ',
+    weightEn: '150–350 kg',
+    weightTe: '150–350 కిలోలు',
+    surcharge: 100,
+  },
+  {
+    id: 'full',
+    labelEn: 'Big Truck',
+    labelTe: 'పెద్ద ట్రక్',
+    weightEn: '350–500+ kg',
+    weightTe: '350–500+ కిలోలు',
+    surcharge: 200,
+  },
+] as const;
+
+export function calculateAutoDeliveryFare(params: {
+  distanceKm: number;
+  loadSize: 'small' | 'medium' | 'full';
+  helperNeeded: boolean;
+  isEstimatedDistance?: boolean;
+  rateCard?: {
+    smallTrolley: {baseFare: number; baseKm: number; perKm: number; extraCharge: number};
+    bigTruck: {baseFare: number; baseKm: number; perKm: number; extraCharge: number};
+  };
+}) {
+  const safeKm =
+    Number.isFinite(params.distanceKm) && params.distanceKm > 0
+      ? Math.max(1, Math.min(200, Math.round(params.distanceKm * 10) / 10))
+      : AUTO_DELIVERY_DEFAULT_DISTANCE_KM;
+  const fallbackSmall = {
+    baseFare: 150,
+    baseKm: AUTO_DELIVERY_INCLUDED_KM,
+    perKm: 18,
+    extraCharge: 100,
+  };
+  const fallbackBig = {
+    baseFare: 600,
+    baseKm: 5,
+    perKm: 35,
+    extraCharge: 300,
+  };
+  const smallTier = params.rateCard?.smallTrolley ?? fallbackSmall;
+  const bigTier = params.rateCard?.bigTruck ?? fallbackBig;
+  const activeTier = params.loadSize === 'full' ? bigTier : smallTier;
+
+  const extraKm =
+    safeKm <= activeTier.baseKm
+      ? 0
+      : Math.ceil(Number((safeKm - activeTier.baseKm).toFixed(2)));
+  const distanceCharge = extraKm * activeTier.perKm;
+  const loadSurcharge = params.loadSize === 'medium' ? smallTier.extraCharge : 0;
+  const helperCharge = params.helperNeeded ? activeTier.extraCharge : 0;
+  const totalFare = activeTier.baseFare + distanceCharge + loadSurcharge + helperCharge;
+
+  return {
+    baseFare: activeTier.baseFare,
+    includedKm: activeTier.baseKm,
+    distanceKm: safeKm,
+    extraKm,
+    perKmRate: activeTier.perKm,
+    distanceCharge,
+    loadSurcharge,
+    helperCharge,
+    totalFare,
+    isEstimatedDistance: Boolean(params.isEstimatedDistance),
+  };
 }
 
 function toRad(deg: number): number {
