@@ -1,4 +1,4 @@
-import React from 'react';
+import {Coins} from 'lucide-react';
 
 interface MyCoinsBadgeProps {
   coins?: number;
@@ -19,23 +19,20 @@ export function MyCoinsBadge({
     <button
       type="button"
       onClick={onOpenCoins}
-      className="flex-1 min-w-0 min-h-[52px] px-3 sm:px-4 py-2.5 rounded-2xl border-2 border-[#FACC15] bg-[#0F172A] hover:bg-[#172554] text-white font-display font-extrabold flex items-center justify-between gap-2 box-border cursor-pointer shadow-[0_10px_24px_-8px_rgba(250,204,21,0.34)] tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
+      className="group w-full h-full min-w-0 text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-orange-300/90 flex flex-col justify-between gap-2.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
       aria-label={`${subLabel}: ${displayValue}`}
     >
-      <span className="text-[18px] leading-none shrink-0" aria-hidden="true">
-        🪙
-      </span>
-      <span className="flex flex-col items-start min-w-0 flex-1">
-        <span className="text-[10.5px] sm:text-[11px] font-extrabold text-[#FACC15] leading-[1.15] whitespace-nowrap truncate max-w-full">
+      <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-200/80 text-[#EA580C] flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+        <Coins className="w-5 h-5" strokeWidth={2.2} />
+      </div>
+      <div className="min-w-0">
+        <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
           {subLabel}
-        </span>
-        <span className="text-[13px] sm:text-[14px] font-extrabold text-white leading-[1.2] tabular-nums whitespace-nowrap truncate max-w-full">
+        </p>
+        <p className="text-[11px] font-mono font-bold tabular-nums text-emerald-700 mt-1">
           {displayValue}
-        </span>
-      </span>
-      <span className="text-[16px] font-extrabold text-[#FDE047] leading-none shrink-0" aria-hidden="true">
-        ›
-      </span>
+        </p>
+      </div>
     </button>
   );
 }

@@ -110,27 +110,31 @@ export function InstallAppCard({lang = 'te', onNotify}: InstallAppCardProps) {
       <button
         type="button"
         onClick={() => void handleInstallClick()}
-        className="w-full min-w-0 min-h-[52px] text-left rounded-2xl px-4 py-3 bg-gradient-to-r from-[#FACC15] via-[#FBBF24] to-[#F59E0B] text-slate-950 shadow-[0_10px_24px_-8px_rgba(250,204,21,0.48)] border-2 border-[#FEF08A]/85 hover:brightness-105 tap-spring transition-all flex items-center justify-between gap-2.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE047]"
+        className="group w-full h-full min-w-0 text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-orange-300/90 flex flex-col justify-between gap-2.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
       >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-slate-950/15 border border-slate-950/20 flex items-center justify-center shrink-0">
-            <Download className="w-[18px] h-[18px] text-slate-950" strokeWidth={2.4} />
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm sm:text-base font-extrabold leading-tight tracking-tight text-slate-950 truncate">
-              {isInstalled ? 'App Installed' : 'Install App'}
-            </p>
-            <p className="text-[11px] sm:text-xs font-bold text-slate-900/90 truncate mt-0.5">
-              {lang === 'te'
-                ? 'యాప్ ఇన్‌స్టాల్ చేసుకోండి · Get Fast Delivery & Updates'
-                : 'Install App · Get Fast Delivery & Updates'}
-            </p>
-          </div>
+        <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-200/80 text-[#EA580C] flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+          <Download className="w-5 h-5" strokeWidth={2.2} />
         </div>
-
-        <span className="px-2.5 py-1 rounded-xl bg-slate-950 text-[#FACC15] text-[11px] font-extrabold uppercase tracking-wide shrink-0 shadow-xs">
-          {isInstalled ? 'READY' : 'FREE'}
-        </span>
+        <div className="min-w-0">
+          <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
+            {isInstalled
+              ? lang === 'te'
+                ? 'యాప్ ఇన్‌స్టాల్ అయింది'
+                : 'App Installed'
+              : lang === 'te'
+                ? 'యాప్ ఇన్‌స్టాల్'
+                : 'Install App'}
+          </p>
+          <p className="text-[11px] font-mono font-bold text-emerald-700 mt-1">
+            {isInstalled
+              ? lang === 'te'
+                ? 'సిద్ధంగా ఉంది'
+                : 'Ready to use'
+              : lang === 'te'
+                ? 'ఉచితం · వేగంగా'
+                : 'Free · Fast'}
+          </p>
+        </div>
       </button>
 
       {showIOSGuide && (

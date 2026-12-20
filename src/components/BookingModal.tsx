@@ -3,7 +3,6 @@ import {Check, Coins, CreditCard, Crosshair, Info, LoaderCircle, MapPin, Minus, 
 import {
   calculateBikeRideFare,
   calculateCourierFare,
-  DEFAULT_HYD_COORD,
   haversineKm,
   resolveLocalityCoord,
   TIME_SLOTS,

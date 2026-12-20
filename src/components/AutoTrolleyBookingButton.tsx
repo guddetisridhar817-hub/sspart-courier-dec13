@@ -1,9 +1,11 @@
 import React, {useEffect, useRef, useState} from 'react';
+import {Truck} from 'lucide-react';
 
 export type DeliveryServiceType = 'auto_delivery' | 'big_truck_delivery' | 'bike_delivery';
 
 interface AutoTrolleyBookingButtonProps {
   onSelectService: (serviceType: DeliveryServiceType) => void;
+  lang?: 'te' | 'en';
   className?: string;
 }
 
@@ -92,6 +94,7 @@ const BikeDeliveryThumb: React.FC = () => (
 
 export const AutoTrolleyBookingButton: React.FC<AutoTrolleyBookingButtonProps> = ({
   onSelectService,
+  lang = 'en',
   className = '',
 }) => {
   const [open, setOpen] = useState(false);
@@ -120,29 +123,31 @@ export const AutoTrolleyBookingButton: React.FC<AutoTrolleyBookingButtonProps> =
   };
 
   return (
-    <div ref={wrapperRef} className={`relative ${className}`}>
+    <div ref={wrapperRef} className={`relative min-w-0 ${className}`}>
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="flex w-full min-h-[52px] items-center gap-2.5 rounded-2xl border border-amber-300/70 bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 px-3.5 py-2.5 text-left text-white shadow-[0_0_20px_rgba(249,115,22,0.45)] transition hover:brightness-105 active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
+        className="group w-full h-full text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-orange-300/90 flex flex-col justify-between gap-2.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
       >
-        <div className="flex h-10 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-950/35 backdrop-blur-sm">
-          <TrolleyAutoThumb />
+        <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-200/80 text-[#EA580C] flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+          <Truck className="w-5 h-5" strokeWidth={2.2} />
         </div>
-        <div className="min-w-0 leading-tight">
-          <div className="truncate text-sm font-bold tracking-wide">ఆటో ట్రాలీ బుకింగ్</div>
-          <div className="truncate text-[11px] font-medium text-amber-50/95">
-            Goods Auto Trolley
-          </div>
+        <div className="min-w-0">
+          <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
+            {lang === 'te' ? 'ఆటో ట్రాలీ & ట్రక్' : 'Auto Trolley & Truck'}
+          </p>
+          <p className="text-[11px] font-mono font-bold text-emerald-700 mt-1">
+            {lang === 'te' ? 'గూడ్స్ / బిగ్ ట్రక్' : 'Goods & Big Truck'}
+          </p>
         </div>
       </button>
 
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-50 mt-2 w-full sm:w-80 rounded-2xl border border-slate-600/80 bg-slate-900/95 p-2 shadow-2xl backdrop-blur-md space-y-1"
+          className="absolute left-0 z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-slate-600/80 bg-slate-900/95 p-2 shadow-2xl backdrop-blur-md space-y-1"
         >
           <button
             type="button"

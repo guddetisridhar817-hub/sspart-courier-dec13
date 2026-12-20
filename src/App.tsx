@@ -44,7 +44,6 @@ import {
   AUTO_DELIVERY_DEFAULT_DISTANCE_KM,
   calculateAutoDeliveryFare,
   calculateBikeRideFare,
-  calculateCourierFare,
   CARE_PHONE,
   CELEBRATION_BANNER_URL,
   DEFAULT_ADDRESSES,
@@ -53,7 +52,6 @@ import {
   DEV_DELIVERY_UID,
   DEV_TECH_UID,
   generateOtp,
-  haversineKm,
   PARTNER_TEST_ID,
   PARTNER_TEST_PASSWORD,
   PARTNER_TEST_PHONE,
@@ -145,7 +143,6 @@ import {
   enableDriverScreenKeepAwake,
 } from './utils/screenWakeLock';
 import {
-  careAdminServerLogin,
   careAdminServerLogout,
   fetchMyCoinsDashboard,
   fetchPublicCoinSettings,
@@ -379,9 +376,7 @@ export function App() {
   const [liveMyLegacyDispatches, setLiveMyLegacyDispatches] = useState<CourierDispatch[]>([]);
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
 
-  const [isCareAuthenticated, setIsCareAuthenticated] = useState<boolean>(() =>
-    loadFromStorage<boolean>(STORAGE_KEYS.careAuth, false) === true
-  );
+  const [isCareAuthenticated, setIsCareAuthenticated] = useState<boolean>(false);
   const [partnerSession, setPartnerSession] = useState<PartnerProfile | null>(() => {
     const stored = loadFromStorage<PartnerProfile | null>(STORAGE_KEYS.partnerSession, null);
     return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : null;
@@ -488,24 +483,7 @@ export function App() {
       .catch(() => {});
   }, []);
 
-  useEffect(() => {
-    if (isCareAuthenticated) {
-      void careAdminServerLogin(CARE_PHONE).catch(() => {});
-    }
-  }, [isCareAuthenticated]);
-
   const isAdminUser = useHeaderPrivacy(loggedInPhone);
-
-  useEffect(() => {
-    if (isAdminUser && !isCareAuthenticated) {
-      setIsCareAuthenticated(true);
-      try {
-        localStorage.setItem(STORAGE_KEYS.careAuth, JSON.stringify(true));
-      } catch {
-        // Ignore storage errors
-      }
-    }
-  }, [isAdminUser, isCareAuthenticated]);
 
   useEffect(() => {
     const custId = coinsDashboard?.customer?.id;
@@ -3783,12 +3761,6 @@ export function App() {
     const clean = phone.replace(/\D/g, '').slice(-10);
     if (clean !== CARE_PHONE) return false;
     setIsCareAuthenticated(true);
-    try {
-      localStorage.setItem(STORAGE_KEYS.careAuth, JSON.stringify(true));
-    } catch {
-      // Ignore storage errors
-    }
-    void careAdminServerLogin(CARE_PHONE).catch(() => {});
     playSoundEffect('login');
     showToast(t.careLoginSuccessToast);
     return true;
@@ -3928,19 +3900,6 @@ export function App() {
     }
     showToast(t.phoneCopiedToast);
   };
-
-  const anyModalOpen = Boolean(
-    showSpotCourierModal ||
-      showMenuModal ||
-      showAppInfoRates ||
-      showPartnerPortalChooser ||
-      bookingPrefill ||
-      trackingBooking ||
-      ratingBooking ||
-      showBookingSignInPrompt ||
-      coinPopupQueue.length > 0 ||
-      showNotificationsModal
-  );
 
   return (
     <div className="min-h-screen w-full max-w-full min-w-0 overflow-x-clip bg-[#0B1120] bg-gradient-to-b from-[#0B1120] via-[#0F172A] to-[#111C35] text-slate-50 flex flex-col">
@@ -4410,7 +4369,7 @@ export function App() {
                     technicians={technicians}
                     serviceCaptains={serviceCaptains}
                     customers={customers}
-                    isCareAuthenticated={isCareAuthenticated || isAdminUser}
+                    isCareAuthenticated={isCareAuthenticated}
                     isRinging={isRinging}
                     activeAlertBooking={activeAlertBooking}
                     alertsReady={alertsReady}

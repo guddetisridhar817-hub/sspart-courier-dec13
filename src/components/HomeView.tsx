@@ -253,17 +253,38 @@ export function HomeView({
             <div className="absolute -bottom-24 -left-20 w-64 h-64 rounded-full bg-emerald-500/15 blur-3xl" />
           </div>
 
-          {/* 1. Booking Options, All Services & Install App */}
-          <div className="relative z-20 w-full max-w-full min-w-0 p-3.5 sm:p-5 bg-[#0F172A]/75 backdrop-blur-xl border border-[#FACC15]/30 rounded-2xl flex flex-col gap-3 shadow-[0_14px_34px_-12px_rgba(2,6,23,0.6)]">
+          {/* 1. Booking Options, All Services & Install App (Clean Bento Grid) */}
+          <div className="relative z-20 w-full max-w-full min-w-0 space-y-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-400/30 text-[#FACC15] flex items-center justify-center shrink-0">
+                  <LayoutGrid className="w-[18px] h-[18px]" strokeWidth={2.2} />
+                </div>
+                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-white truncate">
+                  {lang === 'te' ? 'త్వరిత బుకింగ్' : 'Quick Booking'}
+                </h2>
+              </div>
+              {onOpenMenuModal && (
+                <button
+                  type="button"
+                  onClick={onOpenMenuModal}
+                  className="min-h-[36px] px-2.5 py-1 rounded-xl text-xs font-bold text-[#FDE047] hover:bg-white/10 inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
+                >
+                  <span>{lang === 'te' ? 'అన్నీ చూడండి' : 'View All'}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
             {spotBikeRideEnabled ? (
               <div className="flex justify-end">
                 <button
                   type="button"
                   onClick={handleToggleHeroSpotBike}
                   aria-expanded={heroSpotBikeOpen}
-                  className="min-h-[44px] px-3.5 py-2 rounded-full bg-white hover:bg-slate-50 text-[#0369a1] border border-slate-200 font-extrabold text-xs leading-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+                  className="min-h-[40px] px-3.5 py-1.5 rounded-full bg-white hover:bg-slate-50 text-[#0369a1] border border-slate-200 font-extrabold text-xs leading-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
                 >
-                  <Bike className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
+                  <Bike className="w-[16px] h-[16px] shrink-0" strokeWidth={2.2} />
                   <span>{lang === 'te' ? 'స్పాట్ బైక్ రైడ్' : 'Spot Bike Ride'}</span>
                 </button>
               </div>
@@ -285,47 +306,76 @@ export function HomeView({
               />
             )}
 
-            <div className="flex flex-col gap-2.5 w-full min-w-0">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 w-full min-w-0">
               <button
                 type="button"
                 onClick={() => handleAction('Courier')}
-                className="w-full min-w-0 min-h-[52px] px-4 py-3 rounded-2xl bg-gradient-to-r from-[#1D4ED8] via-[#2563EB] to-[#1E40AF] hover:brightness-110 border-2 border-[#FACC15]/85 text-white font-display font-extrabold text-sm sm:text-[15px] leading-[1.25] inline-flex items-center justify-center sm:justify-start gap-2.5 text-left cursor-pointer shadow-[0_10px_24px_-8px_rgba(37,99,235,0.65)] tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
+                className="group text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-orange-300/90 flex flex-col justify-between gap-2.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
               >
-                <Package className="w-[18px] h-[18px] text-[#FACC15] shrink-0" strokeWidth={2.3} />
-                <span className="min-w-0">{t.heroCourierBookBtn}</span>
+                <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-200/80 text-[#EA580C] flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+                  <Package className="w-5 h-5" strokeWidth={2.2} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
+                    {lang === 'te' ? 'కొరియర్ & పార్సెల్' : 'Courier & Parcel'}
+                  </p>
+                  <p className="text-[11px] font-mono font-bold tabular-nums text-emerald-700 mt-1">
+                    {lang === 'te' ? '₹30 / 3 కి.మీ' : '₹30 / 3 km'}
+                  </p>
+                </div>
               </button>
+
               <button
                 type="button"
                 onClick={() => handleAction('AllTechnicians')}
-                className="w-full min-w-0 min-h-[52px] px-4 py-3 rounded-2xl bg-gradient-to-r from-[#059669] via-[#10B981] to-[#047857] hover:brightness-110 border-2 border-[#FACC15]/85 text-white font-display font-extrabold text-sm sm:text-[15px] leading-[1.25] inline-flex items-center justify-center sm:justify-start gap-2.5 text-left cursor-pointer shadow-[0_10px_24px_-8px_rgba(16,185,129,0.58)] tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
+                className="group text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-orange-300/90 flex flex-col justify-between gap-2.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
               >
-                <Wrench className="w-[18px] h-[18px] text-[#FDE047] shrink-0" strokeWidth={2.3} />
-                <span className="min-w-0">{t.heroTechnicianBookBtn}</span>
+                <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-200/80 text-[#EA580C] flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+                  <Wrench className="w-5 h-5" strokeWidth={2.2} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
+                    {lang === 'te' ? 'టెక్నీషియన్ బుకింగ్' : 'Technician Booking'}
+                  </p>
+                  <p className="text-[11px] font-mono font-bold tabular-nums text-emerald-700 mt-1">
+                    ₹199 {lang === 'te' ? 'విజిట్' : 'visit'}
+                  </p>
+                </div>
               </button>
 
-              <AutoTrolleyBookingButton onSelectService={handleAutoTrolleyServiceSelect} />
+              <AutoTrolleyBookingButton
+                lang={lang}
+                onSelectService={handleAutoTrolleyServiceSelect}
+              />
 
-              <div className="grid grid-cols-2 gap-2.5 w-full min-w-0">
-                <MyCoinsBadge
-                  coins={loggedInPhone ? coinsBalance : welcomeBonusCoins}
-                  subLabel={t.coinsHeroBadgeLabel}
-                  valueLabel={loggedInPhone ? `${coinsBalance} Coins` : `${welcomeBonusCoins} Free`}
-                  onOpenCoins={() => (onOpenCoinsWallet ? onOpenCoinsWallet() : onOpenLogin?.())}
-                />
-
-                {onOpenMenuModal && (
-                  <button
-                    type="button"
-                    onClick={onOpenMenuModal}
-                    className="flex-1 min-w-0 min-h-[52px] px-3 sm:px-4 py-2.5 rounded-2xl border-2 border-[#FACC15] bg-[#0F172A] hover:bg-[#172554] text-white font-display text-[13px] sm:text-[15px] font-extrabold leading-[1.2] inline-flex items-center justify-center gap-2 whitespace-nowrap overflow-hidden shadow-[0_10px_24px_-8px_rgba(250,204,21,0.34)] cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
-                  >
-                    <LayoutGrid className="w-[18px] h-[18px] text-[#FACC15] shrink-0" strokeWidth={2.3} />
-                    <span className="truncate">{lang === 'te' ? 'అన్ని సేవలు' : 'All Services'}</span>
-                  </button>
-                )}
-              </div>
+              <MyCoinsBadge
+                coins={loggedInPhone ? coinsBalance : welcomeBonusCoins}
+                subLabel={t.coinsHeroBadgeLabel}
+                valueLabel={loggedInPhone ? `${coinsBalance} Coins` : `${welcomeBonusCoins} Free`}
+                onOpenCoins={() => (onOpenCoinsWallet ? onOpenCoinsWallet() : onOpenLogin?.())}
+              />
 
               <InstallAppCard lang={lang} onNotify={onNotify} />
+
+              {onOpenMenuModal && (
+                <button
+                  type="button"
+                  onClick={onOpenMenuModal}
+                  className="group text-left rounded-2xl bg-gradient-to-br from-orange-50 via-amber-50/70 to-white border border-orange-200/90 p-3.5 sm:p-4 shadow-[0_8px_24px_-12px_rgba(234,88,12,0.2)] hover:border-orange-400 flex flex-col justify-between gap-2.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-[#EA580C] text-white flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+                    <ArrowRight className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-extrabold text-slate-900 leading-snug">
+                      {lang === 'te' ? 'అన్ని సేవలు' : 'All Services'}
+                    </p>
+                    <p className="text-[11px] font-semibold text-[#EA580C] mt-1">
+                      {lang === 'te' ? 'అన్నీ చూడండి →' : 'Explore all →'}
+                    </p>
+                  </div>
+                </button>
+              )}
             </div>
           </div>
 

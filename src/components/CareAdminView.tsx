@@ -14,6 +14,7 @@ import {
   Copy,
   ExternalLink,
   Eye,
+  EyeOff,
   FileBadge,
   FileCheck2,
   FileText,
@@ -41,6 +42,11 @@ import {
   XCircle,
 } from 'lucide-react';
 import {CARE_PHONE} from '../constants';
+import {
+  careAdminServerLogin,
+  careAdminServerSetup,
+  fetchCareAdminStatus,
+} from '../utils/coinsApi';
 import {translations} from '../i18n';
 import type {
   Booking,
@@ -134,9 +140,11 @@ export function CareAdminView({
   const [rejectTarget, setRejectTarget] = useState<PartnerProfile | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
-  const [otpStep, setOtpStep] = useState(false);
-  const [generatedOtp, setGeneratedOtp] = useState('');
-  const [otpInput, setOtpInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [needsPasswordSetup, setNeedsPasswordSetup] = useState<boolean | null>(null);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState('');
   const wakeLockRef = useRef<{release: () => Promise<void>} | null>(null);
   const customersSectionRef = useRef<HTMLElement | null>(null);
@@ -231,6 +239,21 @@ export function CareAdminView({
   }, [customers]);
 
   useEffect(() => {
+    if (isCareAuthenticated) return;
+    let active = true;
+    fetchCareAdminStatus()
+      .then((res) => {
+        if (active) setNeedsPasswordSetup(!res.hasPassword);
+      })
+      .catch(() => {
+        if (active) setNeedsPasswordSetup(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isCareAuthenticated]);
+
+  useEffect(() => {
     if (!isCareAuthenticated) {
       if (wakeLockRef.current !== null) {
         wakeLockRef.current.release().catch(() => {});
@@ -273,34 +296,82 @@ export function CareAdminView({
   }, [isCareAuthenticated]);
 
   if (!isCareAuthenticated) {
-    const handleOtpSubmit = (e: FormEvent) => {
+    const handlePasswordSubmit = async (e: FormEvent) => {
       e.preventDefault();
-      if (otpInput.trim() === generatedOtp && generatedOtp.length === 4) {
-        if (onCareLogin(CARE_PHONE)) {
-          setLoginError('');
+      if (isLoggingIn) return;
+      const digits = phoneInput.replace(/\D/g, '').slice(-10);
+      if (digits !== CARE_PHONE) {
+        setLoginError(
+          lang === 'te'
+            ? 'చెల్లని అడ్మిన్ ఫోన్ నంబర్.'
+            : 'Invalid admin phone number.'
+        );
+        return;
+      }
+      if (!passwordInput) {
+        setLoginError(
+          lang === 'te'
+            ? 'దయచేసి పాస్‌వర్డ్ నమోదు చేయండి.'
+            : 'Please enter your password.'
+        );
+        return;
+      }
+
+      if (needsPasswordSetup) {
+        if (passwordInput.length < 6) {
+          setLoginError(
+            lang === 'te'
+              ? 'పాస్‌వర్డ్ కనీసం 6 అక్షరాలు ఉండాలి.'
+              : 'Password must be at least 6 characters.'
+          );
+          return;
+        }
+        if (passwordInput !== confirmPasswordInput) {
+          setLoginError(
+            lang === 'te'
+              ? 'రెండు పాస్‌వర్డ్‌లు ఒకేలా లేవు.'
+              : 'Passwords do not match.'
+          );
+          return;
+        }
+      }
+
+      setIsLoggingIn(true);
+      setLoginError('');
+      try {
+        if (needsPasswordSetup) {
+          await careAdminServerSetup(digits, passwordInput);
+        } else {
+          await careAdminServerLogin(digits, passwordInput);
+        }
+        if (onCareLogin(digits)) {
           setPhoneInput('');
-          setOtpInput('');
-          setGeneratedOtp('');
-          setOtpStep(false);
+          setPasswordInput('');
+          setConfirmPasswordInput('');
+          setShowPassword(false);
+          setNeedsPasswordSetup(false);
         } else {
           setLoginError(t.careUnauthorizedError);
         }
-      } else {
-        setLoginError(t.wrongOtpMsg);
-      }
-    };
-
-    const handlePhoneSubmit = (e: FormEvent) => {
-      e.preventDefault();
-      const digits = phoneInput.replace(/\D/g, '').slice(-10);
-      if (digits === CARE_PHONE && onCareLogin(CARE_PHONE)) {
-        setLoginError('');
-        setPhoneInput('');
-        setOtpInput('');
-        setGeneratedOtp('');
-        setOtpStep(false);
-      } else {
-        setLoginError(t.careUnauthorizedError);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.toLowerCase().includes('not set yet')) {
+          setNeedsPasswordSetup(true);
+          setLoginError(
+            lang === 'te'
+              ? 'మొదటిసారి అడ్మిన్ పాస్‌వర్డ్ సెట్ చేయండి.'
+              : 'Please create your admin password first.'
+          );
+        } else {
+          setLoginError(
+            msg ||
+              (lang === 'te'
+                ? 'తప్పు ఫోన్ నంబర్ లేదా పాస్‌వర్డ్.'
+                : 'Invalid phone number or password.')
+          );
+        }
+      } finally {
+        setIsLoggingIn(false);
       }
     };
 
@@ -312,16 +383,30 @@ export function CareAdminView({
               <BrandLogo className="w-13 h-13 ring-1 ring-slate-200 shadow-xs" />
               <div className="min-w-0">
                 <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 truncate">
-                  {t.careLoginTitle}
+                  {needsPasswordSetup
+                    ? lang === 'te'
+                      ? 'అడ్మిన్ పాస్‌వర్డ్ సెట్ చేయండి'
+                      : 'Set Admin Password'
+                    : lang === 'te'
+                      ? 'అడ్మిన్ లాగిన్'
+                      : 'Admin Login'}
                 </h1>
                 <p className="text-xs font-bold text-[#1D6FB8]">S Spot Courier - sspartcourier.online</p>
-                <p className="text-xs text-slate-500 mt-0.5">{t.careLoginSub}</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {needsPasswordSetup
+                    ? lang === 'te'
+                      ? 'మొదటిసారి ఫోన్ నంబర్ & కొత్త పాస్‌వర్డ్ సెట్ చేసుకోండి'
+                      : 'First-time setup: enter admin phone and create a password'
+                    : lang === 'te'
+                      ? 'అడ్మిన్ ప్యానెల్ కోసం ఫోన్ నంబర్ & పాస్‌వర్డ్ నమోదు చేయండి'
+                      : 'Enter phone number and password to open Admin Panel'}
+                </p>
               </div>
             </div>
             <button
               type="button"
               onClick={onBackToCustomer}
-              className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 shrink-0"
+              className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>{t.backToCustomer}</span>
@@ -338,102 +423,126 @@ export function CareAdminView({
             </div>
           )}
 
-          {otpStep ? (
-            <form onSubmit={handleOtpSubmit} className="space-y-4">
-              <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-center space-y-1">
-                <p className="text-xs text-blue-900">
-                  {t.careOtpSentInfo} <strong className="font-mono tabular-nums">{CARE_PHONE}</strong>
-                </p>
-                <p className="text-xs text-[#1D6FB8] font-medium">
-                  {t.careOtpTestHint}{' '}
-                  <strong className="font-mono text-sm tracking-widest tabular-nums text-blue-950">
-                    {generatedOtp}
-                  </strong>
-                </p>
+          <form onSubmit={(e) => void handlePasswordSubmit(e)} className="space-y-4">
+            <div>
+              <label
+                htmlFor="care-phone-input"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
+              >
+                {lang === 'te' ? 'అడ్మిన్ ఫోన్ నంబర్' : 'Admin Phone Number'}
+              </label>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="care-phone-input"
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="username"
+                  maxLength={10}
+                  required
+                  value={phoneInput}
+                  onChange={(e) => {
+                    setPhoneInput(e.target.value.replace(/\D/g, '').slice(0, 10));
+                    if (loginError) setLoginError('');
+                  }}
+                  placeholder={lang === 'te' ? '10 అంకెల మొబైల్ నంబర్' : '10-digit mobile number'}
+                  className="w-full h-12 pl-10 pr-4 rounded-xl bg-white border border-slate-300 text-base font-mono tracking-wider tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                />
               </div>
+            </div>
 
+            <div>
+              <label
+                htmlFor="care-password-input"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
+              >
+                {needsPasswordSetup
+                  ? lang === 'te'
+                    ? 'కొత్త పాస్‌వర్డ్ (కనీసం 6 అక్షరాలు)'
+                    : 'Create Password (min 6 characters)'
+                  : lang === 'te'
+                    ? 'పాస్‌వర్డ్'
+                    : 'Password'}
+              </label>
+              <div className="relative">
+                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="care-password-input"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={needsPasswordSetup ? 'new-password' : 'current-password'}
+                  minLength={needsPasswordSetup ? 6 : 1}
+                  required
+                  value={passwordInput}
+                  onChange={(e) => {
+                    setPasswordInput(e.target.value);
+                    if (loginError) setLoginError('');
+                  }}
+                  placeholder={
+                    lang === 'te' ? 'పాస్‌వర్డ్ నమోదు చేయండి' : 'Enter password'
+                  }
+                  className="w-full h-12 pl-10 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            {needsPasswordSetup && (
               <div>
                 <label
-                  htmlFor="care-otp-input"
+                  htmlFor="care-confirm-password-input"
                   className="block text-xs font-semibold text-slate-700 mb-1.5"
                 >
-                  {t.careEnterOtpLabel}
-                </label>
-                <div className="relative">
-                  <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="care-otp-input"
-                    type="tel"
-                    inputMode="numeric"
-                    maxLength={4}
-                    required
-                    value={otpInput}
-                    onChange={(e) => {
-                      setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 4));
-                      if (loginError) setLoginError('');
-                    }}
-                    placeholder={t.otpPlaceholder}
-                    className="w-full h-12 pl-10 pr-4 rounded-xl bg-white border border-slate-300 text-center text-lg font-mono font-bold tracking-[0.35em] tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition-colors"
-              >
-                {t.careVerifyLoginBtn}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setOtpStep(false);
-                  setOtpInput('');
-                  setGeneratedOtp('');
-                  setLoginError('');
-                }}
-                className="w-full min-h-[40px] text-xs font-medium text-slate-600 hover:text-slate-900 underline text-center"
-              >
-                {t.careBackToPhoneBtn}
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handlePhoneSubmit} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="care-phone-input"
-                  className="block text-xs font-semibold text-slate-700 mb-1.5"
-                >
-                  {t.carePhoneLabel}
+                  {lang === 'te' ? 'పాస్‌వర్డ్ నిర్ధారించండి' : 'Confirm Password'}
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
-                    id="care-phone-input"
-                    type="tel"
-                    inputMode="numeric"
-                    maxLength={10}
+                    id="care-confirm-password-input"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    minLength={6}
                     required
-                    value={phoneInput}
+                    value={confirmPasswordInput}
                     onChange={(e) => {
-                      setPhoneInput(e.target.value.replace(/\D/g, '').slice(0, 10));
+                      setConfirmPasswordInput(e.target.value);
                       if (loginError) setLoginError('');
                     }}
-                    placeholder={t.carePinPlaceholder}
-                    className="w-full h-12 pl-10 pr-4 rounded-xl bg-white border border-slate-300 text-base font-mono tracking-wider tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                    placeholder={
+                      lang === 'te'
+                        ? 'పాస్‌వర్డ్ మళ్ళీ నమోదు చేయండి'
+                        : 'Re-enter password'
+                    }
+                    className="w-full h-12 pl-10 pr-4 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                   />
                 </div>
               </div>
+            )}
 
-              <button
-                type="submit"
-                className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] text-white text-sm font-bold transition-colors"
-              >
-                {t.careSendOtpBtn}
-              </button>
-            </form>
-          )}
+            <button
+              type="submit"
+              disabled={isLoggingIn || needsPasswordSetup === null}
+              className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer"
+            >
+              {isLoggingIn
+                ? lang === 'te'
+                  ? 'తనిఖీ చేస్తోంది...'
+                  : 'Verifying...'
+                : needsPasswordSetup
+                  ? lang === 'te'
+                    ? 'పాస్‌వర్డ్ సేవ్ చేసి ఓపెన్ చేయండి'
+                    : 'Save Password & Open Admin Panel'
+                  : lang === 'te'
+                    ? 'అడ్మిన్ ప్యానెల్ ఓపెన్ చేయండి'
+                    : 'Sign In to Admin Panel'}
+            </button>
+          </form>
         </div>
       </div>
     );

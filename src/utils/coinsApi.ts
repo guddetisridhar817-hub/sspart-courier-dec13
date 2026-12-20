@@ -185,10 +185,27 @@ export function settleOrderLifecycleCoins(
   });
 }
 
-export function careAdminServerLogin(phone: string): Promise<{ok: boolean; adminToken: string}> {
+export function fetchCareAdminStatus(): Promise<{hasPassword: boolean}> {
+  return apiJson('/api/admin/care-status', {method: 'GET'});
+}
+
+export function careAdminServerSetup(
+  phone: string,
+  password: string
+): Promise<{ok: boolean; adminToken: string}> {
+  return apiJson('/api/admin/care-setup', {
+    method: 'POST',
+    body: JSON.stringify({phone, password}),
+  });
+}
+
+export function careAdminServerLogin(
+  phone: string,
+  password: string
+): Promise<{ok: boolean; adminToken: string}> {
   return apiJson('/api/admin/care-login', {
     method: 'POST',
-    body: JSON.stringify({phone}),
+    body: JSON.stringify({phone, password}),
   });
 }
 

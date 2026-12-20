@@ -118,6 +118,12 @@ export interface CoinsStoreSlice {
   referrals: ReferralRecord[];
   coin_notifications: CoinNotification[];
   coin_orders: CoinOrderRecord[];
+  care_admin_auth?: {
+    phone: string;
+    salt: string;
+    passwordHash: string;
+    updatedAt: string;
+  };
 }
 
 export interface CustomerSessionClaims {
@@ -212,6 +218,12 @@ export function normalizeCoinsSlice(parsed: Partial<CoinsStoreSlice>): CoinsStor
     referrals: Array.isArray(parsed.referrals) ? parsed.referrals : [],
     coin_notifications: Array.isArray(parsed.coin_notifications) ? parsed.coin_notifications : [],
     coin_orders: Array.isArray(parsed.coin_orders) ? parsed.coin_orders : [],
+    ...(parsed.care_admin_auth &&
+    typeof parsed.care_admin_auth.phone === 'string' &&
+    typeof parsed.care_admin_auth.salt === 'string' &&
+    typeof parsed.care_admin_auth.passwordHash === 'string'
+      ? {care_admin_auth: parsed.care_admin_auth}
+      : {}),
   };
 }
 
@@ -1547,14 +1559,99 @@ export function registerCoinsRoutes(
     });
   });
 
-  // Care Admin Session Bridge
+  // Care Admin Session Bridge (Phone + Password required, salted scrypt hash)
+  const hashCareAdminPassword = (password: string, salt: string): string =>
+    crypto.scryptSync(password, salt, 64).toString('hex');
+
+  const getCareEnvPassword = (): string =>
+    sanitizeText(process.env.CARE_ADMIN_PASSWORD || process.env.ADMIN_PASSWORD, 200);
+
+  app.get('/api/admin/care-status', (_req: Request, res: Response) => {
+    const envPass = getCareEnvPassword();
+    if (envPass) {
+      res.json({hasPassword: true});
+      return;
+    }
+    const store = deps.readStore();
+    res.json({hasPassword: Boolean(store.care_admin_auth?.passwordHash && store.care_admin_auth?.salt)});
+  });
+
+  app.post('/api/admin/care-setup', (req: Request, res: Response) => {
+    if (getCareEnvPassword()) {
+      res.status(403).json({detail: 'Admin password is already configured via environment.'});
+      return;
+    }
+    const store = deps.readStore();
+    if (store.care_admin_auth?.passwordHash) {
+      res.status(403).json({detail: 'Admin password is already set. Please sign in.'});
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const phone = normalizePhone10(body.phone);
+    const password = typeof body.password === 'string' ? body.password : '';
+
+    if (!phone || phone !== deps.carePhone) {
+      res.status(401).json({detail: 'Only the authorized Admin phone number can set the password.'});
+      return;
+    }
+    if (password.length < 6) {
+      res.status(400).json({detail: 'Password must be at least 6 characters.'});
+      return;
+    }
+
+    const salt = crypto.randomBytes(16).toString('hex');
+    const passwordHash = hashCareAdminPassword(password, salt);
+    store.care_admin_auth = {
+      phone,
+      salt,
+      passwordHash,
+      updatedAt: new Date().toISOString(),
+    };
+    deps.writeStore(store);
+
+    const adminToken = deps.signAdminToken(`care_${phone}@sspotcourier.in`);
+    setSessionCookie(req, res, ADMIN_COOKIE_NAME, adminToken, deps.tokenTtlMs);
+    res.status(201).json({ok: true, adminToken});
+  });
+
   app.post('/api/admin/care-login', (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const phone = normalizePhone10(body.phone);
+    const password = typeof body.password === 'string' ? body.password : '';
+
     if (!phone || phone !== deps.carePhone) {
-      res.status(401).json({detail: 'Only authorized Customer Care admin can sign in.'});
+      res.status(401).json({detail: 'Invalid admin phone number or password.'});
       return;
     }
+    if (!password) {
+      res.status(400).json({detail: 'Phone number and password are required.'});
+      return;
+    }
+
+    const envPass = getCareEnvPassword();
+    if (envPass) {
+      if (!safeEqualStrings(password, envPass)) {
+        res.status(401).json({detail: 'Invalid admin phone number or password.'});
+        return;
+      }
+      const adminToken = deps.signAdminToken(`care_${phone}@sspotcourier.in`);
+      setSessionCookie(req, res, ADMIN_COOKIE_NAME, adminToken, deps.tokenTtlMs);
+      res.json({ok: true, adminToken});
+      return;
+    }
+
+    const store = deps.readStore();
+    if (!store.care_admin_auth?.passwordHash || !store.care_admin_auth?.salt) {
+      res.status(409).json({detail: 'Admin password is not set yet. Please create one first.'});
+      return;
+    }
+
+    const candidateHash = hashCareAdminPassword(password, store.care_admin_auth.salt);
+    if (!safeEqualStrings(candidateHash, store.care_admin_auth.passwordHash)) {
+      res.status(401).json({detail: 'Invalid admin phone number or password.'});
+      return;
+    }
+
     const adminToken = deps.signAdminToken(`care_${phone}@sspotcourier.in`);
     setSessionCookie(req, res, ADMIN_COOKIE_NAME, adminToken, deps.tokenTtlMs);
     res.json({ok: true, adminToken});
