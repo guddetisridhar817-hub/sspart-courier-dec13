@@ -77,6 +77,7 @@ import {
 import {loadFromStorage, STORAGE_KEYS} from '../utils/storage';
 import {isTestBookingRecord} from '../utils/testBookings';
 import {BrandLogo} from './BrandLogo';
+import {OnlineLogoBadge} from './OnlineLogoBadge';
 import {PartnerRouteMap} from './PartnerRouteMap';
 import {RideCancelPanel} from './RideCancelPanel';
 import {ServiceIcon} from './ServiceIcon';
@@ -472,7 +473,9 @@ export function PartnerPortalView({
   }, [safeMyDispatches, bookingFilter]);
 
   const isApprovedPartner = Boolean(isPartnerLoggedIn && partnerProfile?.status === 'approved');
-  const isDutyOnline = partnerProfile?.isOnline !== false;
+  const dutyStatus: 'ON' | 'OFF' =
+    isApprovedPartner && partnerProfile?.isOnline !== false ? 'ON' : 'OFF';
+  const isDutyOnline = dutyStatus === 'ON';
 
   useEffect(() => {
     if (isApprovedPartner && isDutyOnline) {
@@ -1801,6 +1804,7 @@ export function PartnerPortalView({
 
       {hasSession && partnerProfile ? (
         <div className={`space-y-4 ${partnerProfile.status === 'approved' ? 'pb-24' : ''}`}>
+          <OnlineLogoBadge isOnline={isDutyOnline} />
           {/* Top-first Partner Status Bar: complete identity, duty controls, and live booking summary immediately from the top */}
           <section className="rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#1E293B] text-white p-4 sm:p-5 shadow-[0_18px_40px_-16px_rgba(15,23,42,0.55)] border border-slate-800/80 space-y-3.5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
@@ -1941,10 +1945,10 @@ export function PartnerPortalView({
 
                 <button
                   type="button"
-                  onClick={async () => {
+                  onClick={() => {
                     unlockAudioContext();
                     stopPartnerRingtone();
-                    await disableDriverScreenLockOnLogout();
+                    void disableDriverScreenLockOnLogout();
                     setNewlyRegisteredPartner(null);
                     setShowPendingInfo(false);
                     setPartnerNavTab('bookings');
