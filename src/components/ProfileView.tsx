@@ -188,11 +188,11 @@ export function ProfileView({
             <div className="flex items-center gap-4 min-w-0">
               <BrandLogo className="w-14 h-14 ring-2 ring-blue-100 shadow-xs" />
               <div className="min-w-0">
-                <h1 className="text-lg font-extrabold text-slate-900 truncate">
+                <h1 className="customer-header-name text-lg font-extrabold text-slate-900 truncate">
                   {profile.name || t.guestCustomerLabel}
                 </h1>
                 {profile.phone && (
-                  <p className="text-xs font-mono tabular-nums text-slate-500 mt-0.5">
+                  <p className="customer-header-phone text-xs font-mono tabular-nums text-slate-500 mt-0.5">
                     +91 {profile.phone}
                   </p>
                 )}
@@ -312,8 +312,10 @@ export function ProfileView({
                 <div className="flex items-center gap-2 text-xs font-medium text-emerald-700">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
-                    {t.loggedInAccountLabel} ·{' '}
-                    <span className="font-mono tabular-nums">+91 {loggedInPhone}</span>
+                    {t.loggedInAccountLabel}
+                    <span className="customer-header-phone font-mono tabular-nums">
+                      {' '}· +91 {loggedInPhone}
+                    </span>
                   </span>
                 </div>
                 <div className="flex items-center gap-2">

@@ -278,3 +278,9 @@
   animation: menuGlowPulse 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
+/* పాత Header ఫైల్‌ను మార్చకుండా కేవలం కస్టమర్ పేరు/నెంబర్ దాచే CSS */
+body:not([data-is-admin="true"]) .customer-header-name,
+body:not([data-is-admin="true"]) .customer-header-phone,
+body:not([data-is-admin="true"]) [data-customer-profile-header="true"] {
+  display: none !important;
+}

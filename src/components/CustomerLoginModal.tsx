@@ -191,11 +191,11 @@ export function CustomerLoginModal({
                     : t.loggedInAccountLabel}
                 </p>
                 {profile?.name && (
-                  <p className="text-base font-bold text-slate-900 mt-0.5 truncate">
+                  <p className="customer-header-name text-base font-bold text-slate-900 mt-0.5 truncate">
                     {profile.name}
                   </p>
                 )}
-                <p className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                <p className="customer-header-phone text-xl font-bold font-mono tabular-nums text-slate-900 mt-0.5">
                   +91 {loggedInPhone}
                 </p>
               </div>

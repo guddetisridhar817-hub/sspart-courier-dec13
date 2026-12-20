@@ -4,7 +4,6 @@ import {
   Bike,
   CreditCard,
   Gift,
-  Headphones,
   Info,
   LayoutGrid,
   MapPin,
@@ -254,41 +253,21 @@ export function HomeView({
             <div className="absolute -bottom-24 -left-20 w-64 h-64 rounded-full bg-emerald-500/15 blur-3xl" />
           </div>
 
-          {/* 1. Top Customer Care Number (9491954341), Booking Options, All Services & Install App */}
+          {/* 1. Booking Options, All Services & Install App */}
           <div className="relative z-20 w-full max-w-full min-w-0 p-3.5 sm:p-5 bg-[#0F172A]/75 backdrop-blur-xl border border-[#FACC15]/30 rounded-2xl flex flex-col gap-3 shadow-[0_14px_34px_-12px_rgba(2,6,23,0.6)]">
-            <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-2xl bg-[#1E293B] border border-[#FACC15]/40 text-[#FACC15] flex items-center justify-center shrink-0">
-                  <Headphones className="w-[18px] h-[18px]" strokeWidth={2.2} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs text-[#FDE047] font-semibold leading-snug truncate">{t.heroCareSub}</p>
-                  <p className="text-sm sm:text-base font-extrabold text-white leading-snug truncate">
-                    {t.heroCareTitle}
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                <a
-                  href={`tel:${CARE_PHONE}`}
-                  className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-gradient-to-r from-[#10B981] to-[#059669] hover:brightness-110 border border-[#FACC15]/55 text-white font-extrabold font-mono tabular-nums text-xs sm:text-sm inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 shadow-[0_10px_24px_-8px_rgba(16,185,129,0.55)] tap-spring"
+            {spotBikeRideEnabled ? (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleToggleHeroSpotBike}
+                  aria-expanded={heroSpotBikeOpen}
+                  className="min-h-[44px] px-3.5 py-2 rounded-full bg-white hover:bg-slate-50 text-[#0369a1] border border-slate-200 font-extrabold text-xs leading-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
                 >
-                  <Phone className="w-[18px] h-[18px] text-[#FDE047] shrink-0" strokeWidth={2.2} />
-                  <span>{CARE_PHONE}</span>
-                </a>
-                {spotBikeRideEnabled ? (
-                  <button
-                    type="button"
-                    onClick={handleToggleHeroSpotBike}
-                    aria-expanded={heroSpotBikeOpen}
-                    className="min-h-[44px] px-3.5 py-2 rounded-full bg-white hover:bg-slate-50 text-[#0369a1] border border-slate-200 font-extrabold text-xs leading-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
-                  >
-                    <Bike className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
-                    <span>{lang === 'te' ? 'స్పాట్ బైక్ రైడ్' : 'Spot Bike Ride'}</span>
-                  </button>
-                ) : null}
+                  <Bike className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
+                  <span>{lang === 'te' ? 'స్పాట్ బైక్ రైడ్' : 'Spot Bike Ride'}</span>
+                </button>
               </div>
-            </div>
+            ) : null}
 
             {spotBikeRideEnabled && heroSpotBikeOpen && (
               <SpotBikeRideBookingPanel

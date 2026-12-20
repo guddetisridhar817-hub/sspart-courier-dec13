@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   ClipboardList,
   Coins,
-  Headphones,
   Home,
   Languages,
   Phone,
@@ -15,6 +14,11 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import {
+  AdminOnlyPanelGate,
+  BottomNavCareCallButton,
+  useHeaderPrivacy,
+} from './components/AdminPrivacyControls';
 import {AppInfoRatesModal} from './components/AppInfoRatesModal';
 import {BookingModal, type BookingFormConfirmPayload} from './components/BookingModal';
 import {BrandLogo} from './components/BrandLogo';
@@ -34,6 +38,7 @@ import {RatingModal} from './components/RatingModal';
 import {ReferralTrackingPage} from './components/ReferralTrackingPage';
 import {SpotCourierModal} from './components/SpotCourierModal';
 import {fetchActualRoadDistance} from './components/SpotCourierMapSection';
+import {FastSplashVideoPopup} from './components/SplashVideoPopup';
 import {TechniciansPage} from './components/TechniciansPage';
 import {
   AUTO_DELIVERY_DEFAULT_DISTANCE_KM,
@@ -327,6 +332,7 @@ export function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  const [showSplash, setShowSplash] = useState(true);
   const [showCelebration, setShowCelebration] = useState(false);
 
   const [userProfile, setUserProfile] = useState<UserProfile>(() =>
@@ -488,6 +494,19 @@ export function App() {
     }
   }, [isCareAuthenticated]);
 
+  const isAdminUser = useHeaderPrivacy(loggedInPhone);
+
+  useEffect(() => {
+    if (isAdminUser && !isCareAuthenticated) {
+      setIsCareAuthenticated(true);
+      try {
+        localStorage.setItem(STORAGE_KEYS.careAuth, JSON.stringify(true));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, [isAdminUser, isCareAuthenticated]);
+
   useEffect(() => {
     const custId = coinsDashboard?.customer?.id;
     if (!custId || typeof EventSource === 'undefined') return;
@@ -581,7 +600,7 @@ export function App() {
   }, [partners]);
 
   useEffect(() => {
-    if (isDeliveryPortal || view === 'admin') return;
+    if (showSplash || isDeliveryPortal || view === 'admin') return;
     const dismissed = loadFromStorage<boolean>(STORAGE_KEYS.celebrationDismissed, false);
     if (dismissed) return;
     setShowCelebration(true);
@@ -594,7 +613,7 @@ export function App() {
       }
     }, 6000);
     return () => window.clearTimeout(hideTimer);
-  }, [isDeliveryPortal, view]);
+  }, [showSplash, isDeliveryPortal, view]);
 
   useEffect(() => {
     if (isDeliveryPortal) return;
@@ -1642,12 +1661,20 @@ export function App() {
 
   const handleCustomerLogout = () => {
     void logoutCustomerSession().catch(() => {});
+    const wasAdmin = isAdminUser;
     setLoggedInPhone(null);
     setCoinsDashboard(null);
     setCoinPopupQueue([]);
+    if (wasAdmin) {
+      setIsCareAuthenticated(false);
+      if (view === 'admin') setView('customer');
+    }
     try {
       localStorage.removeItem(STORAGE_KEYS.authPhone);
       localStorage.removeItem(STORAGE_KEYS.customerLogin);
+      if (wasAdmin) {
+        localStorage.removeItem(STORAGE_KEYS.careAuth);
+      }
     } catch {
       // Ignore storage errors
     }
@@ -3917,7 +3944,11 @@ export function App() {
 
   return (
     <div className="min-h-screen w-full max-w-full min-w-0 overflow-x-clip bg-[#0B1120] bg-gradient-to-b from-[#0B1120] via-[#0F172A] to-[#111C35] text-slate-50 flex flex-col">
-      {showCelebration && (
+      {showSplash && (
+        <FastSplashVideoPopup onFinish={() => setShowSplash(false)} />
+      )}
+
+      {showCelebration && !showSplash && (
         <div
           onClick={() => {
             setShowCelebration(false);
@@ -4060,17 +4091,19 @@ export function App() {
                   {loggedInPhone ? ` (${coinsDashboard?.wallet?.balance ?? 0})` : ''}
                 </span>
               </button>
-              <button
-                type="button"
-                onClick={() => setView('admin')}
-                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer tap-spring whitespace-nowrap ${
-                  view === 'admin'
-                    ? 'bg-[#FACC15] text-slate-950 shadow-sm'
-                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                {t.navAdmin}
-              </button>
+              {isAdminUser && (
+                <button
+                  type="button"
+                  onClick={() => setView('admin')}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer tap-spring whitespace-nowrap ${
+                    view === 'admin'
+                      ? 'bg-[#FACC15] text-slate-950 shadow-sm'
+                      : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  {t.navAdmin}
+                </button>
+              )}
               <a
                 href="https://play.google.com/store/apps/details?id=com.ridego.passenger"
                 target="_blank"
@@ -4368,38 +4401,73 @@ export function App() {
             )}
 
             {view === 'admin' && (
-              <CareAdminView
-                lang={lang}
-                bookings={syncedBookings}
-                partners={partners}
-                technicians={technicians}
-                serviceCaptains={serviceCaptains}
-                customers={customers}
-                isCareAuthenticated={isCareAuthenticated}
-                isRinging={isRinging}
-                activeAlertBooking={activeAlertBooking}
-                alertsReady={alertsReady}
-                onCareLogin={handleCareLogin}
-                onCareLogout={handleCareLogout}
-                onEnableAlerts={handleEnableAlerts}
-                onTestAlert={handleTestAlert}
-                onStopRingtone={handleStopRingtone}
-                onUpdateStatus={(id, status, docId) => void handleUpdateStatus(id, status, docId)}
-                onUpdatePartnerStatus={(uid, status, reason) =>
-                  void handleUpdatePartnerStatus(uid, status, reason)
-                }
-                onUpdateTechnicianStatus={(uid, status) => void handleUpdateTechnicianStatus(uid, status)}
-                onUpdateServiceCaptainStatus={(uid, status) =>
-                  void handleUpdateServiceCaptainStatus(uid, status)
-                }
-                onOpenTechRegister={() => {
-                  setPartnerAuthTabRequest({tab: 'tech_register', nonce: Date.now()});
-                  setView('partner');
-                }}
-                onCopyPhone={handleCopyPhone}
-                onNotify={showToast}
-                onBackToCustomer={() => setView('customer')}
-              />
+              <>
+                <AdminOnlyPanelGate loggedInPhone={loggedInPhone}>
+                  <CareAdminView
+                    lang={lang}
+                    bookings={syncedBookings}
+                    partners={partners}
+                    technicians={technicians}
+                    serviceCaptains={serviceCaptains}
+                    customers={customers}
+                    isCareAuthenticated={isCareAuthenticated || isAdminUser}
+                    isRinging={isRinging}
+                    activeAlertBooking={activeAlertBooking}
+                    alertsReady={alertsReady}
+                    onCareLogin={handleCareLogin}
+                    onCareLogout={handleCareLogout}
+                    onEnableAlerts={handleEnableAlerts}
+                    onTestAlert={handleTestAlert}
+                    onStopRingtone={handleStopRingtone}
+                    onUpdateStatus={(id, status, docId) => void handleUpdateStatus(id, status, docId)}
+                    onUpdatePartnerStatus={(uid, status, reason) =>
+                      void handleUpdatePartnerStatus(uid, status, reason)
+                    }
+                    onUpdateTechnicianStatus={(uid, status) => void handleUpdateTechnicianStatus(uid, status)}
+                    onUpdateServiceCaptainStatus={(uid, status) =>
+                      void handleUpdateServiceCaptainStatus(uid, status)
+                    }
+                    onOpenTechRegister={() => {
+                      setPartnerAuthTabRequest({tab: 'tech_register', nonce: Date.now()});
+                      setView('partner');
+                    }}
+                    onCopyPhone={handleCopyPhone}
+                    onNotify={showToast}
+                    onBackToCustomer={() => setView('customer')}
+                  />
+                </AdminOnlyPanelGate>
+                {!isAdminUser && (
+                  <div className="max-w-md mx-auto mt-10 bento-card p-6 sm:p-8 text-center space-y-4">
+                    <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center mx-auto">
+                      <ShieldCheck className="w-6 h-6" />
+                    </div>
+                    <h2 className="text-lg font-extrabold text-slate-900">
+                      {lang === 'te' ? 'అడ్మిన్ ప్యానెల్' : 'Admin Panel'}
+                    </h2>
+                    <p className="text-sm text-slate-600">
+                      {lang === 'te'
+                        ? 'ఈ ప్యానెల్ అడ్మిన్ నంబర్‌తో లాగిన్ అయినప్పుడు మాత్రమే ఓపెన్ అవుతుంది.'
+                        : 'Sign in with the authorized admin number to open this panel.'}
+                    </p>
+                    <div className="flex items-center justify-center gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setView('login')}
+                        className="min-h-[42px] px-5 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-bold cursor-pointer tap-spring"
+                      >
+                        {t.navLogin}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setView('customer')}
+                        className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-semibold cursor-pointer tap-spring"
+                      >
+                        {t.navHome}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </>
         )}
@@ -4416,13 +4484,15 @@ export function App() {
             </div>
           </div>
           <div className="flex items-center gap-4">
-            <a
-              href={`tel:${CARE_PHONE}`}
-              className="inline-flex items-center gap-1.5 font-bold text-emerald-400 hover:underline"
-            >
-              <Phone className="w-3.5 h-3.5" />
-              <span>{CARE_PHONE}</span>
-            </a>
+            {!isAdminUser && (
+              <a
+                href={`tel:${CARE_PHONE}`}
+                className="inline-flex items-center gap-1.5 font-bold text-emerald-400 hover:underline"
+              >
+                <Phone className="w-3.5 h-3.5" />
+                <span>{CARE_PHONE}</span>
+              </a>
+            )}
             {!isDeliveryPortal && (
               <>
                 <button
@@ -4503,16 +4573,24 @@ export function App() {
             <span className="w-full truncate text-center">{lang === 'te' ? 'కెప్టెన్' : 'Captain'}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setView('admin')}
-            className={`w-full min-w-0 min-h-[44px] px-1 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
-              view === 'admin' ? 'text-[#FACC15] bg-white/10' : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            <Headphones className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={view === 'admin' ? 2.4 : 2} />
-            <span className="w-full truncate text-center">{lang === 'te' ? 'కేర్' : 'Care'}</span>
-          </button>
+          {isAdminUser ? (
+            <button
+              type="button"
+              onClick={() => setView('admin')}
+              className={`w-full min-w-0 min-h-[44px] px-1 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
+                view === 'admin' ? 'text-[#FACC15] bg-white/10' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={view === 'admin' ? 2.4 : 2} />
+              <span className="w-full truncate text-center">{lang === 'te' ? 'అడ్మిన్' : 'Admin'}</span>
+            </button>
+          ) : (
+            <BottomNavCareCallButton
+              loggedInPhone={loggedInPhone}
+              label={lang === 'te' ? 'కేర్' : 'Care'}
+              className="w-full min-w-0 min-h-[44px] px-1 py-1 rounded-2xl hover:bg-white/10 tap-spring"
+            />
+          )}
 
           <button
             type="button"

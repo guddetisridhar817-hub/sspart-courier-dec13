@@ -506,9 +506,7 @@ export function CareAdminView({
             </h1>
             <p className="text-xs font-bold text-[#FDE047]">S Spot Courier - sspartcourier.online</p>
             <p className="text-xs sm:text-sm font-medium text-emerald-300 mt-0.5 flex flex-wrap items-center gap-2">
-              <span>
-                {t.careOnlineStatus} · <span className="font-mono tabular-nums">{CARE_PHONE}</span>
-              </span>
+              <span>{t.careOnlineStatus}</span>
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-sky-200">
                 <Cloud className="w-3.5 h-3.5" />
                 <span>{t.firestoreLiveSyncedLabel}</span>
