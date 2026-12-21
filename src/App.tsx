@@ -180,6 +180,21 @@ const VALID_BOOKING_STATUSES: BookingStatus[] = [
 
 const VALID_PARTNER_STATUSES: PartnerProfile['status'][] = ['pending', 'approved', 'rejected'];
 const REG_CHOICE_DISMISSED_KEY = 'sspart_reg_choice_dismissed_v1';
+const REG_COMPLETED_KEY = 'sspart_user_registered_v1';
+
+function hasStoredRegistrationFlag(): boolean {
+  try {
+    return Boolean(
+      localStorage.getItem(REG_COMPLETED_KEY) ||
+        localStorage.getItem(STORAGE_KEYS.authPhone) ||
+        localStorage.getItem(STORAGE_KEYS.customerLogin) ||
+        localStorage.getItem(STORAGE_KEYS.partnerSession) ||
+        localStorage.getItem(STORAGE_KEYS.partnerDocId)
+    );
+  } catch {
+    return false;
+  }
+}
 
 export function App() {
   const [lang, setLang] = useState<Lang>(() => loadFromStorage<Lang>(STORAGE_KEYS.lang, 'en'));
@@ -219,6 +234,19 @@ export function App() {
       // Ignore storage errors
     }
   }, []);
+
+  const markUserRegistered = useCallback(
+    (role: 'customer' | 'captain' | 'partner' | 'technician') => {
+      setShowRegistrationChoice(false);
+      hasEvaluatedRegChoiceRef.current = true;
+      try {
+        localStorage.setItem(REG_COMPLETED_KEY, role);
+      } catch {
+        // Ignore storage errors
+      }
+    },
+    []
+  );
 
   const [userProfile, setUserProfile] = useState<UserProfile>(() =>
     loadFromStorage<UserProfile>(STORAGE_KEYS.profile, DEFAULT_USER_PROFILE)
@@ -290,6 +318,13 @@ export function App() {
 
   const handleWelcomeVideoEnd = useCallback(() => {
     setShowSplash(false);
+    const alreadyRegistered =
+      Boolean(loggedInPhone) || Boolean(partnerSession) || hasStoredRegistrationFlag();
+    if (alreadyRegistered) {
+      hasEvaluatedRegChoiceRef.current = true;
+      setShowRegistrationChoice(false);
+      return;
+    }
     if (
       !hasEvaluatedRegChoiceRef.current &&
       !isDeliveryPortal &&
@@ -299,7 +334,7 @@ export function App() {
       hasEvaluatedRegChoiceRef.current = true;
       setShowRegistrationChoice(true);
     }
-  }, [isDeliveryPortal, view]);
+  }, [isDeliveryPortal, loggedInPhone, partnerSession, view]);
 
   const handleSelectCustomer = useCallback(() => {
     dismissRegistrationChoice();
@@ -1391,6 +1426,7 @@ export function App() {
     } catch {
       // Ignore storage errors
     }
+    markUserRegistered('customer');
 
     const updatedProfile: UserProfile = {
       ...userProfile,
@@ -2594,6 +2630,7 @@ export function App() {
       } catch {
         // Ignore storage errors
       }
+      markUserRegistered('partner');
       showToast(
         lang === 'te'
           ? 'రిజిస్ట్రేషన్ పూర్తయింది! Customer Care వెరిఫికేషన్ తర్వాత మీకు Approval వస్తుంది.'
@@ -2688,6 +2725,7 @@ export function App() {
         updatedAtMs: Date.now(),
       };
       setTechnicians((prev) => [created, ...prev.filter((item) => item.uid !== created.uid)]);
+      markUserRegistered('technician');
       playSoundEffect('success');
       showToast(t.techRegistrationPendingToast);
       return {ok: true, technician: created};
@@ -2760,6 +2798,7 @@ export function App() {
         updatedAtMs: Date.now(),
       };
       setServiceCaptains((prev) => [created, ...prev.filter((item) => item.uid !== created.uid)]);
+      markUserRegistered('captain');
       playSoundEffect('success');
       showToast(
         lang === 'te'
@@ -2853,6 +2892,7 @@ export function App() {
       } catch {
         // Ignore storage errors
       }
+      markUserRegistered('captain');
       void requestAlertPermissions();
       void enableDriverScreenKeepAwake();
       playSoundEffect('login');
@@ -3074,6 +3114,11 @@ export function App() {
       } catch {
         // Ignore storage errors
       }
+      markUserRegistered(
+        matched.role === 'technician' || matched.partnerId.toUpperCase().startsWith('TECH-')
+          ? 'technician'
+          : 'partner'
+      );
       void requestAlertPermissions();
       void enableDriverScreenKeepAwake();
       playSoundEffect('login');

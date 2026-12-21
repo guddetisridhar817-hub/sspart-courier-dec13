@@ -6,6 +6,7 @@ import {
   Info,
   LayoutGrid,
   MapPin,
+  MessageCircle,
   Navigation,
   Package,
   Phone,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import {
   CARE_PHONE,
+  EV_SCOOTER_RENTAL_IMAGE_URL,
   HERO_BANNER_IMAGE_URL,
   SCOOTERS_BANNER_IMAGE_URL,
   SERVICES,
@@ -31,7 +33,6 @@ import type {
 } from '../types';
 import {AutoTrolleyBookingButton, type DeliveryServiceType} from './AutoTrolleyBookingButton';
 import {BrandLogo} from './BrandLogo';
-import {EvScooterRentalSection} from './EvScooterRentalSection';
 import {GoodsAutoTrolleySection} from './GoodsAutoTrolleySection';
 import type {RateCardConfig} from '../hooks/useCourierAppConfig';
 import {InstallAppCard} from './InstallAppCard';
@@ -109,12 +110,18 @@ export function HomeView({
 }: HomeViewProps) {
   const t = translations[lang];
   const [heroImgErr, setHeroImgErr] = useState(false);
+  const [evImgErr, setEvImgErr] = useState(false);
   const heroSpotBikeRef = useRef<HTMLDivElement | null>(null);
   const [heroSpotBikeOpen, setHeroSpotBikeOpen] = useState(false);
   const [heroSpotBikeTriggerNonce, setHeroSpotBikeTriggerNonce] = useState(0);
   const [trolleyModalNonce, setTrolleyModalNonce] = useState(0);
   const [trolleyInitialLoadSize, setTrolleyInitialLoadSize] = useState<AutoDeliveryLoadSize>('small');
   const courierService = SERVICES.find((s) => s.id === 'courier') ?? SERVICES[0];
+  const evRentalWhatsappText =
+    lang === 'te'
+      ? 'నమస్కారం! నాకు EV వెహికల్ (ఎలక్ట్రిక్ స్కూటర్) రెంట్ గురించి వివరాలు కావాలి (డైలీ / వీక్లీ / మంత్లీ).'
+      : 'Hello! I am interested in EV Vehicle (Electric Scooter) Rental details (Daily / Weekly / Monthly).';
+  const evRentalWhatsappUrl = `https://wa.me/91${CARE_PHONE}?text=${encodeURIComponent(evRentalWhatsappText)}`;
 
   const handleOpenSpotBikeRide = () => {
     setHeroSpotBikeOpen(true);
@@ -314,6 +321,51 @@ export function HomeView({
                   </div>
                 </button>
               )}
+
+              <a
+                href={evRentalWhatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() =>
+                  onNotify?.(
+                    lang === 'te'
+                      ? 'EV వెహికల్ రెంట్ కోసం WhatsApp ఓపెన్ అవుతోంది...'
+                      : 'Opening WhatsApp for EV Vehicle Rental...'
+                  )
+                }
+                className="group text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-emerald-400/90 flex flex-col justify-end gap-1 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16A34A]"
+              >
+                <div className="h-[68px] w-full sm:h-[76px] rounded-xl bg-white border border-red-200/80 overflow-hidden flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+                  {!evImgErr ? (
+                    <img
+                      src={EV_SCOOTER_RENTAL_IMAGE_URL}
+                      alt={
+                        lang === 'te'
+                          ? 'EV వెహికల్ రెంటల్'
+                          : 'EV Vehicle Rental'
+                      }
+                      referrerPolicy="no-referrer"
+                      onError={() => setEvImgErr(true)}
+                      className="w-full h-full object-contain p-1"
+                    />
+                  ) : (
+                    <div className="w-full h-full bg-red-50 flex items-center justify-center text-red-600">
+                      <Zap className="w-7 h-7" strokeWidth={2.2} />
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-emerald-700 transition-colors">
+                    {lang === 'te' ? 'EV వెహికల్ రెంటల్' : 'EV Vehicle Rental'}
+                  </p>
+                  <p className="text-[11px] font-bold text-emerald-700 mt-0.5 inline-flex items-center gap-1">
+                    <MessageCircle className="w-3.5 h-3.5 text-[#16A34A] shrink-0" strokeWidth={2.4} />
+                    <span className="truncate">
+                      {lang === 'te' ? 'WhatsApp · రెంట్' : 'WhatsApp · Rent'}
+                    </span>
+                  </p>
+                </div>
+              </a>
             </div>
           </div>
 
@@ -504,8 +556,6 @@ export function HomeView({
             onViewOrders={onOpenMyBookings}
             onNotify={onNotify}
           />
-
-          <EvScooterRentalSection lang={lang} onNotify={onNotify} />
 
           <div className="bento-card p-5 sm:p-7 space-y-5">
             <div className="flex items-start justify-between gap-3">
