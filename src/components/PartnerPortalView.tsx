@@ -37,6 +37,7 @@ import {
   Wrench,
   X,
   XCircle,
+  ZoomIn,
 } from 'lucide-react';
 import {
   buildDirectionsUrl,
@@ -90,6 +91,7 @@ import {PartnerRouteMap} from './PartnerRouteMap';
 import {RideCancelPanel} from './RideCancelPanel';
 import {ServiceIcon} from './ServiceIcon';
 import {TechnicianRegisterView} from './TechnicianRegisterView';
+import {DocPreviewZoomModal} from './ZoomableDocViewer';
 
 export type PartnerAuthPortalTab =
   | 'login'
@@ -391,6 +393,11 @@ export function PartnerPortalView({
   const [captainVehicleNo, setCaptainVehicleNo] = useState('');
   const [captainError, setCaptainError] = useState('');
   const [captainSuccessMsg, setCaptainSuccessMsg] = useState('');
+  const [zoomedDocPreview, setZoomedDocPreview] = useState<{
+    src: string;
+    title: string;
+    isPdf?: boolean;
+  } | null>(null);
 
   const selectedCaptainOption: CaptainTypeOption = useMemo(
     () =>
@@ -4575,22 +4582,50 @@ export function PartnerPortalView({
                             </div>
 
                             {docFile && (
-                              <div className="rounded-xl overflow-hidden border border-slate-200 bg-white">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  preview &&
+                                  setZoomedDocPreview({
+                                    src: preview,
+                                    title: label,
+                                    isPdf: docFile.isPdf,
+                                  })
+                                }
+                                className="group relative w-full text-left rounded-xl overflow-hidden border border-slate-200 bg-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+                                aria-label={
+                                  lang === 'te'
+                                    ? `${label} జూమ్ చేసి చూడండి`
+                                    : `Zoom ${label}`
+                                }
+                              >
                                 {docFile.isPdf ? (
-                                  <div className={`p-3 flex items-center gap-2 ${field.bgSoft}`}>
-                                    <FileText className={`w-6 h-6 shrink-0 ${field.accent}`} />
-                                    <span className="text-[11px] font-mono text-slate-700 truncate">
-                                      {docFile.fileName}
+                                  <div className={`p-3 flex items-center justify-between gap-2 ${field.bgSoft}`}>
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <FileText className={`w-6 h-6 shrink-0 ${field.accent}`} />
+                                      <span className="text-[11px] font-mono text-slate-700 truncate">
+                                        {docFile.fileName}
+                                      </span>
+                                    </div>
+                                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900/80 text-white text-[10px] font-bold shrink-0">
+                                      <ZoomIn className="w-3 h-3" />
+                                      <span>{lang === 'te' ? 'చూడండి' : 'View'}</span>
                                     </span>
                                   </div>
                                 ) : (
-                                  <img
-                                    src={preview}
-                                    alt={label}
-                                    className="w-full h-24 object-cover"
-                                  />
+                                  <>
+                                    <img
+                                      src={preview}
+                                      alt={label}
+                                      className="w-full h-24 object-cover"
+                                    />
+                                    <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950/80 group-hover:bg-[#0F172A] text-amber-300 text-[10px] font-bold shadow-sm">
+                                      <ZoomIn className="w-3 h-3" />
+                                      <span>{lang === 'te' ? 'జూమ్' : 'Zoom'}</span>
+                                    </span>
+                                  </>
                                 )}
-                              </div>
+                              </button>
                             )}
 
                             <label
@@ -4935,6 +4970,16 @@ export function PartnerPortalView({
           </nav>,
           document.body
         )}
+
+      {zoomedDocPreview && (
+        <DocPreviewZoomModal
+          src={zoomedDocPreview.src}
+          title={zoomedDocPreview.title}
+          isPdf={zoomedDocPreview.isPdf}
+          lang={lang}
+          onClose={() => setZoomedDocPreview(null)}
+        />
+      )}
     </div>
   );
 }

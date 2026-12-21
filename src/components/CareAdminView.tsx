@@ -59,13 +59,15 @@ import type {
   PartnerProfile,
   ServiceCaptain,
 } from '../types';
-import {getCaptainDisplayLabels} from '../utils/captainTypes';
+import {getCaptainDisplayLabels, resolveCaptainType} from '../utils/captainTypes';
 import {isPdfDocUrl, isSafeDocumentUrl} from '../utils/imageCompress';
 import {getPartnerPortalShareUrl, getTechnicianRegistrationShareUrl} from '../utils/routing';
+import {AdminPhoneSearch, type DirectoryUser} from './AdminPhoneSearch';
 import {BrandLogo} from './BrandLogo';
 import {RateCardAdminPanel} from './RateCardAdminPanel';
 import {ServiceIcon} from './ServiceIcon';
 import {SpotBikeRideToggle} from './SpotBikeRideToggle';
+import {ZoomableDocImage} from './ZoomableDocViewer';
 
 interface CareAdminViewProps {
   lang: Lang;
@@ -642,9 +644,132 @@ export function CareAdminView({
     s === 'accepted' || s === 'picked_up' || s === 'out_for_delivery';
   const isCompletedStatus = (s: BookingStatus) => s === 'delivered' || s === 'completed';
 
-  const safeBookings = (Array.isArray(bookings) ? bookings : []).filter(
-    (b): b is Booking => Boolean(b && typeof b === 'object')
+  const safeBookings = useMemo(
+    () =>
+      (Array.isArray(bookings) ? bookings : []).filter((b): b is Booking =>
+        Boolean(b && typeof b === 'object')
+      ),
+    [bookings]
   );
+
+  const directoryCustomerUsers = useMemo<DirectoryUser[]>(() => {
+    const countsByPhone = new Map<string, number>();
+    for (const b of safeBookings) {
+      const digits = String(b.phone || '').replace(/\D/g, '').slice(-10);
+      if (digits.length === 10) {
+        countsByPhone.set(digits, (countsByPhone.get(digits) ?? 0) + 1);
+      }
+    }
+    return dedupedCustomers.map((c) => {
+      const digits = String(c.phone || '').replace(/\D/g, '').slice(-10);
+      return {
+        id: c.customerId || c.docId || c.uid,
+        name: c.name || '',
+        phone: digits || c.phone,
+        accountType: 'customer' as const,
+        totalBookings: digits.length === 10 ? countsByPhone.get(digits) ?? 0 : undefined,
+        createdAt: c.createdAtLabel || undefined,
+      };
+    });
+  }, [dedupedCustomers, safeBookings]);
+
+  const {directoryCaptainUsers, captainActionSourceById} = useMemo(() => {
+    const sourceMap = new Map<
+      string,
+      {kind: 'service_captain' | 'partner' | 'technician'; targetId: string}
+    >();
+    const list: DirectoryUser[] = [];
+    const seenIds = new Set<string>();
+    const normalizeStatus = (s?: string) =>
+      s === 'approved' ? 'approved' : s === 'rejected' ? 'rejected' : 'pending_verification';
+
+    for (const cap of Array.isArray(serviceCaptains) ? serviceCaptains : []) {
+      if (!cap || typeof cap !== 'object') continue;
+      const targetId = cap.docId || cap.uid;
+      const displayId = cap.captainId || targetId;
+      if (!displayId || seenIds.has(displayId)) continue;
+      seenIds.add(displayId);
+      const labels = getCaptainDisplayLabels(cap.serviceType);
+      const resolved = resolveCaptainType(cap.serviceType);
+      sourceMap.set(displayId, {kind: 'service_captain', targetId});
+      list.push({
+        id: displayId,
+        name: cap.name || '',
+        phone: cap.phone || '',
+        accountType: 'captain',
+        captainRoleTitle: labels.labelEn,
+        captainRoleTitleTe: labels.labelTe,
+        vehicleCategory: resolved.vehicleCategory,
+        verificationStatus: normalizeStatus(cap.status),
+        isOnline: Boolean(cap.isOnline),
+      });
+    }
+
+    for (const p of Array.isArray(partners) ? partners : []) {
+      if (!p || typeof p !== 'object') continue;
+      const displayId = p.partnerId || p.uid;
+      if (!displayId || seenIds.has(displayId)) continue;
+      seenIds.add(displayId);
+      sourceMap.set(displayId, {kind: 'partner', targetId: p.uid});
+      list.push({
+        id: displayId,
+        name: p.name || '',
+        phone: p.phone || '',
+        accountType: 'captain',
+        captainRoleTitle: p.specialty || 'Delivery Partner',
+        captainRoleTitleTe: p.specialtyTe || 'డెలివరీ పార్ట్‌నర్',
+        vehicleCategory: 'bike',
+        verificationStatus: normalizeStatus(p.status),
+        isOnline: Boolean(p.isOnline),
+      });
+    }
+
+    for (const tech of Array.isArray(technicians) ? technicians : []) {
+      if (!tech || typeof tech !== 'object') continue;
+      const displayId = tech.partnerId || tech.uid;
+      if (!displayId || seenIds.has(displayId)) continue;
+      seenIds.add(displayId);
+      sourceMap.set(displayId, {kind: 'technician', targetId: tech.uid});
+      list.push({
+        id: displayId,
+        name: tech.name || '',
+        phone: tech.phone || '',
+        accountType: 'captain',
+        captainRoleTitle: tech.specialty || 'Technician Captain',
+        captainRoleTitleTe: tech.specialtyTe || 'టెక్నీషియన్ కెప్టెన్',
+        vehicleCategory: 'technician',
+        verificationStatus: normalizeStatus(tech.status),
+        isOnline: Boolean(tech.isOnline),
+      });
+    }
+
+    return {directoryCaptainUsers: list, captainActionSourceById: sourceMap};
+  }, [serviceCaptains, partners, technicians]);
+
+  const handleDirectoryApproveCaptain = (id: string) => {
+    const entry = captainActionSourceById.get(id);
+    if (!entry) return;
+    if (entry.kind === 'service_captain') {
+      onUpdateServiceCaptainStatus?.(entry.targetId, 'approved');
+    } else if (entry.kind === 'partner') {
+      onUpdatePartnerStatus(entry.targetId, 'approved', '');
+    } else {
+      onUpdateTechnicianStatus(entry.targetId, 'approved');
+    }
+  };
+
+  const handleDirectoryRejectCaptain = (id: string) => {
+    const entry = captainActionSourceById.get(id);
+    if (!entry) return;
+    if (entry.kind === 'service_captain') {
+      onUpdateServiceCaptainStatus?.(entry.targetId, 'rejected');
+    } else if (entry.kind === 'partner') {
+      onUpdatePartnerStatus(entry.targetId, 'rejected', '');
+    } else {
+      onUpdateTechnicianStatus(entry.targetId, 'rejected');
+    }
+  };
+
   const pendingCount = safeBookings.filter((b) => isPendingStatus(b.status)).length;
   const acceptedCount = safeBookings.filter((b) => isAcceptedStatus(b.status)).length;
   const completedCount = safeBookings.filter((b) => isCompletedStatus(b.status)).length;
@@ -826,6 +951,13 @@ export function CareAdminView({
           </div>
         </div>
       )}
+
+      <AdminPhoneSearch
+        customers={directoryCustomerUsers}
+        captains={directoryCaptainUsers}
+        onApproveCaptain={handleDirectoryApproveCaptain}
+        onRejectCaptain={handleDirectoryRejectCaptain}
+      />
 
       {showCustomers && (
         <section
@@ -2426,13 +2558,11 @@ export function CareAdminView({
                     className="w-full h-[64vh] min-h-[420px] rounded-2xl border border-slate-700 bg-white"
                   />
                 ) : (
-                  <div className="flex-1 rounded-2xl border border-slate-700 bg-slate-900/80 p-2 sm:p-4 flex items-center justify-center overflow-auto">
-                    <img
-                      src={rawUrl}
-                      alt={`${profile.name} - ${label}`}
-                      className="max-w-full max-h-[68vh] w-auto object-contain rounded-xl shadow-lg"
-                    />
-                  </div>
+                  <ZoomableDocImage
+                    src={rawUrl}
+                    alt={`${profile.name} - ${label}`}
+                    lang={lang}
+                  />
                 )}
               </div>
             );

@@ -20,6 +20,7 @@ import {
   Upload,
   User,
   Wrench,
+  ZoomIn,
 } from 'lucide-react';
 import {CARE_PHONE, HYDERABAD_LOCALITIES, MENU_TECH_SERVICES} from '../constants';
 import {translations} from '../i18n';
@@ -27,6 +28,7 @@ import type {Lang, PartnerProfile} from '../types';
 import {prepareKycDocument, type PreparedKycDocument} from '../utils/imageCompress';
 import {getPartnerPortalShareUrl, getTechnicianRegistrationShareUrl} from '../utils/routing';
 import {BrandLogo} from './BrandLogo';
+import {DocPreviewZoomModal} from './ZoomableDocViewer';
 
 interface TechnicianRegisterViewProps {
   lang: Lang;
@@ -78,6 +80,11 @@ export function TechnicianRegisterView({
   const [licenseFile, setLicenseFile] = useState<PreparedKycDocument | null>(null);
   const [licensePreviewUrl, setLicensePreviewUrl] = useState('');
   const [compressingDoc, setCompressingDoc] = useState<'aadhaar' | 'license' | null>(null);
+  const [zoomedDocPreview, setZoomedDocPreview] = useState<{
+    src: string;
+    title: string;
+    isPdf?: boolean;
+  } | null>(null);
 
   const [formError, setFormError] = useState('');
   const [createdTech, setCreatedTech] = useState<PartnerProfile | null>(null);
@@ -507,30 +514,53 @@ export function TechnicianRegisterView({
               </div>
 
               {aadhaarFile && (
-                <div className="rounded-xl overflow-hidden border border-slate-200 bg-white">
+                <button
+                  type="button"
+                  onClick={() =>
+                    aadhaarPreviewUrl &&
+                    setZoomedDocPreview({
+                      src: aadhaarPreviewUrl,
+                      title: t.techAadhaarUploadLabel,
+                      isPdf: aadhaarFile.isPdf,
+                    })
+                  }
+                  className="group relative w-full text-left rounded-xl overflow-hidden border border-slate-200 bg-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D6FB8]"
+                >
                   {aadhaarFile.isPdf ? (
-                    <div className="p-4 flex items-center gap-3 bg-blue-50/60">
-                      <FileText className="w-8 h-8 text-[#1D6FB8] shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-900">PDF Document</p>
-                        <p className="text-[11px] font-mono text-slate-600 truncate">
-                          {aadhaarFile.fileName}
-                        </p>
+                    <div className="p-4 flex items-center justify-between gap-3 bg-blue-50/60">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <FileText className="w-8 h-8 text-[#1D6FB8] shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900">PDF Document</p>
+                          <p className="text-[11px] font-mono text-slate-600 truncate">
+                            {aadhaarFile.fileName}
+                          </p>
+                        </div>
                       </div>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900/85 text-amber-300 text-[10px] font-bold shrink-0">
+                        <ZoomIn className="w-3 h-3" />
+                        <span>{lang === 'te' ? 'చూడండి' : 'View'}</span>
+                      </span>
                     </div>
                   ) : (
                     <>
-                      <img
-                        src={aadhaarPreviewUrl}
-                        alt={t.techAadhaarUploadLabel}
-                        className="w-full h-32 object-cover"
-                      />
+                      <div className="relative">
+                        <img
+                          src={aadhaarPreviewUrl}
+                          alt={t.techAadhaarUploadLabel}
+                          className="w-full h-32 object-cover"
+                        />
+                        <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950/80 text-amber-300 text-[11px] font-bold shadow-sm">
+                          <ZoomIn className="w-3.5 h-3.5" />
+                          <span>{lang === 'te' ? 'జూమ్' : 'Zoom'}</span>
+                        </span>
+                      </div>
                       <p className="px-2.5 py-1 text-[11px] font-mono text-slate-600 truncate">
                         {aadhaarFile.fileName}
                       </p>
                     </>
                   )}
-                </div>
+                </button>
               )}
 
               <label className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 text-[#1D6FB8] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors">
@@ -559,30 +589,53 @@ export function TechnicianRegisterView({
               </div>
 
               {licenseFile && (
-                <div className="rounded-xl overflow-hidden border border-slate-200 bg-white">
+                <button
+                  type="button"
+                  onClick={() =>
+                    licensePreviewUrl &&
+                    setZoomedDocPreview({
+                      src: licensePreviewUrl,
+                      title: t.techLicenseUploadLabel,
+                      isPdf: licenseFile.isPdf,
+                    })
+                  }
+                  className="group relative w-full text-left rounded-xl overflow-hidden border border-slate-200 bg-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+                >
                   {licenseFile.isPdf ? (
-                    <div className="p-4 flex items-center gap-3 bg-orange-50/60">
-                      <FileText className="w-8 h-8 text-[#EA580C] shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-900">PDF Document</p>
-                        <p className="text-[11px] font-mono text-slate-600 truncate">
-                          {licenseFile.fileName}
-                        </p>
+                    <div className="p-4 flex items-center justify-between gap-3 bg-orange-50/60">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <FileText className="w-8 h-8 text-[#EA580C] shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900">PDF Document</p>
+                          <p className="text-[11px] font-mono text-slate-600 truncate">
+                            {licenseFile.fileName}
+                          </p>
+                        </div>
                       </div>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900/85 text-amber-300 text-[10px] font-bold shrink-0">
+                        <ZoomIn className="w-3 h-3" />
+                        <span>{lang === 'te' ? 'చూడండి' : 'View'}</span>
+                      </span>
                     </div>
                   ) : (
                     <>
-                      <img
-                        src={licensePreviewUrl}
-                        alt={t.techLicenseUploadLabel}
-                        className="w-full h-32 object-cover"
-                      />
+                      <div className="relative">
+                        <img
+                          src={licensePreviewUrl}
+                          alt={t.techLicenseUploadLabel}
+                          className="w-full h-32 object-cover"
+                        />
+                        <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950/80 text-amber-300 text-[11px] font-bold shadow-sm">
+                          <ZoomIn className="w-3.5 h-3.5" />
+                          <span>{lang === 'te' ? 'జూమ్' : 'Zoom'}</span>
+                        </span>
+                      </div>
                       <p className="px-2.5 py-1 text-[11px] font-mono text-slate-600 truncate">
                         {licenseFile.fileName}
                       </p>
                     </>
                   )}
-                </div>
+                </button>
               )}
 
               <label className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-white hover:bg-orange-50 border border-orange-200 text-[#EA580C] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors">
@@ -662,6 +715,16 @@ export function TechnicianRegisterView({
               : t.techRegisterSubmitBtn}
           </button>
         </form>
+      )}
+
+      {zoomedDocPreview && (
+        <DocPreviewZoomModal
+          src={zoomedDocPreview.src}
+          title={zoomedDocPreview.title}
+          isPdf={zoomedDocPreview.isPdf}
+          lang={lang}
+          onClose={() => setZoomedDocPreview(null)}
+        />
       )}
     </div>
   );
