@@ -1272,7 +1272,7 @@
     },
     "ServiceCaptain": {
       "title": "Service Captain",
-      "description": "Fast-onboarded Bike Ride Captain, Delivery Captain, or Technician Captain profile with Care approval status and live duty state.",
+      "description": "Fast-onboarded Auto Trolley, Big Truck, Auto, Technician, or Delivery Boy Captain profile (plus legacy Bike Ride / Delivery Captain records) with Care approval status and live duty state.",
       "type": "object",
       "properties": {
         "uid": {
@@ -1305,7 +1305,15 @@
         "serviceType": {
           "type": "string",
           "description": "Service category chosen by the captain.",
-          "enum": ["Bike Ride Captain", "Delivery Captain", "Technician Captain"]
+          "enum": [
+            "Auto Trolley Captain",
+            "Big Truck Captain",
+            "Auto Captain",
+            "Technician Captain",
+            "Delivery Boy Captain",
+            "Bike Ride Captain",
+            "Delivery Captain"
+          ]
         },
         "vehicleNo": {
           "type": "string",
@@ -1494,7 +1502,7 @@
       "schema": {
         "$ref": "#/entities/ServiceCaptain"
       },
-      "description": "Fast-onboarding Service Captains (Bike Ride Captain, Delivery Captain, Technician Captain) with Care approval and live duty status."
+      "description": "Fast-onboarding Service Captains (Auto Trolley, Big Truck, Auto, Technician, Delivery Boy, plus legacy Bike Ride / Delivery) with Care approval and live duty status."
     },
     "/sspart_courier_dispatch/{dispatchId}": {
       "schema": {

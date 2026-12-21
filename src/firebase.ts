@@ -35,6 +35,7 @@ import type {
   ServiceCaptain,
   ServiceCaptainType,
 } from './types';
+import {resolveCaptainType} from './utils/captainTypes';
 import type {PreparedKycDocument} from './utils/imageCompress';
 
 export const BOOKINGS_COLLECTION = 'bookings';
@@ -774,9 +775,13 @@ export function buildTechnicianPayload(input: {
 }
 
 export const SERVICE_CAPTAIN_TYPES: readonly ServiceCaptainType[] = [
+  'Auto Trolley Captain',
+  'Big Truck Captain',
+  'Auto Captain',
+  'Technician Captain',
+  'Delivery Boy Captain',
   'Bike Ride Captain',
   'Delivery Captain',
-  'Technician Captain',
 ];
 
 export function buildServiceCaptainPayload(input: {
@@ -805,7 +810,7 @@ export function buildServiceCaptainPayload(input: {
   }
   const validServiceType: ServiceCaptainType = SERVICE_CAPTAIN_TYPES.includes(input.serviceType)
     ? input.serviceType
-    : 'Bike Ride Captain';
+    : (resolveCaptainType(input.serviceType).labelEn as ServiceCaptainType);
 
   return {
     uid,
@@ -1309,7 +1314,7 @@ export function mapServiceCaptainDoc(snap?: DocumentSnapshot | null): ServiceCap
     rawServiceType as ServiceCaptainType
   )
     ? (rawServiceType as ServiceCaptainType)
-    : 'Bike Ride Captain';
+    : (resolveCaptainType(rawServiceType).labelEn as ServiceCaptainType);
 
   return {
     docId: snapId,
@@ -1333,13 +1338,8 @@ export function serviceCaptainToPartnerProfile(
   captain: ServiceCaptain,
   onlineOverride?: boolean
 ): PartnerProfile {
-  const isTech = captain.serviceType === 'Technician Captain';
-  const specialtyTe =
-    captain.serviceType === 'Bike Ride Captain'
-      ? 'బైక్ రైడ్ కెప్టెన్'
-      : captain.serviceType === 'Delivery Captain'
-        ? 'డెలివరీ కెప్టెన్'
-        : 'టెక్నీషియన్ కెప్టెన్';
+  const resolved = resolveCaptainType(captain.serviceType);
+  const isTech = resolved.id === 'technician';
 
   return {
     docId: captain.docId,
@@ -1350,8 +1350,8 @@ export function serviceCaptainToPartnerProfile(
     phone: captain.phone,
     area: 'Hyderabad',
     bikeNumber: captain.vehicleNo,
-    specialty: captain.serviceType,
-    specialtyTe,
+    specialty: resolved.labelEn,
+    specialtyTe: resolved.labelTe,
     houseAddress: 'Hyderabad Service Captain',
     passwordHash: '',
     status: captain.status,

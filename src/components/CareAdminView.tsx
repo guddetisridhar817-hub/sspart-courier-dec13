@@ -59,6 +59,7 @@ import type {
   PartnerProfile,
   ServiceCaptain,
 } from '../types';
+import {resolveCaptainType} from '../utils/captainTypes';
 import {isPdfDocUrl, isSafeDocumentUrl} from '../utils/imageCompress';
 import {getPartnerPortalShareUrl, getTechnicianRegistrationShareUrl} from '../utils/routing';
 import {BrandLogo} from './BrandLogo';
@@ -1891,8 +1892,8 @@ export function CareAdminView({
                   </h2>
                   <p className="text-xs text-slate-600 mt-0.5">
                     {lang === 'te'
-                      ? 'బైక్ రైడ్, డెలివరీ మరియు టెక్నీషియన్ కెప్టెన్ రిజిస్ట్రేషన్లను అప్రూవ్ చేయండి'
-                      : 'Approve Bike Ride, Delivery, and Technician Captain registrations'}
+                      ? 'ఆటో ట్రాలీ, బిగ్ ట్రక్, ఆటో, టెక్నీషియన్ మరియు డెలివరీ బాయ్ కెప్టెన్ రిజిస్ట్రేషన్లను అప్రూవ్ చేయండి'
+                      : 'Approve Auto Trolley, Big Truck, Auto, Technician, and Delivery Boy Captain registrations'}
                   </p>
                 </div>
               </div>
@@ -1925,6 +1926,7 @@ export function CareAdminView({
                     return rank[a.status] - rank[b.status];
                   })
                   .map((cap) => {
+                    const resolvedCaptain = resolveCaptainType(cap.serviceType);
                     const cardTone =
                       cap.status === 'pending'
                         ? 'border-amber-300 bg-amber-50/40'
@@ -1939,9 +1941,14 @@ export function CareAdminView({
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <p className="text-sm font-bold text-slate-900 truncate">{cap.name}</p>
-                            <p className="text-xs font-bold text-[#0284C7] mt-0.5 truncate">
-                              {cap.serviceType}
-                            </p>
+                            <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-sky-100 text-[#0369A1] text-[11px] font-bold">
+                                {lang === 'te' ? resolvedCaptain.badgeTe : resolvedCaptain.badgeEn}
+                              </span>
+                              <span className="text-[11px] font-semibold text-slate-600 truncate">
+                                {lang === 'te' ? resolvedCaptain.labelTe : resolvedCaptain.labelEn}
+                              </span>
+                            </div>
                             <p className="text-xs font-mono text-slate-700 font-semibold mt-0.5 flex items-center gap-1.5 flex-wrap">
                               <span className="text-[#1D6FB8]">{cap.captainId}</span>
                               <span className="text-slate-300" aria-hidden="true">

@@ -178,9 +178,13 @@ export interface PartnerProfile {
 }
 
 export type ServiceCaptainType =
+  | 'Auto Trolley Captain'
+  | 'Big Truck Captain'
+  | 'Auto Captain'
+  | 'Technician Captain'
+  | 'Delivery Boy Captain'
   | 'Bike Ride Captain'
-  | 'Delivery Captain'
-  | 'Technician Captain';
+  | 'Delivery Captain';
 
 export interface ServiceCaptain {
   docId?: string;

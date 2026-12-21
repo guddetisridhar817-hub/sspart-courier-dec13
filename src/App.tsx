@@ -123,6 +123,7 @@ import type {
   UserProfile,
   ViewMode,
 } from './types';
+import {resolveCaptainType, type CaptainTypeId} from './utils/captainTypes';
 import {
   playIncomingRingtone,
   playSoundEffect,
@@ -348,6 +349,7 @@ export function App() {
   const [partnerAuthTabRequest, setPartnerAuthTabRequest] = useState<{
     tab: PartnerAuthPortalTab;
     nonce: number;
+    captainTypeId?: CaptainTypeId;
   } | null>(null);
   const [bookingPrefill, setBookingPrefill] = useState<BookingModalPrefill | null>(null);
   const [pendingLoginBooking, setPendingLoginBooking] = useState<BookingModalPrefill | null>(null);
@@ -2896,10 +2898,11 @@ export function App() {
       void requestAlertPermissions();
       void enableDriverScreenKeepAwake();
       playSoundEffect('login');
+      const resolvedCaptain = resolveCaptainType(matched.serviceType);
       showToast(
         lang === 'te'
-          ? `స్వాగతం ${sessionObj.name}! (${matched.serviceType})`
-          : `Welcome ${sessionObj.name}! (${matched.serviceType})`
+          ? `స్వాగతం ${sessionObj.name}! (${resolvedCaptain.labelTe})`
+          : `Welcome ${sessionObj.name}! (${resolvedCaptain.labelEn})`
       );
       return {ok: true, partner: sessionObj};
     } catch (err) {
@@ -4250,9 +4253,9 @@ export function App() {
               setPartnerAuthTabRequest({tab: 'tech_login', nonce: Date.now()});
               setView('partner');
             }}
-            onSelectServiceCaptain={() => {
+            onSelectServiceCaptain={(captainTypeId) => {
               setShowPartnerPortalChooser(false);
-              setPartnerAuthTabRequest({tab: 'captain', nonce: Date.now()});
+              setPartnerAuthTabRequest({tab: 'captain', nonce: Date.now(), captainTypeId});
               setView('partner');
             }}
           />

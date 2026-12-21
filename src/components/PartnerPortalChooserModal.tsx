@@ -1,6 +1,7 @@
 import {useEffect} from 'react';
-import {ArrowRight, Package, ShieldCheck, Truck, Wrench, X} from 'lucide-react';
+import {ArrowRight, Bike, Car, ShieldCheck, Truck, Wrench, X} from 'lucide-react';
 import type {Lang} from '../types';
+import {CAPTAIN_TYPE_OPTIONS, type CaptainTypeId, type CaptainTypeOption} from '../utils/captainTypes';
 import {BrandLogo} from './BrandLogo';
 
 interface PartnerPortalChooserModalProps {
@@ -11,7 +12,38 @@ interface PartnerPortalChooserModalProps {
   onSelectTechnicianRegistration: () => void;
   onSelectPartnerLogin: () => void;
   onSelectTechnicianLogin?: () => void;
-  onSelectServiceCaptain?: () => void;
+  onSelectServiceCaptain?: (captainTypeId?: CaptainTypeId) => void;
+}
+
+function getCaptainIcon(category: CaptainTypeOption['vehicleCategory']) {
+  switch (category) {
+    case 'trolley':
+    case 'truck':
+      return Truck;
+    case 'auto':
+      return Car;
+    case 'technician':
+      return Wrench;
+    case 'bike':
+    default:
+      return Bike;
+  }
+}
+
+function getCaptainAccentClasses(category: CaptainTypeOption['vehicleCategory']) {
+  switch (category) {
+    case 'trolley':
+      return 'border-sky-200 hover:bg-sky-50 text-[#0284C7]';
+    case 'truck':
+      return 'border-indigo-200 hover:bg-indigo-50 text-[#4338CA]';
+    case 'auto':
+      return 'border-amber-200 hover:bg-amber-50 text-[#B45309]';
+    case 'technician':
+      return 'border-orange-200 hover:bg-orange-50 text-[#EA580C]';
+    case 'bike':
+    default:
+      return 'border-blue-200 hover:bg-blue-50 text-[#1D6FB8]';
+  }
 }
 
 export function PartnerPortalChooserModal({
@@ -65,8 +97,8 @@ export function PartnerPortalChooserModal({
                 </h2>
                 <p className="text-xs text-[#FDE047] mt-0.5">
                   {lang === 'te'
-                    ? 'ఆటో ట్రాలీ, డెలివరీ లేదా టెక్నీషియన్ సర్వీస్ కెప్టెన్ ఎంచుకోండి'
-                    : 'Choose Auto Trolley, Delivery, or Technician Service Captain'}
+                    ? 'ఆటో ట్రాలీ, బిగ్ ట్రక్, ఆటో, టెక్నీషియన్ లేదా డెలివరీ బాయ్ కెప్టెన్'
+                    : 'Auto Trolley, Big Truck, Auto, Technician, or Delivery Boy Captain'}
                 </p>
               </div>
             </div>
@@ -85,7 +117,7 @@ export function PartnerPortalChooserModal({
           {onSelectServiceCaptain && (
             <button
               type="button"
-              onClick={onSelectServiceCaptain}
+              onClick={() => onSelectServiceCaptain('auto_trolley')}
               className="group w-full text-left rounded-2xl bg-white hover:bg-amber-50/50 border-2 border-[#FACC15] hover:border-[#F59E0B] p-4 shadow-xs transition-all flex items-center justify-between gap-3.5 cursor-pointer tap-spring min-h-[72px]"
             >
               <div className="flex items-center gap-3.5 min-w-0">
@@ -98,8 +130,8 @@ export function PartnerPortalChooserModal({
                   </p>
                   <p className="text-xs text-slate-600 mt-0.5 leading-snug">
                     {lang === 'te'
-                      ? 'ఆటో ట్రాలీ, డెలివరీ & టెక్నీషియన్ కెప్టెన్ తక్షణ రిజిస్ట్రేషన్ / లాగిన్'
-                      : 'Fast Auto Trolley, Delivery & Technician Captain Registration / Login'}
+                      ? '5 రకాల కెప్టెన్లకు తక్షణ రిజిస్ట్రేషన్ & లాగిన్'
+                      : 'Fast Registration & Login for all 5 Captain categories'}
                   </p>
                 </div>
               </div>
@@ -111,34 +143,34 @@ export function PartnerPortalChooserModal({
             <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
               <span>
-                {lang === 'te' ? 'ఇప్పటికే అకౌంట్ ఉందా? డైరెక్ట్ లాగిన్:' : 'Already registered? Quick Sign In:'}
+                {lang === 'te' ? 'కెప్టెన్ రకాన్ని ఎంచుకోండి:' : 'Select Captain Type:'}
               </span>
             </span>
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={onSelectPartnerLogin}
-                className="min-h-[48px] px-2 py-2 rounded-xl bg-white hover:bg-sky-50 border border-sky-200 text-[#0284C7] text-[11px] sm:text-xs font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 text-center leading-tight cursor-pointer tap-spring"
-              >
-                <Truck className="w-3.5 h-3.5 shrink-0" />
-                <span>{lang === 'te' ? 'ఆటో ట్రాలీ కెప్టెన్' : 'Auto Trolley Captain'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={onSelectPartnerLogin}
-                className="min-h-[48px] px-2 py-2 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 text-[#1D6FB8] text-[11px] sm:text-xs font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 text-center leading-tight cursor-pointer tap-spring"
-              >
-                <Package className="w-3.5 h-3.5 shrink-0" />
-                <span>{lang === 'te' ? 'డెలివరీ లాగిన్' : 'Delivery Login'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={onSelectTechnicianLogin ?? onSelectTechnicianRegistration}
-                className="min-h-[48px] px-2 py-2 rounded-xl bg-white hover:bg-orange-50 border border-orange-200 text-[#EA580C] text-[11px] sm:text-xs font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 text-center leading-tight cursor-pointer tap-spring"
-              >
-                <Wrench className="w-3.5 h-3.5 shrink-0" />
-                <span>{lang === 'te' ? 'టెక్నీషియన్ లాగిన్' : 'Technician Login'}</span>
-              </button>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {CAPTAIN_TYPE_OPTIONS.map((option) => {
+                const Icon = getCaptainIcon(option.vehicleCategory);
+                const accent = getCaptainAccentClasses(option.vehicleCategory);
+                const isTech = option.id === 'technician';
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => {
+                      if (onSelectServiceCaptain) {
+                        onSelectServiceCaptain(option.id);
+                      } else if (isTech) {
+                        (onSelectTechnicianLogin ?? onSelectTechnicianRegistration)();
+                      } else {
+                        onSelectPartnerLogin();
+                      }
+                    }}
+                    className={`min-h-[54px] px-2.5 py-2 rounded-xl bg-white border text-[11px] sm:text-xs font-extrabold flex flex-col items-center justify-center gap-1 text-center leading-tight cursor-pointer tap-spring ${accent}`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{lang === 'te' ? option.badgeTe : option.badgeEn}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
