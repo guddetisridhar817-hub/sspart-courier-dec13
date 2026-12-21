@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   Clock,
   Cloud,
-  Coins,
   Copy,
   ExternalLink,
   Eye,
@@ -43,10 +42,13 @@ import {
 } from 'lucide-react';
 import {CARE_PHONE} from '../constants';
 import {
+  ADMIN_VERIFIED_EMAIL,
   getAdminAuthStatus,
   isReadableAdminAuthError,
   setupAdminPassword,
+  signOutAdminGoogle,
   verifyAdminLogin,
+  verifyAdminWithGoogle,
 } from '../utils/adminAuth';
 import {translations} from '../i18n';
 import type {
@@ -59,7 +61,6 @@ import type {
 } from '../types';
 import {isPdfDocUrl, isSafeDocumentUrl} from '../utils/imageCompress';
 import {getPartnerPortalShareUrl, getTechnicianRegistrationShareUrl} from '../utils/routing';
-import {AdminCoinsPanel} from './AdminCoinsPanel';
 import {BrandLogo} from './BrandLogo';
 import {RateCardAdminPanel} from './RateCardAdminPanel';
 import {ServiceIcon} from './ServiceIcon';
@@ -72,6 +73,9 @@ interface CareAdminViewProps {
   technicians: PartnerProfile[];
   serviceCaptains?: ServiceCaptain[];
   customers: CustomerRecord[];
+  customersError?: string | null;
+  isAdminFirebaseVerified?: boolean;
+  adminGoogleEmail?: string | null;
   isCareAuthenticated: boolean;
   isRinging: boolean;
   activeAlertBooking: Booking | null;
@@ -102,6 +106,9 @@ export function CareAdminView({
   technicians,
   serviceCaptains = [],
   customers,
+  customersError = null,
+  isAdminFirebaseVerified = false,
+  adminGoogleEmail = null,
   isCareAuthenticated,
   isRinging,
   activeAlertBooking,
@@ -149,12 +156,12 @@ export function CareAdminView({
   const [loginError, setLoginError] = useState('');
   const wakeLockRef = useRef<{release: () => Promise<void>} | null>(null);
   const customersSectionRef = useRef<HTMLElement | null>(null);
-  const coinsSectionRef = useRef<HTMLDivElement | null>(null);
   const [showCustomers, setShowCustomers] = useState(false);
-  const [showCoinsAdmin, setShowCoinsAdmin] = useState(false);
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [isVerifyingGoogleAdmin, setIsVerifyingGoogleAdmin] = useState(false);
+  const [googleVerifyError, setGoogleVerifyError] = useState('');
 
   const toggleCustomers = () => {
-    setShowCoinsAdmin(false);
     setShowCustomers((prev) => {
       const next = !prev;
       if (next) {
@@ -166,24 +173,12 @@ export function CareAdminView({
     });
   };
 
-  const toggleCoinsAdmin = () => {
-    setShowCustomers(false);
-    setShowCoinsAdmin((prev) => {
-      const next = !prev;
-      if (next) {
-        window.setTimeout(() => {
-          coinsSectionRef.current?.scrollIntoView({behavior: 'smooth', block: 'start'});
-        }, 60);
-      }
-      return next;
-    });
-  };
-
   const dedupedCustomers = useMemo(() => {
     const normalizePhone = (raw: string) => {
       const digits = (raw ?? '').replace(/\D/g, '');
       return digits.length >= 10 ? digits.slice(-10) : '';
     };
+    const isPhoneKeyedDoc = (rec: CustomerRecord) => /^[0-9]{10}$/.test(rec.docId || '');
     const minTimestamp = (...vals: (number | undefined)[]) => {
       const valid = vals.filter((v): v is number => typeof v === 'number' && v > 0);
       return valid.length > 0 ? Math.min(...valid) : undefined;
@@ -192,30 +187,47 @@ export function CareAdminView({
     const map = new Map<string, CustomerRecord>();
     for (const c of Array.isArray(customers) ? customers : []) {
       if (!c || typeof c !== 'object') continue;
-      const cleanPhone = normalizePhone(c.phone || '');
+      const phoneDoc = isPhoneKeyedDoc(c);
+      const cleanPhone = normalizePhone(c.phone || (phoneDoc ? c.docId : ''));
       const cleanName = (c.name || '').trim();
       const cleanEmail = (c.email ?? '').trim();
-      if (
-        !(
-          cleanPhone.length === 10 ||
-          cleanEmail ||
-          (cleanName && (c.source === 'login' || c.source === 'profile' || c.source === 'booking'))
-        )
-      ) {
+      const isGenuineRegistered =
+        phoneDoc ||
+        c.role === 'customer' ||
+        cleanPhone.length === 10 ||
+        Boolean(cleanEmail) ||
+        (Boolean(cleanName) &&
+          (c.source === 'login' || c.source === 'profile' || c.source === 'booking'));
+      if (!isGenuineRegistered) {
         continue;
       }
 
-      const key = cleanPhone ? `phone:${cleanPhone}` : `uid:${c.uid}`;
+      const key = cleanPhone ? `phone:${cleanPhone}` : `uid:${c.uid || c.docId}`;
+      const computedCustomerId =
+        c.customerId?.trim() ||
+        (cleanPhone ? `CUS-${cleanPhone.slice(-6)}` : c.uid || c.docId);
       const existing = map.get(key);
       if (!existing) {
-        map.set(key, {...c, phone: cleanPhone || c.phone});
+        map.set(key, {
+          ...c,
+          phone: cleanPhone || c.phone,
+          customerId: computedCustomerId,
+          status: c.status || 'active',
+        });
         continue;
       }
 
-      const preferIncoming = (c.lastActiveMs ?? 0) >= (existing.lastActiveMs ?? 0);
+      const incomingIsCanonical = phoneDoc && !isPhoneKeyedDoc(existing);
+      const existingIsCanonical = isPhoneKeyedDoc(existing) && !phoneDoc;
+      const preferIncoming =
+        incomingIsCanonical ||
+        (!existingIsCanonical && (c.lastActiveMs ?? 0) >= (existing.lastActiveMs ?? 0));
       map.set(key, {
-        docId: existing.docId || c.docId,
-        uid: c.uid || existing.uid,
+        docId: incomingIsCanonical ? c.docId : existingIsCanonical ? existing.docId : existing.docId || c.docId,
+        uid: preferIncoming ? c.uid || existing.uid : existing.uid || c.uid,
+        customerId:
+          (incomingIsCanonical ? c.customerId : existingIsCanonical ? existing.customerId : existing.customerId || c.customerId) ||
+          computedCustomerId,
         name: (preferIncoming ? cleanName : existing.name.trim()) || cleanName || existing.name,
         phone: cleanPhone || existing.phone,
         email: (preferIncoming ? cleanEmail : (existing.email ?? '').trim()) || cleanEmail || existing.email || '',
@@ -227,7 +239,15 @@ export function CareAdminView({
         lat: c.lat ?? existing.lat,
         lng: c.lng ?? existing.lng,
         source: preferIncoming ? c.source || existing.source : existing.source || c.source,
-        createdAtLabel: existing.createdAtLabel || c.createdAtLabel,
+        role: c.role || existing.role,
+        status: c.status || existing.status || 'active',
+        coins: typeof c.coins === 'number' ? c.coins : existing.coins,
+        referralCode: c.referralCode || existing.referralCode,
+        createdAtLabel: incomingIsCanonical
+          ? c.createdAtLabel || existing.createdAtLabel
+          : existingIsCanonical
+            ? existing.createdAtLabel || c.createdAtLabel
+            : existing.createdAtLabel || c.createdAtLabel,
         createdAtMs: minTimestamp(c.createdAtMs, existing.createdAtMs) ?? existing.createdAtMs,
         lastActiveMs: Math.max(c.lastActiveMs ?? 0, existing.lastActiveMs ?? 0),
       });
@@ -238,6 +258,51 @@ export function CareAdminView({
         (b.createdAtMs ?? b.lastActiveMs ?? 0) - (a.createdAtMs ?? a.lastActiveMs ?? 0)
     );
   }, [customers]);
+
+  const todayRegistrationsCount = useMemo(() => {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const startMs = startOfToday.getTime();
+    return dedupedCustomers.filter((c) => {
+      const ts =
+        typeof c.createdAtMs === 'number' && c.createdAtMs > 0
+          ? c.createdAtMs
+          : c.lastActiveMs;
+      return typeof ts === 'number' && ts >= startMs;
+    }).length;
+  }, [dedupedCustomers]);
+
+  const filteredCustomers = useMemo(() => {
+    const q = customerSearch.trim().toLowerCase();
+    if (!q) return dedupedCustomers;
+    const qDigits = q.replace(/\D/g, '');
+    return dedupedCustomers.filter((c) => {
+      const nameMatch = (c.name || '').toLowerCase().includes(q);
+      const idMatch = (c.customerId || c.docId || c.uid || '').toLowerCase().includes(q);
+      const phoneDigits = (c.phone || '').replace(/\D/g, '');
+      const phoneMatch = qDigits ? phoneDigits.includes(qDigits) : false;
+      return nameMatch || phoneMatch || idMatch;
+    });
+  }, [dedupedCustomers, customerSearch]);
+
+  const handleVerifyGoogleAdmin = async () => {
+    if (isVerifyingGoogleAdmin) return;
+    setIsVerifyingGoogleAdmin(true);
+    setGoogleVerifyError('');
+    try {
+      await verifyAdminWithGoogle();
+      onNotify?.(
+        lang === 'te'
+          ? 'అడ్మిన్ Google ఖాతా ధృవీకరించబడింది!'
+          : 'Admin Google account verified!'
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not verify Google account.';
+      setGoogleVerifyError(msg);
+    } finally {
+      setIsVerifyingGoogleAdmin(false);
+    }
+  };
 
   useEffect(() => {
     if (isCareAuthenticated) return;
@@ -691,20 +756,6 @@ export function CareAdminView({
 
           <button
             type="button"
-            onClick={toggleCoinsAdmin}
-            aria-pressed={showCoinsAdmin}
-            className={`min-h-[42px] px-4 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-              showCoinsAdmin
-                ? 'border-amber-300 bg-amber-50 text-amber-900 ring-2 ring-amber-300/60'
-                : 'border-slate-200 bg-white hover:bg-slate-50 text-amber-700'
-            }`}
-          >
-            <Coins className="w-4 h-4" />
-            <span>{t.careCoinsTabBtn}</span>
-          </button>
-
-          <button
-            type="button"
             onClick={toggleCustomers}
             aria-pressed={showCustomers}
             className={`min-h-[42px] px-4 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
@@ -796,12 +847,17 @@ export function CareAdminView({
             </div>
 
             <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
-              <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-950 text-white text-xs sm:text-sm font-bold whitespace-nowrap">
-                <span>{t.careTotalCustomersLabel}:</span>
-                <span className="font-mono tabular-nums text-emerald-300">
-                  {dedupedCustomers.length}
-                </span>
-              </div>
+              {isAdminFirebaseVerified && adminGoogleEmail && (
+                <button
+                  type="button"
+                  onClick={() => void signOutAdminGoogle()}
+                  title={adminGoogleEmail}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">{lang === 'te' ? 'ధృవీకరించబడింది' : 'Verified'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setShowCustomers(false)}
@@ -813,28 +869,212 @@ export function CareAdminView({
             </div>
           </div>
 
-          {dedupedCustomers.length === 0 ? (
-            <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center text-xs sm:text-sm text-slate-500">
-              {t.careCustomersEmpty}
+          {!isAdminFirebaseVerified ? (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5 sm:p-6 space-y-3 text-center">
+              <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
+                <Lock className="w-6 h-6" />
+              </div>
+              <h3 className="text-base font-extrabold text-slate-900">
+                {lang === 'te'
+                  ? 'సురక్షిత అడ్మిన్ ధృవీకరణ అవసరం'
+                  : 'Admin Security Verification Required'}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-700 max-w-md mx-auto">
+                {lang === 'te'
+                  ? `కస్టమర్ డేటాను Firestore సెక్యూరిటీ రూల్స్ ద్వారా రక్షించాము. అన్ని రిజిస్టర్ అయిన కస్టమర్లను చూడటానికి దయచేసి మీ అడ్మిన్ Google ఖాతా (${ADMIN_VERIFIED_EMAIL}) తో ధృవీకరించండి.`
+                  : `Customer records are strictly protected by Firestore Security Rules. Verify with your authorized admin Google account (${ADMIN_VERIFIED_EMAIL}) to load all registered customers.`}
+              </p>
+              {googleVerifyError && (
+                <p role="alert" className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 max-w-md mx-auto">
+                  {googleVerifyError}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleVerifyGoogleAdmin()}
+                disabled={isVerifyingGoogleAdmin}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] disabled:opacity-60 text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer tap-spring"
+              >
+                <ShieldCheck className="w-4 h-4 text-[#FACC15] shrink-0" />
+                <span>
+                  {isVerifyingGoogleAdmin
+                    ? lang === 'te'
+                      ? 'ధృవీకరిస్తున్నాము...'
+                      : 'Verifying...'
+                    : lang === 'te'
+                      ? 'Google తో అడ్మిన్ ధృవీకరించండి'
+                      : 'Verify Admin with Google'}
+                </span>
+              </button>
             </div>
           ) : (
             <>
-              <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-xl">
-                <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs font-semibold">
-                    <tr>
-                      <th className="py-3 px-4">{t.careColCustomerName}</th>
-                      <th className="py-3 px-4">{t.careColPhone}</th>
-                      <th className="py-3 px-4 whitespace-nowrap">{t.careColJoinDate}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {dedupedCustomers.map((c) => {
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl bg-indigo-950 text-white p-3.5 sm:p-4">
+                  <p className="text-[11px] sm:text-xs text-slate-300 font-medium">
+                    {t.careTotalCustomersLabel}
+                  </p>
+                  <p className="font-mono text-2xl sm:text-3xl font-extrabold tabular-nums text-emerald-300 mt-1">
+                    {dedupedCustomers.length}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-emerald-950 text-white p-3.5 sm:p-4">
+                  <p className="text-[11px] sm:text-xs text-emerald-200 font-medium">
+                    {lang === 'te' ? 'ఈరోజు కొత్త రిజిస్ట్రేషన్లు' : "Today's Registrations"}
+                  </p>
+                  <p className="font-mono text-2xl sm:text-3xl font-extrabold tabular-nums text-[#FACC15] mt-1">
+                    {todayRegistrationsCount}
+                  </p>
+                </div>
+              </div>
+
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={customerSearch}
+                  onChange={(e) => setCustomerSearch(e.target.value)}
+                  placeholder={
+                    lang === 'te'
+                      ? 'పేరు, మొబైల్ నంబర్ లేదా కస్టమర్ ID తో వెతకండి...'
+                      : 'Search by name, mobile number, or customer ID...'
+                  }
+                  aria-label="Search registered customers"
+                  className="w-full h-11 pl-10 pr-10 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                />
+                {customerSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setCustomerSearch('')}
+                    aria-label="Clear customer search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {customersError && (
+                <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs sm:text-sm text-rose-800">
+                  {customersError}
+                </div>
+              )}
+
+              {filteredCustomers.length === 0 ? (
+                <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center text-xs sm:text-sm text-slate-500">
+                  {customerSearch.trim()
+                    ? lang === 'te'
+                      ? 'మీ శోధనకు సరిపోలే కస్టమర్లు దొరకలేదు.'
+                      : 'No registered customers match your search.'
+                    : t.careCustomersEmpty}
+                </div>
+              ) : (
+                <>
+                  <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs font-semibold">
+                        <tr>
+                          <th className="py-3 px-4">{t.careColCustomerName}</th>
+                          <th className="py-3 px-4">{t.careColPhone}</th>
+                          <th className="py-3 px-4 whitespace-nowrap">{lang === 'te' ? 'కస్టమర్ ID' : 'Customer ID'}</th>
+                          <th className="py-3 px-4 whitespace-nowrap">{t.careColJoinDate}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredCustomers.map((c) => {
+                          const cleanPhone = c.phone.replace(/\D/g, '').slice(-10);
+                          const hasPhone = cleanPhone.length === 10;
+                          const displayName = c.name.trim() || t.careGuestVisitorLabel;
+                          const displayEmail = (c.email ?? '').trim();
+                          const displayAddr = c.pickupAddress.trim() || c.location.trim();
+                          const displayId = c.customerId || c.docId || c.uid;
+                          const tsMs =
+                            typeof c.createdAtMs === 'number' && c.createdAtMs > 0
+                              ? c.createdAtMs
+                              : c.lastActiveMs;
+                          const joinDate =
+                            c.createdAtLabel?.trim() ||
+                            (typeof tsMs === 'number' && tsMs > 0
+                              ? new Date(tsMs).toLocaleString([], {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })
+                              : '-');
+                          return (
+                            <tr key={`${c.docId}-${cleanPhone}`} className="hover:bg-slate-50/70 transition-colors">
+                              <td className="py-3 px-4 font-semibold text-slate-900">
+                                <div className="flex items-center gap-2">
+                                  <User className="w-4 h-4 text-[#1D6FB8] shrink-0" />
+                                  <span>{displayName}</span>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 space-y-1.5">
+                                {hasPhone ? (
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <a
+                                      href={`tel:${cleanPhone}`}
+                                      className="min-h-[34px] px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1D6FB8] font-mono font-bold tabular-nums inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                                    >
+                                      <Phone className="w-3.5 h-3.5 shrink-0" />
+                                      <span>{cleanPhone}</span>
+                                    </a>
+                                    <a
+                                      href={`https://wa.me/91${cleanPhone}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                                    >
+                                      <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                                      <span>{t.careWhatsappBtn}</span>
+                                    </a>
+                                  </div>
+                                ) : (
+                                  <span className="text-xs text-slate-400">{t.careNoPhoneLabel}</span>
+                                )}
+
+                                {displayEmail && (
+                                  <div className="flex items-center gap-1.5 text-xs text-slate-700 font-medium">
+                                    <Mail className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                                    <span className="truncate max-w-xs">{displayEmail}</span>
+                                  </div>
+                                )}
+
+                                {displayAddr && displayAddr.toLowerCase() !== 'hyderabad' && (
+                                  <div className="flex items-start gap-1.5 text-xs text-slate-600">
+                                    <MapPin className="w-3.5 h-3.5 text-[#EA580C] shrink-0 mt-0.5" />
+                                    <span className="line-clamp-2 max-w-xs">{displayAddr}</span>
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-3 px-4">
+                                <span className="font-mono text-xs font-semibold text-slate-700 break-all">
+                                  {displayId}
+                                </span>
+                                <span className="block text-[11px] text-emerald-700 font-semibold mt-0.5 capitalize">
+                                  {c.status || 'active'}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-xs text-slate-600 font-mono tabular-nums whitespace-nowrap">
+                                {joinDate}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="md:hidden space-y-3">
+                    {filteredCustomers.map((c) => {
                       const cleanPhone = c.phone.replace(/\D/g, '').slice(-10);
                       const hasPhone = cleanPhone.length === 10;
                       const displayName = c.name.trim() || t.careGuestVisitorLabel;
                       const displayEmail = (c.email ?? '').trim();
                       const displayAddr = c.pickupAddress.trim() || c.location.trim();
+                      const displayId = c.customerId || c.docId || c.uid;
                       const tsMs =
                         typeof c.createdAtMs === 'number' && c.createdAtMs > 0
                           ? c.createdAtMs
@@ -851,19 +1091,47 @@ export function CareAdminView({
                             })
                           : '-');
                       return (
-                        <tr key={`${c.uid}-${cleanPhone}`} className="hover:bg-slate-50/70 transition-colors">
-                          <td className="py-3 px-4 font-semibold text-slate-900">
-                            <div className="flex items-center gap-2">
-                              <User className="w-4 h-4 text-[#1D6FB8] shrink-0" />
-                              <span>{displayName}</span>
+                        <article
+                          key={`m-${c.docId}-${cleanPhone}`}
+                          className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 space-y-2"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <User className="w-4 h-4 text-[#1D6FB8] shrink-0" />
+                                <span className="text-sm font-bold text-slate-900 truncate">
+                                  {displayName}
+                                </span>
+                              </div>
+                              <p className="text-[11px] font-mono text-slate-500 mt-0.5 break-all">
+                                ID: {displayId} · <span className="text-emerald-700 font-semibold capitalize">{c.status || 'active'}</span>
+                              </p>
                             </div>
-                          </td>
-                          <td className="py-3 px-4 space-y-1.5">
+                            <span className="text-[11px] text-slate-500 font-mono tabular-nums shrink-0 text-right">
+                              {joinDate}
+                            </span>
+                          </div>
+
+                          {displayEmail && (
+                            <div className="flex items-center gap-1.5 text-xs text-slate-700 font-medium">
+                              <Mail className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                              <span className="truncate">{displayEmail}</span>
+                            </div>
+                          )}
+
+                          {displayAddr && displayAddr.toLowerCase() !== 'hyderabad' && (
+                            <div className="flex items-start gap-1.5 text-xs text-slate-600">
+                              <MapPin className="w-3.5 h-3.5 text-[#EA580C] shrink-0 mt-0.5" />
+                              <span>{displayAddr}</span>
+                            </div>
+                          )}
+
+                          <div className="pt-1 flex flex-wrap items-center gap-2">
                             {hasPhone ? (
-                              <div className="flex flex-wrap items-center gap-2">
+                              <>
                                 <a
                                   href={`tel:${cleanPhone}`}
-                                  className="min-h-[34px] px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1D6FB8] font-mono font-bold tabular-nums inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#1D6FB8] text-white font-mono text-xs font-bold tabular-nums inline-flex items-center gap-1.5"
                                 >
                                   <Phone className="w-3.5 h-3.5 shrink-0" />
                                   <span>{cleanPhone}</span>
@@ -872,133 +1140,28 @@ export function CareAdminView({
                                   href={`https://wa.me/91${cleanPhone}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold inline-flex items-center gap-1.5"
                                 >
                                   <MessageCircle className="w-3.5 h-3.5 shrink-0" />
                                   <span>{t.careWhatsappBtn}</span>
                                 </a>
-                              </div>
+                              </>
                             ) : (
                               <span className="text-xs text-slate-400">{t.careNoPhoneLabel}</span>
                             )}
-
-                            {displayEmail && (
-                              <div className="flex items-center gap-1.5 text-xs text-slate-700 font-medium">
-                                <Mail className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                                <span className="truncate max-w-xs">{displayEmail}</span>
-                              </div>
-                            )}
-
-                            {displayAddr && displayAddr.toLowerCase() !== 'hyderabad' && (
-                              <div className="flex items-start gap-1.5 text-xs text-slate-600">
-                                <MapPin className="w-3.5 h-3.5 text-[#EA580C] shrink-0 mt-0.5" />
-                                <span className="line-clamp-2 max-w-xs">{displayAddr}</span>
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-xs text-slate-600 font-mono tabular-nums whitespace-nowrap">
-                            {joinDate}
-                          </td>
-                        </tr>
+                          </div>
+                        </article>
                       );
                     })}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="md:hidden space-y-3">
-                {dedupedCustomers.map((c) => {
-                  const cleanPhone = c.phone.replace(/\D/g, '').slice(-10);
-                  const hasPhone = cleanPhone.length === 10;
-                  const displayName = c.name.trim() || t.careGuestVisitorLabel;
-                  const displayEmail = (c.email ?? '').trim();
-                  const displayAddr = c.pickupAddress.trim() || c.location.trim();
-                  const tsMs =
-                    typeof c.createdAtMs === 'number' && c.createdAtMs > 0
-                      ? c.createdAtMs
-                      : c.lastActiveMs;
-                  const joinDate =
-                    c.createdAtLabel?.trim() ||
-                    (typeof tsMs === 'number' && tsMs > 0
-                      ? new Date(tsMs).toLocaleString([], {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })
-                      : '-');
-                  return (
-                    <article
-                      key={`m-${c.uid}-${cleanPhone}`}
-                      className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 space-y-2"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <User className="w-4 h-4 text-[#1D6FB8] shrink-0" />
-                          <span className="text-sm font-bold text-slate-900 truncate">
-                            {displayName}
-                          </span>
-                        </div>
-                        <span className="text-[11px] text-slate-500 font-mono tabular-nums shrink-0">
-                          {joinDate}
-                        </span>
-                      </div>
-
-                      {displayEmail && (
-                        <div className="flex items-center gap-1.5 text-xs text-slate-700 font-medium">
-                          <Mail className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                          <span className="truncate">{displayEmail}</span>
-                        </div>
-                      )}
-
-                      {displayAddr && displayAddr.toLowerCase() !== 'hyderabad' && (
-                        <div className="flex items-start gap-1.5 text-xs text-slate-600">
-                          <MapPin className="w-3.5 h-3.5 text-[#EA580C] shrink-0 mt-0.5" />
-                          <span>{displayAddr}</span>
-                        </div>
-                      )}
-
-                      <div className="pt-1 flex flex-wrap items-center gap-2">
-                        {hasPhone ? (
-                          <>
-                            <a
-                              href={`tel:${cleanPhone}`}
-                              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#1D6FB8] text-white font-mono text-xs font-bold tabular-nums inline-flex items-center gap-1.5"
-                            >
-                              <Phone className="w-3.5 h-3.5 shrink-0" />
-                              <span>{cleanPhone}</span>
-                            </a>
-                            <a
-                              href={`https://wa.me/91${cleanPhone}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                            >
-                              <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                              <span>{t.careWhatsappBtn}</span>
-                            </a>
-                          </>
-                        ) : (
-                          <span className="text-xs text-slate-400">{t.careNoPhoneLabel}</span>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+                  </div>
+                </>
+              )}
             </>
           )}
         </section>
       )}
 
-      {showCoinsAdmin && (
-        <div ref={coinsSectionRef} className="scroll-mt-24">
-          <AdminCoinsPanel lang={lang} onNotify={onNotify} />
-        </div>
-      )}
-
-      {!showCustomers && !showCoinsAdmin && (
+      {!showCustomers && (
         <>
           <SpotBikeRideToggle currentUserPhone={CARE_PHONE} onNotify={onNotify} />
           <RateCardAdminPanel currentUserPhone={CARE_PHONE} onNotify={onNotify} />

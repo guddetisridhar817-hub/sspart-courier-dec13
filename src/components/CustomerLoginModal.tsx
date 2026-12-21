@@ -1,39 +1,29 @@
-import {useEffect, useState, type FormEvent} from 'react';
+import {useState, type FormEvent} from 'react';
 import {
   CheckCircle2,
-  Gift,
   LoaderCircle,
   LogOut,
-  ShieldCheck,
-  Sparkles,
   X,
 } from 'lucide-react';
 import {CARE_DEV_PHONE} from '../constants';
 import {registerOrSignInCustomer} from '../customerAuth';
 import {translations} from '../i18n';
 import type {Lang, UserProfile} from '../types';
-import {
-  previewReferralCode,
-  type VerifyCustomerOtpResponse,
-} from '../utils/coinsApi';
 import {BrandLogo} from './BrandLogo';
 
 interface CustomerLoginModalProps {
   lang: Lang;
   profile?: UserProfile;
   loggedInPhone: string | null;
-  initialReferralCode?: string;
   onLoginSuccess: (payload: {
     phone: string;
     name: string;
     isDeveloperBypass: boolean;
-    coins?: number;
     isNewAccount?: boolean;
-    referralCode?: string;
   }) => Promise<void> | void;
-  onOtpAuthComplete?: (res: VerifyCustomerOtpResponse) => Promise<void> | void;
   onLogout: () => void;
   onBackToHome?: () => void;
+  onOpenAdminLogin?: () => void;
   onClose?: () => void;
   isBookingPrompt?: boolean;
 }
@@ -42,10 +32,10 @@ export function CustomerLoginModal({
   lang,
   profile,
   loggedInPhone,
-  initialReferralCode = '',
   onLoginSuccess,
   onLogout,
   onBackToHome,
+  onOpenAdminLogin,
   onClose,
   isBookingPrompt = false,
 }: CustomerLoginModalProps) {
@@ -54,39 +44,9 @@ export function CustomerLoginModal({
   const [phoneInput, setPhoneInput] = useState(
     loggedInPhone ? loggedInPhone.replace(/\D/g, '').slice(-10) : ''
   );
-  const [referralInput, setReferralInput] = useState(initialReferralCode.toUpperCase());
-  const [referralHint, setReferralHint] = useState<{
-    valid: boolean;
-    referrerFirstName?: string;
-    welcomeBonusCoins?: number;
-  } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [changingNumber, setChangingNumber] = useState(false);
-
-  useEffect(() => {
-    const clean = referralInput.trim().toUpperCase();
-    if (clean.length < 4) {
-      setReferralHint(null);
-      return;
-    }
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void previewReferralCode(clean)
-        .then((res) => {
-          if (!cancelled) {
-            setReferralHint(res);
-          }
-        })
-        .catch(() => {
-          if (!cancelled) setReferralHint(null);
-        });
-    }, 280);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [referralInput]);
 
   const mapAuthError = (err: unknown): string => {
     if (err instanceof Error && err.message) {
@@ -111,35 +71,19 @@ export function CustomerLoginModal({
       : 'Could not sign in. Please try again.';
   };
 
-  const handleDeveloperLogin = async () => {
-    setErrorMsg('');
-    setSubmitting(true);
-    const cleanName = nameInput.trim() || 'Admin / Developer';
-    try {
-      const record = await registerOrSignInCustomer({
-        name: cleanName,
-        phone: CARE_DEV_PHONE,
-        referralCode: referralInput.trim().toUpperCase(),
-      });
-      await onLoginSuccess({
-        phone: record.phone,
-        name: record.name,
-        isDeveloperBypass: true,
-        isNewAccount: false,
-      });
-      setChangingNumber(false);
-    } catch (err) {
-      setErrorMsg(mapAuthError(err));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const handleDirectLoginSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const digits = phoneInput.replace(/\D/g, '').slice(-10);
     if (digits === CARE_DEV_PHONE) {
-      await handleDeveloperLogin();
+      if (onOpenAdminLogin) {
+        onOpenAdminLogin();
+        return;
+      }
+      setErrorMsg(
+        lang === 'te'
+          ? 'అడ్మిన్ లాగిన్ కోసం దయచేసి /care లో పాస్‌వర్డ్‌తో లాగిన్ అవ్వండి.'
+          : 'Please sign in with your password on the Admin Login page (/care).'
+      );
       return;
     }
     const cleanName = nameInput.trim();
@@ -154,19 +98,15 @@ export function CustomerLoginModal({
     setErrorMsg('');
     setSubmitting(true);
     try {
-      const cleanRef = referralInput.trim().toUpperCase();
       const record = await registerOrSignInCustomer({
         name: cleanName,
         phone: digits,
-        referralCode: cleanRef,
       });
       await onLoginSuccess({
         phone: record.phone,
         name: record.name,
         isDeveloperBypass: Boolean(record.isDirectDeveloper),
-        coins: record.coins,
         isNewAccount: Boolean(record.isNewAccount),
-        referralCode: record.referralCode || cleanRef,
       });
       setChangingNumber(false);
     } catch (err) {
@@ -267,15 +207,6 @@ export function CustomerLoginModal({
               </div>
             </div>
 
-            <div className="p-3 rounded-2xl bg-[#FFFBEB] border border-[#FACC15] flex items-center gap-2.5 text-xs font-bold text-slate-900">
-              <Gift className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>
-                {lang === 'te'
-                  ? 'కొత్త కస్టమర్లకు సైన్ ఇన్ చేసిన వెంటనే 20 వెల్‌కమ్ కాయిన్స్ క్రెడిట్ అవుతాయి!'
-                  : 'New customers receive 20 Welcome Coins right after signing in!'}
-              </span>
-            </div>
-
             {errorMsg && (
               <div
                 role="alert"
@@ -336,39 +267,6 @@ export function CustomerLoginModal({
               </div>
             </div>
 
-            <div>
-              <label htmlFor="login-referral-code" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                {t.loginReferralCodeLabel}
-              </label>
-              <input
-                id="login-referral-code"
-                type="text"
-                maxLength={20}
-                value={referralInput}
-                onChange={(e) => setReferralInput(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''))}
-                placeholder={t.loginReferralCodePlaceholder}
-                className="w-full h-11 px-3.5 rounded-2xl bg-slate-50/80 border border-slate-200 text-xs font-mono font-bold tracking-wider uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-              />
-              {referralHint && referralInput.trim().length >= 4 && (
-                <p
-                  className={`mt-1.5 text-[11px] font-semibold flex items-center gap-1 ${
-                    referralHint.valid ? 'text-emerald-700' : 'text-amber-700'
-                  }`}
-                >
-                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {referralHint.valid
-                      ? lang === 'te'
-                        ? `చెల్లుబాటు అయ్యే కోడ్ (${referralHint.referrerFirstName}) — సైన్ ఇన్ తర్వాత మీకు ${referralHint.welcomeBonusCoins ?? 20} కాయిన్స్!`
-                        : `Valid code from ${referralHint.referrerFirstName} — you earn ${referralHint.welcomeBonusCoins ?? 20} Welcome Coins!`
-                      : lang === 'te'
-                        ? 'రెఫరల్ కోడ్ సరిపోలలేదు (మీరు కోడ్ లేకుండా కూడా కొనసాగవచ్చు).'
-                        : 'Referral code not found (you can still sign up without a code).'}
-                  </span>
-                </p>
-              )}
-            </div>
-
             <button
               type="submit"
               disabled={submitting}
@@ -377,18 +275,6 @@ export function CustomerLoginModal({
               {submitting && <LoaderCircle className="w-4 h-4 animate-spin" />}
               <span>{t.continueSignInBtn}</span>
             </button>
-
-            <div className="pt-2 border-t border-slate-200/80">
-              <button
-                type="button"
-                onClick={() => void handleDeveloperLogin()}
-                disabled={submitting}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-[#0B1120] hover:bg-[#172554] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer tap-spring"
-              >
-                <ShieldCheck className="w-4 h-4 text-[#FACC15] shrink-0" />
-                <span>{t.devBypassBtn}</span>
-              </button>
-            </div>
           </form>
         )}
       </section>

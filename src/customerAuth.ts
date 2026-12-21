@@ -1,25 +1,19 @@
-import {doc, getDoc, increment, serverTimestamp, setDoc} from 'firebase/firestore';
+import {doc, getDoc, serverTimestamp, setDoc} from 'firebase/firestore';
 import {db, handleFirestoreError, OperationType} from './firebase';
 
 const ADMIN_PHONE = '9491954341';
 const CUSTOMERS_COL = 'customers';
 
-export const WELCOME_COINS_AMOUNT = 20;
-
 export interface CustomerAuthInput {
   name?: string;
   phone: string;
-  referralCode?: string;
 }
 
 export interface CustomerAuthRecord {
   id?: string;
   name: string;
   phone: string;
-  referralCode?: string;
   role: 'admin' | 'customer';
-  coins?: number;
-  welcomeCoinsGranted?: boolean;
   isDirectDeveloper?: boolean;
   isNewAccount?: boolean;
   createdAt?: unknown;
@@ -28,22 +22,15 @@ export interface CustomerAuthRecord {
 export async function registerOrSignInCustomer({
   name,
   phone,
-  referralCode = '',
 }: CustomerAuthInput): Promise<CustomerAuthRecord> {
   const cleanPhone = (phone || '').replace(/\D/g, '').slice(-10);
   if (cleanPhone.length !== 10) {
     throw new Error('దయచేసి సరైన 10 అంకెల ఫోన్ నంబర్ ఇవ్వండి.');
   }
 
-  // Developer / Admin Direct Login (no sign-in block or OTP API dependency)
+  // Admin number must always authenticate via the password-protected Admin Login (/care)
   if (cleanPhone === ADMIN_PHONE) {
-    return {
-      phone: cleanPhone,
-      name: (name || '').trim().slice(0, 100) || 'Admin / Developer',
-      role: 'admin',
-      isDirectDeveloper: true,
-      isNewAccount: false,
-    };
+    throw new Error('Please sign in with your password on the Admin Login page.');
   }
 
   const userRef = doc(db, CUSTOMERS_COL, cleanPhone);
@@ -62,26 +49,24 @@ export async function registerOrSignInCustomer({
       id: snap.id,
       name: typeof data.name === 'string' && data.name.trim() ? data.name : 'Customer',
       phone: cleanPhone,
-      referralCode: typeof data.referralCode === 'string' ? data.referralCode : '',
       role: data.role === 'admin' ? 'admin' : 'customer',
-      coins: typeof data.coins === 'number' && Number.isFinite(data.coins) ? data.coins : 0,
-      welcomeCoinsGranted: Boolean(data.welcomeCoinsGranted),
       isNewAccount: false,
       createdAt: data.createdAt,
     };
   }
 
-  // New customer registration (with 20 Welcome Coins, zero OTP/405 API dependency)
+  // New customer registration
   const cleanName = (name || '').trim().slice(0, 100) || 'Customer';
-  const cleanReferral = (referralCode || '').trim().toUpperCase().slice(0, 24);
   const newCustomer = {
     name: cleanName,
     phone: cleanPhone,
-    referralCode: cleanReferral,
     role: 'customer' as const,
-    coins: WELCOME_COINS_AMOUNT,
-    welcomeCoinsGranted: true,
+    source: 'login' as const,
+    status: 'active' as const,
+    customerId: `CUS-${cleanPhone.slice(-6)}`,
     createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    lastActive: serverTimestamp(),
   };
 
   try {
@@ -96,36 +81,4 @@ export async function registerOrSignInCustomer({
     ...newCustomer,
     isNewAccount: true,
   };
-}
-
-export async function addCustomerCoins(phone: string, amount: number): Promise<void> {
-  const cleanPhone = (phone || '').replace(/\D/g, '').slice(-10);
-  if (cleanPhone.length !== 10) {
-    throw new Error('దయచేసి సరైన 10 అంకెల ఫోన్ నంబర్ ఇవ్వండి.');
-  }
-  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount === 0) {
-    throw new Error('Invalid coin adjustment amount.');
-  }
-  const safeAmount = Math.round(amount);
-  const userRef = doc(db, CUSTOMERS_COL, cleanPhone);
-  try {
-    await setDoc(userRef, {coins: increment(safeAmount)}, {merge: true});
-  } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, `${CUSTOMERS_COL}/${cleanPhone}`);
-    throw err;
-  }
-}
-
-export async function getCustomerCoinsBalance(phone: string): Promise<number | null> {
-  const cleanPhone = (phone || '').replace(/\D/g, '').slice(-10);
-  if (cleanPhone.length !== 10 || cleanPhone === ADMIN_PHONE) return null;
-  const userRef = doc(db, CUSTOMERS_COL, cleanPhone);
-  try {
-    const snap = await getDoc(userRef);
-    if (!snap.exists()) return null;
-    const coins = snap.data()?.coins;
-    return typeof coins === 'number' && Number.isFinite(coins) ? coins : 0;
-  } catch {
-    return null;
-  }
 }

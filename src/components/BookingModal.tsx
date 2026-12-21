@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react';
-import {Check, Coins, CreditCard, Crosshair, Info, LoaderCircle, MapPin, Minus, Plus, QrCode, ShieldCheck, X} from 'lucide-react';
+import {Check, CreditCard, Crosshair, Info, LoaderCircle, MapPin, QrCode, ShieldCheck, X} from 'lucide-react';
 import {
   calculateBikeRideFare,
   calculateCourierFare,
@@ -33,9 +33,6 @@ export interface BookingFormConfirmPayload {
   courierMode?: CourierMode;
   distanceKm?: number;
   estimatedAmount: number;
-  originalAmount?: number;
-  redeemCoins?: number;
-  coinDiscountInr?: number;
   timeSlot: string;
   notes?: string;
   type: 'courier' | 'service';
@@ -54,9 +51,6 @@ interface BookingModalProps {
   userProfile?: UserProfile;
   savedAddresses: SavedAddress[];
   loggedInPhone?: string | null;
-  walletBalance?: number;
-  conversionCoins?: number;
-  conversionDiscountInr?: number;
   isSubmitting?: boolean;
   onClose: () => void;
   onConfirm: (
@@ -78,9 +72,6 @@ export function BookingModal({
   userProfile,
   savedAddresses,
   loggedInPhone = null,
-  walletBalance = 0,
-  conversionCoins = 60,
-  conversionDiscountInr = 20,
   isSubmitting = false,
   onClose,
   onConfirm,
@@ -96,7 +87,6 @@ export function BookingModal({
   const [hasManualDistance, setHasManualDistance] = useState(false);
   const [courierPayMethod, setCourierPayMethod] = useState<'online_card' | 'cod'>('online_card');
   const [techPayMethod, setTechPayMethod] = useState<'online' | 'cash'>('cash');
-  const [redeemUnits, setRedeemUnits] = useState(0);
   const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[0]?.id ?? 'now');
   const [notes, setNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -236,7 +226,6 @@ export function BookingModal({
     setCourierMode(initialCourierMode || 'SpotDelivery');
     setCourierPayMethod('online_card');
     setTechPayMethod('cash');
-    setRedeemUnits(0);
     setTimeSlot(TIME_SLOTS[0]?.id ?? 'now');
     setNotes(initialNotes || '');
     setErrorMsg('');
@@ -309,20 +298,7 @@ export function BookingModal({
       ? calculateBikeRideFare(effectiveDistKm)
       : calculateCourierFare(effectiveDistKm, courierMode)
     : 199;
-  const safeWalletBalance = Math.max(0, Number(walletBalance ?? 0) || 0);
-  const safeConvCoins = Math.max(1, Number(conversionCoins ?? 60) || 60);
-  const safeConvDiscount = Math.max(1, Number(conversionDiscountInr ?? 20) || 20);
-  const maxRedeemUnits =
-    isCourier && loggedInPhone
-      ? Math.min(
-          Math.floor(safeWalletBalance / safeConvCoins),
-          Math.floor(rawFareAmount / safeConvDiscount)
-        )
-      : 0;
-  const activeRedeemUnits = Math.max(0, Math.min(redeemUnits, maxRedeemUnits));
-  const coinsToRedeem = activeRedeemUnits * safeConvCoins;
-  const coinDiscountInr = activeRedeemUnits * safeConvDiscount;
-  const estimatedAmount = Math.max(0, rawFareAmount - coinDiscountInr);
+  const estimatedAmount = rawFareAmount;
 
   const phoneDigitsCount = phone.replace(/\D/g, '').length;
   const step1Done = isCourier ? effectiveDistKm >= 1 : true;
@@ -408,9 +384,6 @@ export function BookingModal({
           courierMode: isCourier ? courierMode : undefined,
           distanceKm: isCourier ? effectiveDistKm : undefined,
           estimatedAmount,
-          originalAmount: rawFareAmount,
-          redeemCoins: coinsToRedeem,
-          coinDiscountInr,
           timeSlot: timeSlot.slice(0, FIELD_LIMITS.timeSlotMax),
           notes: combinedNotes || undefined,
           type: service.type,
@@ -623,11 +596,6 @@ export function BookingModal({
                             : t.totalDeliveryChargeLabel}
                     </span>
                     <span className="font-mono text-lg font-extrabold tabular-nums text-emerald-900">
-                      {coinDiscountInr > 0 && (
-                        <span className="text-xs line-through text-slate-400 mr-1.5">
-                          ₹{rawFareAmount}
-                        </span>
-                      )}
                       ₹{estimatedAmount}
                     </span>
                   </div>
@@ -640,95 +608,6 @@ export function BookingModal({
                     : `₹30 + (${extraKm} extra km × ₹${isBikeRide ? 10 : 8}) = ₹${rawFareAmount}`}
                 </p>
               </div>
-
-              {loggedInPhone && (
-                <div className="p-3.5 rounded-xl bg-amber-50/90 border border-amber-300 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Coins className="w-4 h-4 text-amber-700 shrink-0" />
-                      <span className="text-xs font-extrabold text-amber-950 truncate">
-                        {t.bookingRedeemSectionTitle}
-                      </span>
-                    </div>
-                    <span className="font-mono text-[11px] font-extrabold tabular-nums text-amber-900 shrink-0">
-                      Bal: {walletBalance} Coins
-                    </span>
-                  </div>
-
-                  {maxRedeemUnits >= 1 ? (
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-900 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={activeRedeemUnits > 0}
-                            onChange={(e) => setRedeemUnits(e.target.checked ? 1 : 0)}
-                            className="w-4 h-4 accent-emerald-600"
-                          />
-                          <span>
-                            {t.bookingUseCoinsToggleLabel} ({safeConvCoins} Coins = ₹{safeConvDiscount})
-                          </span>
-                        </label>
-
-                        {maxRedeemUnits > 1 && (
-                          <div className="inline-flex items-center gap-1.5 bg-white border border-amber-300 rounded-lg px-2 py-1">
-                            <button
-                              type="button"
-                              aria-label="Decrease coins used"
-                              disabled={activeRedeemUnits <= 0}
-                              onClick={() => setRedeemUnits((u) => Math.max(0, u - 1))}
-                              className="w-6 h-6 rounded flex items-center justify-center hover:bg-amber-100 disabled:opacity-40 cursor-pointer"
-                            >
-                              <Minus className="w-3.5 h-3.5" />
-                            </button>
-                            <span className="font-mono text-xs font-bold tabular-nums px-1">
-                              {coinsToRedeem}
-                            </span>
-                            <button
-                              type="button"
-                              aria-label="Increase coins used"
-                              disabled={activeRedeemUnits >= maxRedeemUnits}
-                              onClick={() =>
-                                setRedeemUnits((u) => Math.min(maxRedeemUnits, u + 1))
-                              }
-                              className="w-6 h-6 rounded flex items-center justify-center hover:bg-amber-100 disabled:opacity-40 cursor-pointer"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      {activeRedeemUnits > 0 && (
-                        <div className="rounded-lg bg-white border border-amber-200 p-2.5 text-xs space-y-1">
-                          <div className="flex justify-between text-slate-600">
-                            <span>{t.bookingOriginalFareLabel}:</span>
-                            <span className="font-mono font-semibold tabular-nums">
-                              ₹{rawFareAmount}
-                            </span>
-                          </div>
-                          <div className="flex justify-between text-emerald-700 font-semibold">
-                            <span>
-                              {t.bookingCoinsDiscountLabel} ({coinsToRedeem} Coins):
-                            </span>
-                            <span className="font-mono tabular-nums">-₹{coinDiscountInr}</span>
-                          </div>
-                          <div className="flex justify-between font-extrabold text-slate-900 border-t border-slate-100 pt-1">
-                            <span>{t.bookingFinalPayableLabel}:</span>
-                            <span className="font-mono tabular-nums text-emerald-800">
-                              ₹{estimatedAmount}
-                            </span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="text-[11px] font-medium text-amber-900">
-                      {t.bookingNotEnoughCoinsNote}
-                    </p>
-                  )}
-                </div>
-              )}
             </div>
           )}
 

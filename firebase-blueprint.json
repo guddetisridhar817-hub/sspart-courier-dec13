@@ -1228,6 +1228,16 @@
           "type": "boolean",
           "description": "Whether the 20 Welcome Coins bonus was granted on registration."
         },
+        "customerId": {
+          "type": "string",
+          "description": "Optional human-readable customer ID (e.g. CUS-123456).",
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "description": "Optional account status for registered customers.",
+          "enum": ["active", "inactive", "blocked"]
+        },
         "createdAtLabel": {
           "type": "string",
           "description": "Formatted timestamp string for quick display.",

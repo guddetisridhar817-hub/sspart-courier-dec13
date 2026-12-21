@@ -62,11 +62,10 @@ export function resolveViewFromLocation(
       return 'my-bookings';
     case '/coins':
     case '/wallet':
-      return 'coins';
     case '/referrals':
     case '/refer':
     case '/invite':
-      return 'referrals';
+      return 'customer';
     case '/profile':
       return 'profile';
     case '/login':
@@ -93,10 +92,6 @@ export function getCanonicalPathForView(view: ViewMode, currentPathname = '/'): 
       return '/technicians';
     case 'my-bookings':
       return '/my-bookings';
-    case 'coins':
-      return '/coins';
-    case 'referrals':
-      return '/referrals';
     case 'profile':
       return '/profile';
     case 'login':

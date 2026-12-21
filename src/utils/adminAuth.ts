@@ -1,9 +1,11 @@
+import {GoogleAuthProvider, signInWithPopup, signOut, type User} from 'firebase/auth';
 import {doc, getDoc, serverTimestamp, setDoc} from 'firebase/firestore';
 import {CARE_PHONE} from '../constants';
-import {db, SETTINGS_COLLECTION} from '../firebase';
+import {auth, db, SETTINGS_COLLECTION} from '../firebase';
 import {hashPartnerPassword, verifyPartnerPassword} from './crypto';
 
 export const ADMIN_AUTH_DOC_ID = 'adminAuth';
+export const ADMIN_VERIFIED_EMAIL = 'guddetisridhar817@gmail.com';
 
 const PBKDF2_HASH_REGEX = /^pbkdf2\$[0-9a-f]{32}\$[0-9a-f]{64}$/;
 
@@ -90,4 +92,29 @@ export async function verifyAdminLogin(phone: string, password: string): Promise
   }
 
   return {ok: true};
+}
+
+export function isVerifiedAdminFirebaseUser(user: User | null | undefined): boolean {
+  if (!user || !user.emailVerified || !user.email) return false;
+  return user.email.trim().toLowerCase() === ADMIN_VERIFIED_EMAIL;
+}
+
+export async function verifyAdminWithGoogle(): Promise<User> {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({prompt: 'select_account', login_hint: ADMIN_VERIFIED_EMAIL});
+  const credential = await signInWithPopup(auth, provider);
+  const user = credential.user;
+  if (!isVerifiedAdminFirebaseUser(user)) {
+    await signOut(auth).catch(() => {});
+    throw new Error(
+      `Access denied. Please sign in with the authorized admin Google account (${ADMIN_VERIFIED_EMAIL}).`
+    );
+  }
+  return user;
+}
+
+export async function signOutAdminGoogle(): Promise<void> {
+  if (auth.currentUser) {
+    await signOut(auth).catch(() => {});
+  }
 }

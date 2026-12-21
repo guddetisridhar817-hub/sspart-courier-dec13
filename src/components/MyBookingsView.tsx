@@ -704,24 +704,9 @@ export function MyBookingsView({
                       {isCourier ? t.courierFareTag : t.regFeeTag}
                     </span>
                     <div className="flex items-baseline gap-2 flex-wrap">
-                      {booking.originalAmount &&
-                        booking.coinDiscountInr &&
-                        booking.coinDiscountInr > 0 && (
-                          <span className="font-mono text-xs line-through tabular-nums text-slate-400">
-                            ₹{booking.originalAmount}
-                          </span>
-                        )}
                       <span className="font-mono text-base font-extrabold tabular-nums text-slate-900">
                         ₹{booking.estimatedAmount}
                       </span>
-                      {booking.coinsRedeemed &&
-                        booking.coinsRedeemed > 0 &&
-                        booking.coinDiscountInr &&
-                        booking.coinDiscountInr > 0 && (
-                          <span className="text-[11px] font-bold text-emerald-700 font-mono tabular-nums">
-                            (-₹{booking.coinDiscountInr} · {booking.coinsRedeemed} Coins)
-                          </span>
-                        )}
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">

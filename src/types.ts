@@ -5,8 +5,6 @@ export type ViewMode =
   | 'technicians'
   | 'tech-register'
   | 'my-bookings'
-  | 'coins'
-  | 'referrals'
   | 'profile'
   | 'partner'
   | 'admin'
@@ -245,6 +243,7 @@ export interface CourierDispatch {
 export interface CustomerRecord {
   docId: string;
   uid: string;
+  customerId?: string;
   name: string;
   phone: string;
   email: string;
@@ -253,153 +252,11 @@ export interface CustomerRecord {
   lat?: number;
   lng?: number;
   source: 'app_open' | 'gps' | 'login' | 'profile' | 'booking';
+  role?: 'customer' | 'admin';
+  status?: string;
+  coins?: number;
+  referralCode?: string;
   createdAtLabel: string;
   lastActiveMs: number;
   createdAtMs: number;
-}
-
-export interface CoinSettings {
-  welcomeBonusCoins: number;
-  referralRegCoins: number;
-  firstDeliveryCoins: number;
-  conversionCoins: number;
-  conversionDiscountInr: number;
-  referralEnabled: boolean;
-  updatedAt: string;
-}
-
-export interface CoinCustomerSummary {
-  id: string;
-  phone: string;
-  name: string;
-  referralCode: string;
-  referredByCode: string | null;
-  welcomeBonusCredited: boolean;
-  firstDeliveryCompleted: boolean;
-  createdAt: string;
-}
-
-export interface CoinWalletStats {
-  balance: number;
-  totalEarned: number;
-  totalRedeemed: number;
-  redeemableDiscountInr: number;
-  conversionCoins: number;
-  conversionDiscountInr: number;
-}
-
-export type CoinTransactionType =
-  | 'welcome_bonus'
-  | 'referral_registration'
-  | 'referral_first_delivery'
-  | 'redemption'
-  | 'redemption_refund'
-  | 'admin_credit'
-  | 'admin_debit';
-
-export interface CoinTransaction {
-  id: string;
-  customerId: string;
-  phone: string;
-  type: CoinTransactionType;
-  amount: number;
-  balanceAfter: number;
-  description: string;
-  descriptionTe: string;
-  referenceId?: string;
-  createdBy?: string;
-  createdAt: string;
-}
-
-export type ReferralProgressStatus = 'invited' | 'registered' | 'completed_first_delivery';
-
-export interface ReferralItem {
-  id: string;
-  referredName: string;
-  referredPhoneMasked: string;
-  referralCode: string;
-  status: ReferralProgressStatus;
-  registrationRewardCoins: number;
-  registrationRewardCredited: boolean;
-  deliveryRewardCoins: number;
-  deliveryRewardCredited: boolean;
-  createdAt: string;
-  registeredAt?: string;
-  firstDeliveryAt?: string;
-}
-
-export type CoinNotificationEventType =
-  | 'welcome_bonus'
-  | 'referral_registration'
-  | 'referral_first_delivery'
-  | 'redemption'
-  | 'admin_adjustment';
-
-export interface CoinNotification {
-  id: string;
-  customerId: string;
-  eventType: CoinNotificationEventType;
-  title: string;
-  message: string;
-  messageTe: string;
-  coinsDelta: number;
-  read: boolean;
-  createdAt: string;
-}
-
-export interface CoinPopupPayload {
-  id?: string;
-  eventType: CoinNotificationEventType;
-  title: string;
-  message: string;
-  messageTe: string;
-  coinsDelta: number;
-}
-
-export interface CustomerCoinsDashboard {
-  customer: CoinCustomerSummary;
-  settings: CoinSettings;
-  wallet: CoinWalletStats;
-  transactions: CoinTransaction[];
-  referrals: ReferralItem[];
-  pendingRewardsCount: number;
-  notifications: CoinNotification[];
-  unreadCount: number;
-}
-
-export interface AdminCoinCustomerAccount {
-  id: string;
-  phone: string;
-  name: string;
-  referralCode: string;
-  referredByCustomerId: string | null;
-  referredByCode: string | null;
-  walletBalance: number;
-  totalEarned: number;
-  totalRedeemed: number;
-  welcomeBonusCredited: boolean;
-  firstDeliveryCompleted: boolean;
-  firstDeliveryRewardCredited: boolean;
-  createdAt: string;
-  updatedAt: string;
-  lastLoginAt: string;
-}
-
-export interface AdminCoinsOverview {
-  settings: CoinSettings;
-  totals: {
-    totalCustomers: number;
-    totalCoinsIssued: number;
-    totalCoinsRedeemed: number;
-    totalActiveBalance: number;
-    pendingReferrals: number;
-    completedReferrals: number;
-  };
-  customers: AdminCoinCustomerAccount[];
-  referrals: (ReferralItem & {
-    referrerCustomerId: string;
-    referrerPhone: string;
-    referrerName: string;
-  })[];
-  recentTransactions: CoinTransaction[];
 }

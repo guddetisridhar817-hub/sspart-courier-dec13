@@ -53,7 +53,7 @@ const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
 function createDb(): Firestore {
   const settings: FirestoreSettings = {
-    experimentalAutoDetectLongPolling: true,
+    experimentalForceLongPolling: true,
     ignoreUndefinedProperties: true,
   };
 
@@ -200,11 +200,34 @@ export function handleFirestoreError(
 }
 
 async function testConnection() {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return;
+  }
+  const hasValidConfig = Boolean(
+    firebaseConfig?.projectId && firebaseConfig?.firestoreDatabaseId
+  );
+  if (!hasValidConfig) {
+    console.error('Please check your Firebase configuration.');
+    return;
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await getDocFromServer(doc(db, 'test', 'connection'));
+      return;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      const isTransient =
+        msg.includes('the client is offline') ||
+        msg.includes('unavailable') ||
+        msg.includes('Failed to get document');
+      if (attempt === 0 && isTransient) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        continue;
+      }
+      if (isTransient) {
+        console.warn('Firestore connection check deferred (network temporarily unavailable).');
+      }
+      return;
     }
   }
 }
@@ -980,13 +1003,21 @@ async function performCustomerSync(docId: string, input: CustomerSyncInput): Pro
         Boolean(cleanPhone || cleanName || cleanEmail) &&
         (input.source === 'login' || input.source === 'profile' || input.source === 'booking');
 
+      const prevSource = typeof prev.source === 'string' ? prev.source : '';
+      const incomingSource = input.source ?? 'app_open';
+      const isStrongSource = (s: string) => s === 'login' || s === 'profile' || s === 'booking';
+      const nextSource =
+        isStrongSource(prevSource) && !isStrongSource(incomingSource)
+          ? prevSource
+          : incomingSource;
+
       const updateData: Record<string, unknown> = {
         name: cleanName || prevName,
         phone: cleanPhone || prevPhone,
         email: cleanEmail || prevEmail,
         location: nextLoc,
         pickupAddress: nextPickup,
-        source: input.source ?? 'app_open',
+        source: nextSource,
         createdAtLabel: justRegistered || !prevCreatedLabel ? createdAtLabel : prevCreatedLabel,
         lastActive: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -1340,26 +1371,50 @@ export function mapCustomerDoc(snap?: DocumentSnapshot | null): CustomerRecord |
   const snapId = typeof snap.id === 'string' ? snap.id : '';
   const lastActiveMs = readTimestampMs(d.lastActive) ?? Date.now();
   const createdAtMs = readTimestampMs(d.createdAt) ?? lastActiveMs;
-  const rawSource = typeof d.source === 'string' ? d.source : 'app_open';
+  const isPhoneDocId = /^[0-9]{10}$/.test(snapId);
+  const role: CustomerRecord['role'] =
+    d.role === 'customer' || d.role === 'admin'
+      ? d.role
+      : isPhoneDocId
+        ? 'customer'
+        : undefined;
+  const rawSource = typeof d.source === 'string' ? d.source : '';
   const source: CustomerRecord['source'] =
     rawSource === 'gps' ||
     rawSource === 'login' ||
     rawSource === 'profile' ||
-    rawSource === 'booking'
+    rawSource === 'booking' ||
+    rawSource === 'app_open'
       ? rawSource
-      : 'app_open';
+      : role === 'customer' || isPhoneDocId
+        ? 'login'
+        : 'app_open';
+  const rawPhone = typeof d.phone === 'string' && d.phone.trim() ? d.phone.trim() : isPhoneDocId ? snapId : '';
+  const customerId =
+    typeof d.customerId === 'string' && d.customerId.trim()
+      ? d.customerId.trim()
+      : isPhoneDocId
+        ? `CUS-${snapId.slice(-6)}`
+        : typeof d.uid === 'string' && d.uid.trim()
+          ? d.uid.trim()
+          : snapId;
 
   return {
     docId: snapId,
-    uid: typeof d.uid === 'string' ? d.uid : snapId,
+    uid: typeof d.uid === 'string' && d.uid.trim() ? d.uid.trim() : snapId,
+    customerId,
     name: typeof d.name === 'string' ? d.name : '',
-    phone: typeof d.phone === 'string' ? d.phone : '',
+    phone: rawPhone,
     email: typeof d.email === 'string' ? d.email : '',
     location: typeof d.location === 'string' ? d.location : '',
     pickupAddress: typeof d.pickupAddress === 'string' ? d.pickupAddress : '',
     lat: typeof d.lat === 'number' ? d.lat : undefined,
     lng: typeof d.lng === 'number' ? d.lng : undefined,
     source,
+    role,
+    status: typeof d.status === 'string' && d.status.trim() ? d.status.trim() : role === 'customer' ? 'active' : undefined,
+    coins: typeof d.coins === 'number' && Number.isFinite(d.coins) ? d.coins : undefined,
+    referralCode: typeof d.referralCode === 'string' ? d.referralCode : undefined,
     createdAtLabel: typeof d.createdAtLabel === 'string' ? d.createdAtLabel : '',
     lastActiveMs,
     createdAtMs,

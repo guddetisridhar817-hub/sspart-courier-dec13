@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {MessageCircle, Phone, Zap} from 'lucide-react';
+import {MessageCircle, Zap} from 'lucide-react';
 import {CARE_PHONE, EV_SCOOTER_RENTAL_IMAGE_URL} from '../constants';
 import type {Lang} from '../types';
 
@@ -140,21 +140,10 @@ export function EvScooterRentalSection({lang, onNotify}: EvScooterRentalSectionP
               <MessageCircle className="w-[18px] h-[18px] shrink-0" strokeWidth={2.4} />
               <span className="truncate">
                 {lang === 'te'
-                  ? 'WhatsApp లో సంప్రదించండి (94919 54341)'
-                  : 'Contact on WhatsApp (94919 54341)'}
+                  ? 'WhatsApp లో సంప్రదించండి'
+                  : 'Contact on WhatsApp'}
               </span>
             </a>
-
-            <div className="flex items-center justify-center gap-1.5 text-xs text-slate-600">
-              <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span>{lang === 'te' ? 'WhatsApp / కాల్:' : 'WhatsApp / Call:'}</span>
-              <a
-                href={`tel:${CARE_PHONE}`}
-                className="font-mono font-bold tabular-nums text-slate-900 hover:text-red-700 underline-offset-2 hover:underline"
-              >
-                94919 54341
-              </a>
-            </div>
           </div>
         </div>
       </div>

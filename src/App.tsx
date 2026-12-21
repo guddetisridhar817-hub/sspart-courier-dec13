@@ -1,11 +1,9 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ArrowLeft,
-  Bell,
   Bike,
   CheckCircle2,
   ClipboardList,
-  Coins,
   Home,
   Languages,
   Phone,
@@ -23,8 +21,6 @@ import {AppInfoRatesModal} from './components/AppInfoRatesModal';
 import {BookingModal, type BookingFormConfirmPayload} from './components/BookingModal';
 import {BrandLogo} from './components/BrandLogo';
 import {CareAdminView} from './components/CareAdminView';
-import {CoinNotificationsModal, CoinsPopupModal} from './components/CoinsPopupModal';
-import {CoinsWalletPage} from './components/CoinsWalletPage';
 import {CustomerLoginModal} from './components/CustomerLoginModal';
 import {DraggableOnlineLogo} from './components/DraggableOnlineLogo';
 import {HomeView} from './components/HomeView';
@@ -35,7 +31,7 @@ import {PartnerPortalChooserModal} from './components/PartnerPortalChooserModal'
 import {PartnerPortalView, type PartnerAuthPortalTab} from './components/PartnerPortalView';
 import {ProfileView} from './components/ProfileView';
 import {RatingModal} from './components/RatingModal';
-import {ReferralTrackingPage} from './components/ReferralTrackingPage';
+import {RegistrationChoiceModal} from './components/RegistrationChoiceModal';
 import {SpotCourierModal} from './components/SpotCourierModal';
 import {fetchActualRoadDistance} from './components/SpotCourierMapSection';
 import {FastSplashVideoPopup} from './components/SplashVideoPopup';
@@ -105,18 +101,14 @@ import {
   where,
   writeBatch,
 } from './firebase';
-import {getCustomerCoinsBalance} from './customerAuth';
 import {useCourierAppConfig} from './hooks/useCourierAppConfig';
 import {translations} from './i18n';
 import type {
   Booking,
   BookingStatus,
-  CoinPopupPayload,
-  CoinSettings,
   Coord,
   CourierDispatch,
   CourierMode,
-  CustomerCoinsDashboard,
   CustomerRecord,
   DualTestRoleFilter,
   Lang,
@@ -143,25 +135,11 @@ import {
   disableDriverScreenLockOnLogout,
   enableDriverScreenKeepAwake,
 } from './utils/screenWakeLock';
-import {
-  careAdminServerLogout,
-  fetchMyCoinsDashboard,
-  fetchPublicCoinSettings,
-  isApiUnavailableError,
-  isCoinsApiUnavailable,
-  logoutCustomerSession,
-  markCoinNotificationsRead,
-  prepareBookingWithCoins,
-  restoreCustomerSession,
-  rollbackBookingRedemption,
-  settleOrderLifecycleCoins,
-  type VerifyCustomerOtpResponse,
-} from './utils/coinsApi';
+import {onAuthStateChanged} from 'firebase/auth';
+import {isVerifiedAdminFirebaseUser, signOutAdminGoogle} from './utils/adminAuth';
 import {hashPartnerPassword, verifyPartnerPassword} from './utils/crypto';
 import type {PreparedKycDocument} from './utils/imageCompress';
 import {
-  captureIncomingReferralCode,
-  clearCapturedReferralCode,
   getCanonicalPathForView,
   normalizePathname,
   resolveViewFromLocation,
@@ -201,111 +179,7 @@ const VALID_BOOKING_STATUSES: BookingStatus[] = [
 ];
 
 const VALID_PARTNER_STATUSES: PartnerProfile['status'][] = ['pending', 'approved', 'rejected'];
-const VALID_CUSTOMER_SOURCES = ['app_open', 'gps', 'login', 'profile', 'booking'];
-
-const DEFAULT_COIN_SETTINGS: CoinSettings = {
-  welcomeBonusCoins: 20,
-  referralRegCoins: 20,
-  firstDeliveryCoins: 40,
-  conversionCoins: 60,
-  conversionDiscountInr: 20,
-  referralEnabled: true,
-  updatedAt: '',
-};
-
-function normalizeCoinSettings(raw: unknown, fallback: CoinSettings = DEFAULT_COIN_SETTINGS): CoinSettings {
-  if (!raw || typeof raw !== 'object') return fallback;
-  const r = raw as Partial<CoinSettings>;
-  return {
-    welcomeBonusCoins:
-      typeof r.welcomeBonusCoins === 'number' && Number.isFinite(r.welcomeBonusCoins)
-        ? r.welcomeBonusCoins
-        : fallback.welcomeBonusCoins,
-    referralRegCoins:
-      typeof r.referralRegCoins === 'number' && Number.isFinite(r.referralRegCoins)
-        ? r.referralRegCoins
-        : fallback.referralRegCoins,
-    firstDeliveryCoins:
-      typeof r.firstDeliveryCoins === 'number' && Number.isFinite(r.firstDeliveryCoins)
-        ? r.firstDeliveryCoins
-        : fallback.firstDeliveryCoins,
-    conversionCoins:
-      typeof r.conversionCoins === 'number' && Number.isFinite(r.conversionCoins) && r.conversionCoins > 0
-        ? r.conversionCoins
-        : fallback.conversionCoins,
-    conversionDiscountInr:
-      typeof r.conversionDiscountInr === 'number' && Number.isFinite(r.conversionDiscountInr) && r.conversionDiscountInr > 0
-        ? r.conversionDiscountInr
-        : fallback.conversionDiscountInr,
-    referralEnabled: typeof r.referralEnabled === 'boolean' ? r.referralEnabled : fallback.referralEnabled,
-    updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : fallback.updatedAt,
-  };
-}
-
-function normalizeCoinsDashboard(
-  raw: unknown,
-  fallbackSettings: CoinSettings = DEFAULT_COIN_SETTINGS,
-  prevDashboard: CustomerCoinsDashboard | null = null
-): CustomerCoinsDashboard | null {
-  if (!raw || typeof raw !== 'object') return prevDashboard;
-  const r = raw as Partial<CustomerCoinsDashboard>;
-  if (!r.customer && !r.wallet) return prevDashboard;
-  const settings = normalizeCoinSettings(r.settings, fallbackSettings);
-  const rawWallet = r.wallet && typeof r.wallet === 'object' ? r.wallet : prevDashboard?.wallet;
-  const balance =
-    typeof rawWallet?.balance === 'number' && Number.isFinite(rawWallet.balance)
-      ? rawWallet.balance
-      : 0;
-  const totalEarned =
-    typeof rawWallet?.totalEarned === 'number' && Number.isFinite(rawWallet.totalEarned)
-      ? rawWallet.totalEarned
-      : 0;
-  const totalRedeemed =
-    typeof rawWallet?.totalRedeemed === 'number' && Number.isFinite(rawWallet.totalRedeemed)
-      ? rawWallet.totalRedeemed
-      : 0;
-  const conversionCoins =
-    typeof rawWallet?.conversionCoins === 'number' && rawWallet.conversionCoins > 0
-      ? rawWallet.conversionCoins
-      : settings.conversionCoins;
-  const conversionDiscountInr =
-    typeof rawWallet?.conversionDiscountInr === 'number' && rawWallet.conversionDiscountInr > 0
-      ? rawWallet.conversionDiscountInr
-      : settings.conversionDiscountInr;
-  const redeemableDiscountInr =
-    typeof rawWallet?.redeemableDiscountInr === 'number' && Number.isFinite(rawWallet.redeemableDiscountInr)
-      ? rawWallet.redeemableDiscountInr
-      : Math.floor(balance / Math.max(1, conversionCoins)) * conversionDiscountInr;
-
-  const rawCustomer = r.customer && typeof r.customer === 'object' ? r.customer : prevDashboard?.customer;
-  return {
-    customer: {
-      id: rawCustomer?.id ?? '',
-      phone: rawCustomer?.phone ?? '',
-      name: rawCustomer?.name ?? '',
-      referralCode: rawCustomer?.referralCode ?? '',
-      referredByCode: rawCustomer?.referredByCode ?? null,
-      welcomeBonusCredited: Boolean(rawCustomer?.welcomeBonusCredited),
-      firstDeliveryCompleted: Boolean(rawCustomer?.firstDeliveryCompleted),
-      createdAt: rawCustomer?.createdAt ?? '',
-    },
-    settings,
-    wallet: {
-      balance,
-      totalEarned,
-      totalRedeemed,
-      redeemableDiscountInr,
-      conversionCoins,
-      conversionDiscountInr,
-    },
-    transactions: Array.isArray(r.transactions) ? r.transactions : prevDashboard?.transactions ?? [],
-    referrals: Array.isArray(r.referrals) ? r.referrals : prevDashboard?.referrals ?? [],
-    pendingRewardsCount:
-      typeof r.pendingRewardsCount === 'number' ? r.pendingRewardsCount : prevDashboard?.pendingRewardsCount ?? 0,
-    notifications: Array.isArray(r.notifications) ? r.notifications : prevDashboard?.notifications ?? [],
-    unreadCount: typeof r.unreadCount === 'number' ? r.unreadCount : prevDashboard?.unreadCount ?? 0,
-  };
-}
+const REG_CHOICE_DISMISSED_KEY = 'sspart_reg_choice_dismissed_v1';
 
 export function App() {
   const [lang, setLang] = useState<Lang>(() => loadFromStorage<Lang>(STORAGE_KEYS.lang, 'en'));
@@ -334,6 +208,17 @@ export function App() {
 
   const [showSplash, setShowSplash] = useState(true);
   const [showCelebration, setShowCelebration] = useState(false);
+  const [showRegistrationChoice, setShowRegistrationChoice] = useState(false);
+  const hasEvaluatedRegChoiceRef = useRef(false);
+
+  const dismissRegistrationChoice = useCallback(() => {
+    setShowRegistrationChoice(false);
+    try {
+      sessionStorage.setItem(REG_CHOICE_DISMISSED_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   const [userProfile, setUserProfile] = useState<UserProfile>(() =>
     loadFromStorage<UserProfile>(STORAGE_KEYS.profile, DEFAULT_USER_PROFILE)
@@ -378,6 +263,13 @@ export function App() {
   const [livePendingBookingsDispatches, setLivePendingBookingsDispatches] = useState<CourierDispatch[]>([]);
   const [liveMyLegacyDispatches, setLiveMyLegacyDispatches] = useState<CourierDispatch[]>([]);
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
+  const [customersError, setCustomersError] = useState<string | null>(null);
+  const [isAdminFirebaseVerified, setIsAdminFirebaseVerified] = useState<boolean>(() =>
+    isVerifiedAdminFirebaseUser(auth.currentUser)
+  );
+  const [adminGoogleEmail, setAdminGoogleEmail] = useState<string | null>(() =>
+    isVerifiedAdminFirebaseUser(auth.currentUser) ? auth.currentUser?.email ?? null : null
+  );
 
   const [isCareAuthenticated, setIsCareAuthenticated] = useState<boolean>(false);
   const [partnerSession, setPartnerSession] = useState<PartnerProfile | null>(() => {
@@ -395,6 +287,29 @@ export function App() {
   const [showMenuModal, setShowMenuModal] = useState(false);
   const [showAppInfoRates, setShowAppInfoRates] = useState(false);
   const [showPartnerPortalChooser, setShowPartnerPortalChooser] = useState(false);
+
+  const handleWelcomeVideoEnd = useCallback(() => {
+    setShowSplash(false);
+    if (
+      !hasEvaluatedRegChoiceRef.current &&
+      !isDeliveryPortal &&
+      view !== 'admin' &&
+      view !== 'login'
+    ) {
+      hasEvaluatedRegChoiceRef.current = true;
+      setShowRegistrationChoice(true);
+    }
+  }, [isDeliveryPortal, view]);
+
+  const handleSelectCustomer = useCallback(() => {
+    dismissRegistrationChoice();
+    setView(loggedInPhone ? 'profile' : 'login');
+  }, [dismissRegistrationChoice, loggedInPhone]);
+
+  const handleSelectCaptain = useCallback(() => {
+    dismissRegistrationChoice();
+    setShowPartnerPortalChooser(true);
+  }, [dismissRegistrationChoice]);
   const [partnerAuthTabRequest, setPartnerAuthTabRequest] = useState<{
     tab: PartnerAuthPortalTab;
     nonce: number;
@@ -416,13 +331,7 @@ export function App() {
   const [toastMsg, setToastMsg] = useState('');
   const toastTimerRef = useRef<number | null>(null);
 
-  const [pendingRefCode, setPendingRefCode] = useState<string>(() => captureIncomingReferralCode());
-  const [publicCoinSettings, setPublicCoinSettings] = useState<CoinSettings>(DEFAULT_COIN_SETTINGS);
   const {spotBikeRideEnabled, rateCard} = useCourierAppConfig();
-  const [coinsDashboard, setCoinsDashboard] = useState<CustomerCoinsDashboard | null>(null);
-  const [coinsLoading, setCoinsLoading] = useState(false);
-  const [coinPopupQueue, setCoinPopupQueue] = useState<CoinPopupPayload[]>([]);
-  const [showNotificationsModal, setShowNotificationsModal] = useState(false);
 
   const [alertsReady, setAlertsReady] = useState(false);
   const [isRinging, setIsRinging] = useState(false);
@@ -443,133 +352,7 @@ export function App() {
     }, 3800);
   }, []);
 
-  const refreshCoinsDashboard = useCallback(async () => {
-    setCoinsLoading(true);
-    try {
-      const data = await fetchMyCoinsDashboard();
-      setCoinsDashboard((prev) => normalizeCoinsDashboard(data, prev?.settings ?? DEFAULT_COIN_SETTINGS, prev));
-      if (data?.settings) {
-        setPublicCoinSettings((prev) => normalizeCoinSettings(data.settings, prev));
-      }
-    } catch {
-      // Ignore if session cookie absent
-    } finally {
-      setCoinsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void fetchPublicCoinSettings()
-      .then((s) => setPublicCoinSettings((prev) => normalizeCoinSettings(s, prev)))
-      .catch(() => {});
-
-    void restoreCustomerSession()
-      .then((res) => {
-        if (res && res.ok && res.customer) {
-          setCoinsDashboard((prev) =>
-            normalizeCoinsDashboard(res, prev?.settings ?? DEFAULT_COIN_SETTINGS, prev)
-          );
-          if (res?.settings) {
-            setPublicCoinSettings((prev) => normalizeCoinSettings(res.settings, prev));
-          }
-          const restoredPhone = res?.customer?.phone?.trim();
-          if (restoredPhone) {
-            setLoggedInPhone((prev) => prev || restoredPhone);
-            try {
-              localStorage.setItem(STORAGE_KEYS.authPhone, restoredPhone);
-            } catch {
-              // Ignore storage errors
-            }
-          }
-        }
-      })
-      .catch(() => {});
-  }, []);
-
   const isAdminUser = useHeaderPrivacy(loggedInPhone);
-
-  useEffect(() => {
-    const cleanPhone = (loggedInPhone || '').replace(/\D/g, '').slice(-10);
-    if (cleanPhone.length !== 10 || cleanPhone === CARE_PHONE) return;
-    let active = true;
-    void getCustomerCoinsBalance(cleanPhone).then((balance) => {
-      if (!active || balance === null) return;
-      const settings = publicCoinSettings ?? DEFAULT_COIN_SETTINGS;
-      const conversionCoins = settings.conversionCoins || 60;
-      const conversionDiscountInr = settings.conversionDiscountInr || 20;
-      const redeemableDiscountInr =
-        Math.floor(balance / conversionCoins) * conversionDiscountInr;
-      const nowIso = new Date().toISOString();
-      setCoinsDashboard((prev) => {
-        if (prev && prev.customer?.phone === cleanPhone && prev.wallet.balance === balance) {
-          return prev;
-        }
-        return {
-          customer: prev?.customer ?? {
-            id: cleanPhone,
-            phone: cleanPhone,
-            name: userProfile.name || 'Customer',
-            referralCode: `SSP-${cleanPhone.slice(-4)}`,
-            referredByCode: null,
-            welcomeBonusCredited: true,
-            firstDeliveryCompleted: false,
-            createdAt: nowIso,
-          },
-          settings,
-          wallet: {
-            balance,
-            totalEarned: Math.max(prev?.wallet.totalEarned ?? 0, balance),
-            totalRedeemed: prev?.wallet.totalRedeemed ?? 0,
-            redeemableDiscountInr,
-            conversionCoins,
-            conversionDiscountInr,
-          },
-          transactions: prev?.transactions ?? [],
-          referrals: prev?.referrals ?? [],
-          pendingRewardsCount: prev?.pendingRewardsCount ?? 0,
-          notifications: prev?.notifications ?? [],
-          unreadCount: prev?.unreadCount ?? 0,
-        };
-      });
-    });
-    return () => {
-      active = false;
-    };
-  }, [loggedInPhone, publicCoinSettings, userProfile.name]);
-
-  useEffect(() => {
-    const custId = coinsDashboard?.customer?.id;
-    if (!custId || typeof EventSource === 'undefined' || isCoinsApiUnavailable()) return;
-    const es = new EventSource('/api/coins/stream', {withCredentials: true});
-    const onCoinEvent = (evt: Event) => {
-      try {
-        const msgEvent = evt as MessageEvent<string>;
-        const payload = JSON.parse(msgEvent.data) as {popup?: CoinPopupPayload};
-        if (payload.popup) {
-          setCoinPopupQueue((q) => [...q, payload.popup!]);
-          playSoundEffect('success');
-          showToast(
-            lang === 'te' && payload.popup.messageTe
-              ? payload.popup.messageTe
-              : payload.popup.message
-          );
-        }
-        void refreshCoinsDashboard();
-      } catch {
-        // Ignore malformed SSE frame
-      }
-    };
-    const onStreamError = () => {
-      es.close();
-    };
-    es.addEventListener('coin_event', onCoinEvent);
-    es.addEventListener('error', onStreamError);
-    return () => {
-      es.removeEventListener('coin_event', onCoinEvent);
-      es.removeEventListener('error', onStreamError);
-      es.close();
-    };
-  }, [coinsDashboard?.customer?.id, lang, refreshCoinsDashboard, showToast]);
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
@@ -635,7 +418,16 @@ export function App() {
   }, [partners]);
 
   useEffect(() => {
-    if (showSplash || isDeliveryPortal || view === 'admin') return;
+    if (
+      showSplash ||
+      showRegistrationChoice ||
+      showPartnerPortalChooser ||
+      isDeliveryPortal ||
+      view === 'admin' ||
+      view === 'login'
+    ) {
+      return;
+    }
     const dismissed = loadFromStorage<boolean>(STORAGE_KEYS.celebrationDismissed, false);
     if (dismissed) return;
     setShowCelebration(true);
@@ -648,7 +440,7 @@ export function App() {
       }
     }, 6000);
     return () => window.clearTimeout(hideTimer);
-  }, [showSplash, isDeliveryPortal, view]);
+  }, [showSplash, showRegistrationChoice, showPartnerPortalChooser, isDeliveryPortal, view]);
 
   useEffect(() => {
     if (isDeliveryPortal) return;
@@ -977,28 +769,48 @@ export function App() {
   ]);
 
   useEffect(() => {
-    if (!isCareAuthenticated || view !== 'admin') return;
+    const unsubAuth = onAuthStateChanged(auth, (user) => {
+      const verified = isVerifiedAdminFirebaseUser(user);
+      setIsAdminFirebaseVerified(verified);
+      setAdminGoogleEmail(verified ? user?.email ?? null : null);
+      if (!verified) {
+        setCustomers([]);
+      }
+    });
+    return () => unsubAuth();
+  }, []);
+
+  useEffect(() => {
+    if (!isCareAuthenticated || view !== 'admin' || !isAdminFirebaseVerified) {
+      setCustomersError(null);
+      return;
+    }
     const qCustomers = query(
       collection(db, CUSTOMERS_COLLECTION),
-      where('source', 'in', VALID_CUSTOMER_SOURCES),
-      limit(200)
+      limit(500)
     );
     const unsub = onSnapshot(
       qCustomers,
       (snap) => {
+        setCustomersError(null);
         const list = snap.docs
           .map((d) => mapCustomerDoc(d))
           .filter((c): c is CustomerRecord => Boolean(c))
-          .sort((a, b) => (b.lastActiveMs ?? 0) - (a.lastActiveMs ?? 0));
+          .sort((a, b) => (b.createdAtMs ?? b.lastActiveMs ?? 0) - (a.createdAtMs ?? a.lastActiveMs ?? 0));
         setCustomers(list);
       },
       (err) => {
         console.error('Firestore customers directory listener error:', err);
         setCustomers([]);
+        setCustomersError(
+          err instanceof Error && err.message
+            ? err.message
+            : 'Could not load customer records.'
+        );
       }
     );
     return () => unsub();
-  }, [isCareAuthenticated, view]);
+  }, [isCareAuthenticated, view, isAdminFirebaseVerified]);
 
   useEffect(() => {
     if (!isDeliveryPortal || !partnerSessionDocId || partnerSessionStatus !== 'approved' || partnerSessionIsOnline === false) {
@@ -1562,40 +1374,14 @@ export function App() {
     [lang, requestOpenBooking]
   );
 
-  const handleOtpAuthComplete = useCallback(
-    (res: VerifyCustomerOtpResponse) => {
-      setCoinsDashboard((prev) =>
-        normalizeCoinsDashboard(res, prev?.settings ?? DEFAULT_COIN_SETTINGS, prev)
-      );
-      if (res?.settings) {
-        setPublicCoinSettings((prev) => normalizeCoinSettings(res.settings, prev));
-      }
-      clearCapturedReferralCode();
-      setPendingRefCode('');
-      if (Array.isArray(res?.newlyAwardedPopups) && res.newlyAwardedPopups.length > 0) {
-        setCoinPopupQueue((prev) => [...prev, ...res.newlyAwardedPopups]);
-      }
-      if (res?.referralRejectedReason) {
-        showToast(res.referralRejectedReason);
-      }
-    },
-    [showToast]
-  );
-
   const handleLoginSuccess = async ({
     phone,
     name,
-    isDeveloperBypass,
-    coins,
-    isNewAccount,
-    referralCode,
   }: {
     phone: string;
     name: string;
     isDeveloperBypass: boolean;
-    coins?: number;
     isNewAccount?: boolean;
-    referralCode?: string;
   }) => {
     const cleanPhone = phone.replace(/\D/g, '').slice(-10);
     setLoggedInPhone(cleanPhone);
@@ -1613,55 +1399,6 @@ export function App() {
     };
     setUserProfile(updatedProfile);
 
-    if (!isDeveloperBypass && typeof coins === 'number' && Number.isFinite(coins)) {
-      const settings = publicCoinSettings ?? DEFAULT_COIN_SETTINGS;
-      const conversionCoins = settings.conversionCoins || 60;
-      const conversionDiscountInr = settings.conversionDiscountInr || 20;
-      const redeemableDiscountInr =
-        Math.floor(coins / conversionCoins) * conversionDiscountInr;
-      const nowIso = new Date().toISOString();
-      setCoinsDashboard((prev) => ({
-        customer: prev?.customer ?? {
-          id: cleanPhone,
-          phone: cleanPhone,
-          name: updatedProfile.name,
-          referralCode: referralCode || `SSP-${cleanPhone.slice(-4)}`,
-          referredByCode: referralCode || null,
-          welcomeBonusCredited: true,
-          firstDeliveryCompleted: false,
-          createdAt: nowIso,
-        },
-        settings,
-        wallet: {
-          balance: coins,
-          totalEarned: Math.max(prev?.wallet.totalEarned ?? 0, coins),
-          totalRedeemed: prev?.wallet.totalRedeemed ?? 0,
-          redeemableDiscountInr,
-          conversionCoins,
-          conversionDiscountInr,
-        },
-        transactions: prev?.transactions ?? [],
-        referrals: prev?.referrals ?? [],
-        pendingRewardsCount: prev?.pendingRewardsCount ?? 0,
-        notifications: prev?.notifications ?? [],
-        unreadCount: prev?.unreadCount ?? 0,
-      }));
-      clearCapturedReferralCode();
-      setPendingRefCode('');
-      if (isNewAccount) {
-        setCoinPopupQueue((prev) => [
-          ...prev,
-          {
-            eventType: 'welcome_bonus',
-            title: lang === 'te' ? 'స్వాగతం! 20 ఉచిత కాయిన్స్' : 'Welcome! 20 Free Coins',
-            message: 'You received 20 Welcome Coins on registration.',
-            messageTe: 'మీ రిజిస్ట్రేషన్‌కు 20 వెల్‌కమ్ కాయిన్స్ క్రెడిట్ అయ్యాయి!',
-            coinsDelta: 20,
-          },
-        ]);
-      }
-    }
-
     void syncCustomerDirectory({
       docId: clientId,
       name: updatedProfile.name,
@@ -1670,16 +1407,12 @@ export function App() {
       location: updatedProfile.defaultLocality || 'Hyderabad',
       pickupAddress: savedAddresses[0]?.fullAddress || updatedProfile.defaultLocality || 'Hyderabad',
       source: 'login',
-    })?.catch(() => {});
+    })?.catch((syncErr) => {
+      console.error('Post-login customer directory sync failed:', syncErr);
+    });
 
     playSoundEffect('login');
-    showToast(
-      isNewAccount
-        ? lang === 'te'
-          ? 'స్వాగతం! మీకు 20 వెల్‌కమ్ కాయిన్స్ క్రెడిట్ అయ్యాయి!'
-          : 'Welcome! 20 Welcome Coins credited!'
-        : t.welcomeAppToast
-    );
+    showToast(t.welcomeAppToast);
 
     if (showBookingSignInPrompt && pendingLoginBooking) {
       const nextPrefill = pendingLoginBooking;
@@ -1695,11 +1428,8 @@ export function App() {
   };
 
   const handleCustomerLogout = () => {
-    void logoutCustomerSession().catch(() => {});
     const wasAdmin = isAdminUser;
     setLoggedInPhone(null);
-    setCoinsDashboard(null);
-    setCoinPopupQueue([]);
     if (wasAdmin) {
       setIsCareAuthenticated(false);
       if (view === 'admin') setView('customer');
@@ -1725,40 +1455,9 @@ export function App() {
     const bookingRef = doc(collection(db, SSPART_BOOKINGS_COLLECTION));
     const nextOrderNumber = Math.floor(1000 + Math.random() * 9000);
     const trackingId = `SSP-${nextOrderNumber}`;
-    const rawOriginalAmount = payload.originalAmount ?? payload.estimatedAmount;
-    const requestedRedeemCoins = payload.type === 'courier' ? (payload.redeemCoins ?? 0) : 0;
-    let verifiedAmount = payload.estimatedAmount;
-    let verifiedCoinsRedeemed = 0;
-    let verifiedCoinDiscountInr = 0;
+    const verifiedAmount = payload.estimatedAmount;
 
     try {
-      if (loggedInPhone && (coinsDashboard || requestedRedeemCoins > 0)) {
-        try {
-          const prepared = await prepareBookingWithCoins({
-            bookingId: bookingRef.id,
-            trackingId,
-            orderType: payload.type,
-            originalAmount: rawOriginalAmount,
-            redeemCoins: requestedRedeemCoins,
-          });
-          verifiedAmount = prepared?.order?.finalAmount ?? verifiedAmount;
-          verifiedCoinsRedeemed = prepared?.order?.coinsRedeemed ?? 0;
-          verifiedCoinDiscountInr = prepared?.order?.coinDiscountInr ?? 0;
-          if (prepared?.summary) {
-            setCoinsDashboard((prev) =>
-              normalizeCoinsDashboard(prepared.summary, publicCoinSettings, prev)
-            );
-          }
-        } catch (prepErr) {
-          if (requestedRedeemCoins > 0 && !isApiUnavailableError(prepErr)) {
-            throw prepErr;
-          }
-          if (!isApiUnavailableError(prepErr)) {
-            console.warn('Non-blocking coin order registration warning:', prepErr);
-          }
-        }
-      }
-
       const timeLabel = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
       const createdAtLabel = `Today, ${timeLabel}`;
       const pickupOtp = payload.type === 'courier' ? generateOtp() : undefined;
@@ -1767,9 +1466,6 @@ export function App() {
       const bookingInput = {
         ...payload,
         estimatedAmount: verifiedAmount,
-        originalAmount: rawOriginalAmount,
-        coinsRedeemed: verifiedCoinsRedeemed,
-        coinDiscountInr: verifiedCoinDiscountInr,
         orderNumber: nextOrderNumber,
         bookingId: bookingRef.id,
         trackingId,
@@ -1844,9 +1540,6 @@ export function App() {
         courierMode: payload.courierMode,
         distanceKm: payload.distanceKm,
         estimatedAmount: verifiedAmount,
-        originalAmount: rawOriginalAmount,
-        coinsRedeemed: verifiedCoinsRedeemed,
-        coinDiscountInr: verifiedCoinDiscountInr,
         fare: verifiedAmount,
         timeSlot: payload.timeSlot,
         notes: payload.notes,
@@ -1861,22 +1554,9 @@ export function App() {
       setBookingPrefill(null);
       setView('my-bookings');
       playSoundEffect('success');
-      showToast(
-        verifiedCoinsRedeemed > 0
-          ? `${t.bookingSuccessToast} (-₹${verifiedCoinDiscountInr} · ${verifiedCoinsRedeemed} Coins)`
-          : t.bookingSuccessToast
-      );
-      void refreshCoinsDashboard().catch(() => {});
+      showToast(t.bookingSuccessToast);
     } catch (err) {
-      if (verifiedCoinsRedeemed > 0) {
-        void rollbackBookingRedemption(bookingRef.id)
-          .then(() => refreshCoinsDashboard())
-          .catch(() => {});
-      }
       console.error('Customer booking submit Firestore error:', err);
-      if (requestedRedeemCoins > 0 && err instanceof Error && !err.message.includes('Firestore')) {
-        throw err;
-      }
       handleFirestoreError(err, OperationType.CREATE, BOOKINGS_COLLECTION);
     } finally {
       setIsSubmittingBooking(false);
@@ -2559,17 +2239,6 @@ export function App() {
       } catch (err) {
         console.error('Firestore booking status update error:', err);
       }
-    }
-    if (status === 'delivered' || status === 'completed' || status === 'cancelled') {
-      void settleOrderLifecycleCoins(targetDocId || String(bookingId), {
-        status,
-        orderType: matchedBooking?.type,
-        phone: matchedBooking?.phone,
-        trackingId: matchedBooking?.trackingId,
-        originalAmount: matchedBooking?.originalAmount ?? matchedBooking?.estimatedAmount,
-      })
-        .then(() => refreshCoinsDashboard())
-        .catch((err) => console.warn('Coin order status settlement warning:', err));
     }
     showToast(
       status === 'cancelled'
@@ -3734,17 +3403,6 @@ export function App() {
         dispatch?.orderNumber,
         doneFields
       );
-      if (dispatchBookingKey) {
-        void settleOrderLifecycleCoins(dispatchBookingKey, {
-          status: doneStatus,
-          orderType: dispatch.bookingType,
-          phone: dispatch.customerPhone,
-          trackingId: dispatch.trackingId,
-          originalAmount: dispatch.estimatedAmount,
-        })
-          .then(() => refreshCoinsDashboard())
-          .catch((err) => console.warn('Coin dispatch completion settlement warning:', err));
-      }
       playSoundEffect('success');
       showToast(
         dispatch.bookingType === 'service'
@@ -3791,17 +3449,6 @@ export function App() {
         dispatch?.orderNumber,
         cancelFields
       );
-      if (dispatchBookingKey) {
-        void settleOrderLifecycleCoins(dispatchBookingKey, {
-          status: 'cancelled',
-          orderType: dispatch.bookingType,
-          phone: dispatch.customerPhone,
-          trackingId: dispatch.trackingId,
-          originalAmount: dispatch.estimatedAmount,
-        })
-          .then(() => refreshCoinsDashboard())
-          .catch((err) => console.warn('Coin dispatch cancellation settlement warning:', err));
-      }
       playSoundEffect('notify');
       showToast(
         lang === 'te'
@@ -3819,6 +3466,12 @@ export function App() {
   const handleCareLogin = (phone: string): boolean => {
     const clean = phone.replace(/\D/g, '').slice(-10);
     if (clean !== CARE_PHONE) return false;
+    setLoggedInPhone(CARE_PHONE);
+    try {
+      localStorage.setItem(STORAGE_KEYS.authPhone, CARE_PHONE);
+    } catch {
+      // Ignore storage errors
+    }
     setIsCareAuthenticated(true);
     playSoundEffect('login');
     showToast(t.careLoginSuccessToast);
@@ -3827,15 +3480,15 @@ export function App() {
 
   const handleCareLogout = () => {
     setIsCareAuthenticated(false);
+    setCustomers([]);
+    setCustomersError(null);
     stopIncomingRingtone();
     setIsRinging(false);
+    void signOutAdminGoogle().catch(() => {});
     try {
       localStorage.removeItem(STORAGE_KEYS.careAuth);
     } catch {
       // Ignore storage errors
-    }
-    if (!isCoinsApiUnavailable()) {
-      void careAdminServerLogout().catch(() => {});
     }
     playSoundEffect('logout');
   };
@@ -3965,10 +3618,10 @@ export function App() {
   return (
     <div className="min-h-screen w-full max-w-full min-w-0 overflow-x-clip bg-[#0B1120] bg-gradient-to-b from-[#0B1120] via-[#0F172A] to-[#111C35] text-slate-50 flex flex-col">
       {showSplash && (
-        <FastSplashVideoPopup onFinish={() => setShowSplash(false)} />
+        <FastSplashVideoPopup onFinish={handleWelcomeVideoEnd} />
       )}
 
-      {showCelebration && !showSplash && (
+      {showCelebration && !showSplash && !showRegistrationChoice && (
         <div
           onClick={() => {
             setShowCelebration(false);
@@ -4092,25 +3745,6 @@ export function App() {
               >
                 {lang === 'te' ? 'టెక్నీషియన్లు' : 'Technicians'}
               </button>
-              <button
-                type="button"
-                onClick={() => setView('coins')}
-                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer tap-spring whitespace-nowrap inline-flex items-center gap-1.5 ${
-                  view === 'coins' || view === 'referrals'
-                    ? 'bg-[#FACC15] text-slate-950 shadow-sm'
-                    : 'text-amber-200 hover:bg-white/10 border border-amber-400/30'
-                }`}
-              >
-                <Coins
-                  className={`w-3.5 h-3.5 ${
-                    view === 'coins' || view === 'referrals' ? 'text-slate-950' : 'text-[#FACC15]'
-                  }`}
-                />
-                <span>
-                  {t.coinsNavLabel}
-                  {loggedInPhone ? ` (${coinsDashboard?.wallet?.balance ?? 0})` : ''}
-                </span>
-              </button>
               {isAdminUser && (
                 <button
                   type="button"
@@ -4166,22 +3800,6 @@ export function App() {
                 </span>
               </span>
             </button>
-
-            {!isDeliveryPortal && loggedInPhone && (
-              <button
-                type="button"
-                onClick={() => setShowNotificationsModal(true)}
-                aria-label={t.coinsNotificationsTitle}
-                className="relative min-h-[38px] min-w-[38px] rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer tap-spring"
-              >
-                <Bell className="w-4 h-4" />
-                {(coinsDashboard?.unreadCount ?? 0) > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-mono font-extrabold flex items-center justify-center">
-                    {coinsDashboard?.unreadCount}
-                  </span>
-                )}
-              </button>
-            )}
 
             {isDeliveryPortal ? (
               <button
@@ -4258,32 +3876,6 @@ export function App() {
                 loggedInPhone={loggedInPhone}
                 spotBikeRideEnabled={spotBikeRideEnabled}
                 rateCard={rateCard}
-                coinsBalance={coinsDashboard?.wallet?.balance ?? 0}
-                referralCode={coinsDashboard?.customer?.referralCode ?? ''}
-                welcomeBonusCoins={
-                  coinsDashboard?.settings?.welcomeBonusCoins ??
-                  publicCoinSettings?.welcomeBonusCoins ??
-                  20
-                }
-                referralRegCoins={
-                  coinsDashboard?.settings?.referralRegCoins ??
-                  publicCoinSettings?.referralRegCoins ??
-                  20
-                }
-                firstDeliveryCoins={
-                  coinsDashboard?.settings?.firstDeliveryCoins ??
-                  publicCoinSettings?.firstDeliveryCoins ??
-                  40
-                }
-                conversionCoins={publicCoinSettings?.conversionCoins ?? 60}
-                conversionDiscountInr={publicCoinSettings?.conversionDiscountInr ?? 20}
-                referralsCount={coinsDashboard?.referrals?.length ?? 0}
-                completedFirstRideCount={
-                  (coinsDashboard?.referrals ?? []).filter(
-                    (r) => r?.status === 'completed_first_delivery'
-                  ).length
-                }
-                onRefreshCoins={refreshCoinsDashboard}
                 onSelectService={handleSelectService}
                 onOpenCourierFlow={() => setShowSpotCourierModal(true)}
                 onOpenTechnicians={() => setView('technicians')}
@@ -4292,8 +3884,6 @@ export function App() {
                 onNotify={showToast}
                 onOpenMyBookings={() => setView('my-bookings')}
                 onOpenLogin={() => setView('login')}
-                onOpenCoinsWallet={() => setView('coins')}
-                onOpenReferrals={() => setView('referrals')}
                 defaultName={userProfile.name}
                 onSubmitAutoDelivery={handleAutoDeliveryBooking}
                 onSubmitDirectBikeRide={handleDirectBikeRideBooking}
@@ -4302,35 +3892,6 @@ export function App() {
                 }
                 liveBikeRides={myBookings.filter((b) => b?.serviceId === 'spot_bike_ride')}
                 onTrackBooking={(b) => setTrackingBooking(b)}
-              />
-            )}
-
-            {view === 'coins' && (
-              <CoinsWalletPage
-                lang={lang}
-                loggedInPhone={loggedInPhone}
-                dashboard={coinsDashboard}
-                loading={coinsLoading}
-                onBackToHome={() => setView('customer')}
-                onOpenLogin={() => setView('login')}
-                onOpenReferrals={() => setView('referrals')}
-                onRedeemInBooking={() => setShowSpotCourierModal(true)}
-                onMarkNotificationsRead={() => {
-                  void markCoinNotificationsRead().then(() => void refreshCoinsDashboard());
-                }}
-              />
-            )}
-
-            {view === 'referrals' && (
-              <ReferralTrackingPage
-                lang={lang}
-                loggedInPhone={loggedInPhone}
-                dashboard={coinsDashboard}
-                onBackToHome={() => setView('customer')}
-                onOpenWallet={() => setView('coins')}
-                onOpenLogin={() => setView('login')}
-                onRefreshDashboard={refreshCoinsDashboard}
-                onNotify={showToast}
               />
             )}
 
@@ -4366,29 +3927,6 @@ export function App() {
                 profile={userProfile}
                 savedAddresses={savedAddresses}
                 loggedInPhone={loggedInPhone}
-                coinsBalance={coinsDashboard?.wallet?.balance ?? 0}
-                referralCode={coinsDashboard?.customer?.referralCode ?? ''}
-                welcomeBonusCoins={
-                  coinsDashboard?.settings?.welcomeBonusCoins ??
-                  publicCoinSettings?.welcomeBonusCoins ??
-                  20
-                }
-                referralRegCoins={
-                  coinsDashboard?.settings?.referralRegCoins ??
-                  publicCoinSettings?.referralRegCoins ??
-                  20
-                }
-                firstDeliveryCoins={
-                  coinsDashboard?.settings?.firstDeliveryCoins ??
-                  publicCoinSettings?.firstDeliveryCoins ??
-                  40
-                }
-                referralsCount={coinsDashboard?.referrals?.length ?? 0}
-                completedFirstRideCount={
-                  (coinsDashboard?.referrals ?? []).filter(
-                    (r) => r?.status === 'completed_first_delivery'
-                  ).length
-                }
                 bookings={myBookings}
                 onTrackBooking={(b) => setTrackingBooking(b)}
                 onRateBooking={(b) => setRatingBooking(b)}
@@ -4398,9 +3936,6 @@ export function App() {
                 onRemoveAddress={handleRemoveAddress}
                 onSwitchToAdmin={() => setView('admin')}
                 onSwitchToPartner={() => setView('partner')}
-                onOpenCoinsWallet={() => setView('coins')}
-                onOpenReferrals={() => setView('referrals')}
-                onRefreshCoins={refreshCoinsDashboard}
                 onNotify={showToast}
                 onOpenLogin={() => setView('login')}
                 onLogout={handleCustomerLogout}
@@ -4412,16 +3947,15 @@ export function App() {
                 lang={lang}
                 profile={userProfile}
                 loggedInPhone={loggedInPhone}
-                initialReferralCode={pendingRefCode}
-                onOtpAuthComplete={handleOtpAuthComplete}
                 onLoginSuccess={handleLoginSuccess}
                 onLogout={handleCustomerLogout}
+                onOpenAdminLogin={() => setView('admin')}
                 onBackToHome={() => setView('customer')}
               />
             )}
 
             {view === 'admin' && (
-              <>
+              isCareAuthenticated ? (
                 <AdminOnlyPanelGate loggedInPhone={loggedInPhone}>
                   <CareAdminView
                     lang={lang}
@@ -4430,7 +3964,10 @@ export function App() {
                     technicians={technicians}
                     serviceCaptains={serviceCaptains}
                     customers={customers}
-                    isCareAuthenticated={isCareAuthenticated}
+                    customersError={customersError}
+                    isAdminFirebaseVerified={isAdminFirebaseVerified}
+                    adminGoogleEmail={adminGoogleEmail}
+                    isCareAuthenticated={true}
                     isRinging={isRinging}
                     activeAlertBooking={activeAlertBooking}
                     alertsReady={alertsReady}
@@ -4456,38 +3993,33 @@ export function App() {
                     onBackToCustomer={() => setView('customer')}
                   />
                 </AdminOnlyPanelGate>
-                {!isAdminUser && (
-                  <div className="max-w-md mx-auto mt-10 bento-card p-6 sm:p-8 text-center space-y-4">
-                    <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center mx-auto">
-                      <ShieldCheck className="w-6 h-6" />
-                    </div>
-                    <h2 className="text-lg font-extrabold text-slate-900">
-                      {lang === 'te' ? 'అడ్మిన్ ప్యానెల్' : 'Admin Panel'}
-                    </h2>
-                    <p className="text-sm text-slate-600">
-                      {lang === 'te'
-                        ? 'ఈ ప్యానెల్ అడ్మిన్ నంబర్‌తో లాగిన్ అయినప్పుడు మాత్రమే ఓపెన్ అవుతుంది.'
-                        : 'Sign in with the authorized admin number to open this panel.'}
-                    </p>
-                    <div className="flex items-center justify-center gap-2.5 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => setView('login')}
-                        className="min-h-[42px] px-5 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-bold cursor-pointer tap-spring"
-                      >
-                        {t.navLogin}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setView('customer')}
-                        className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-semibold cursor-pointer tap-spring"
-                      >
-                        {t.navHome}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </>
+              ) : (
+                <CareAdminView
+                  lang={lang}
+                  bookings={[]}
+                  partners={[]}
+                  technicians={[]}
+                  serviceCaptains={[]}
+                  customers={[]}
+                  isCareAuthenticated={false}
+                  isRinging={false}
+                  activeAlertBooking={null}
+                  alertsReady={false}
+                  onCareLogin={handleCareLogin}
+                  onCareLogout={handleCareLogout}
+                  onEnableAlerts={handleEnableAlerts}
+                  onTestAlert={handleTestAlert}
+                  onStopRingtone={handleStopRingtone}
+                  onUpdateStatus={() => {}}
+                  onUpdatePartnerStatus={() => {}}
+                  onUpdateTechnicianStatus={() => {}}
+                  onUpdateServiceCaptainStatus={() => {}}
+                  onOpenTechRegister={() => {}}
+                  onCopyPhone={handleCopyPhone}
+                  onNotify={showToast}
+                  onBackToCustomer={() => setView('customer')}
+                />
+              )
             )}
           </>
         )}
@@ -4641,6 +4173,14 @@ export function App() {
 
       {!isDeliveryPortal && (
         <>
+          <RegistrationChoiceModal
+            isOpen={showRegistrationChoice && !showSplash}
+            lang={lang}
+            onDismiss={dismissRegistrationChoice}
+            onSelectCustomer={handleSelectCustomer}
+            onSelectCaptain={handleSelectCaptain}
+          />
+
           <PartnerPortalChooserModal
             isOpen={showPartnerPortalChooser}
             lang={lang}
@@ -4711,9 +4251,6 @@ export function App() {
             userProfile={userProfile}
             savedAddresses={savedAddresses}
             loggedInPhone={loggedInPhone}
-            walletBalance={coinsDashboard?.wallet?.balance ?? 0}
-            conversionCoins={publicCoinSettings?.conversionCoins ?? 60}
-            conversionDiscountInr={publicCoinSettings?.conversionDiscountInr ?? 20}
             isSubmitting={isSubmittingBooking}
             onClose={() => setBookingPrefill(null)}
             onConfirm={handleConfirmBooking}
@@ -4733,26 +4270,6 @@ export function App() {
             onSubmitRating={handleSubmitRating}
           />
 
-          <CoinsPopupModal
-            lang={lang}
-            popup={coinPopupQueue[0] ?? null}
-            walletBalance={coinsDashboard?.wallet?.balance ?? 0}
-            onClose={() => setCoinPopupQueue((prev) => prev.slice(1))}
-            onViewWallet={() => setView('coins')}
-            onInviteFriends={() => setView('referrals')}
-          />
-
-          <CoinNotificationsModal
-            isOpen={showNotificationsModal}
-            lang={lang}
-            notifications={coinsDashboard?.notifications ?? []}
-            onClose={() => setShowNotificationsModal(false)}
-            onMarkAllRead={() => {
-              void markCoinNotificationsRead().then(() => void refreshCoinsDashboard());
-            }}
-            onOpenWallet={() => setView('coins')}
-          />
-
           {showBookingSignInPrompt && (
             <div
               role="dialog"
@@ -4768,11 +4285,14 @@ export function App() {
                   lang={lang}
                   profile={userProfile}
                   loggedInPhone={loggedInPhone}
-                  initialReferralCode={pendingRefCode}
                   isBookingPrompt
-                  onOtpAuthComplete={handleOtpAuthComplete}
                   onLoginSuccess={handleLoginSuccess}
                   onLogout={handleCustomerLogout}
+                  onOpenAdminLogin={() => {
+                    setShowBookingSignInPrompt(false);
+                    setPendingLoginBooking(null);
+                    setView('admin');
+                  }}
                   onClose={() => {
                     setShowBookingSignInPrompt(false);
                     setPendingLoginBooking(null);

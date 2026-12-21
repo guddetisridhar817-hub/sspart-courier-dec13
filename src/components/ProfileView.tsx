@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
-  Coins,
   Headphones,
   KeyRound,
   LogIn,
@@ -16,7 +15,6 @@ import {
   Phone,
   Plus,
   ReceiptText,
-  Share2,
   ShieldCheck,
   Star,
   Trash2,
@@ -24,21 +22,14 @@ import {
 import {CARE_PHONE, HYDERABAD_LOCALITIES} from '../constants';
 import {translations} from '../i18n';
 import type {Booking, BookingStatus, Lang, SavedAddress, UserProfile} from '../types';
+import {isAdminLoginPhone} from './AdminPrivacyControls';
 import {BrandLogo} from './BrandLogo';
-import {ReferralCoinsAddonCard} from './ReferralCoinsAddonCard';
 
 interface ProfileViewProps {
   lang: Lang;
   profile: UserProfile;
   savedAddresses: SavedAddress[];
   loggedInPhone: string | null;
-  coinsBalance?: number;
-  referralCode?: string;
-  firstDeliveryCoins?: number;
-  referralRegCoins?: number;
-  welcomeBonusCoins?: number;
-  referralsCount?: number;
-  completedFirstRideCount?: number;
   bookings?: Booking[];
   onTrackBooking?: (booking: Booking) => void;
   onRateBooking?: (booking: Booking) => void;
@@ -48,9 +39,6 @@ interface ProfileViewProps {
   onRemoveAddress: (id: string) => void;
   onSwitchToAdmin: () => void;
   onSwitchToPartner?: () => void;
-  onOpenCoinsWallet?: () => void;
-  onOpenReferrals?: () => void;
-  onRefreshCoins?: () => Promise<void> | void;
   onNotify?: (message: string) => void;
   onOpenLogin: () => void;
   onLogout: () => void;
@@ -61,13 +49,6 @@ export function ProfileView({
   profile,
   savedAddresses,
   loggedInPhone,
-  coinsBalance = 0,
-  referralCode = '',
-  firstDeliveryCoins = 40,
-  referralRegCoins = 20,
-  welcomeBonusCoins = 20,
-  referralsCount = 0,
-  completedFirstRideCount = 0,
   bookings = [],
   onTrackBooking,
   onRateBooking,
@@ -77,9 +58,6 @@ export function ProfileView({
   onRemoveAddress,
   onSwitchToAdmin,
   onSwitchToPartner,
-  onOpenCoinsWallet,
-  onOpenReferrals,
-  onRefreshCoins,
   onNotify,
   onOpenLogin,
   onLogout,
@@ -352,69 +330,6 @@ export function ProfileView({
           </div>
         </section>
 
-        {(onOpenCoinsWallet || onOpenReferrals) && (
-          <section className="rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#172554] to-[#1E3A8A] text-white p-5 sm:p-6 shadow-md space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-amber-400/20 border border-amber-300/40 text-amber-300 flex items-center justify-center shrink-0">
-                  <Coins className="w-5 h-5" />
-                </div>
-                <div>
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
-                    {t.coinsWalletCardTitle}
-                  </p>
-                  <p className="font-mono text-xl font-black tabular-nums text-white">
-                    {loggedInPhone ? `${coinsBalance} Coins` : '20 Free Coins'}
-                  </p>
-                </div>
-              </div>
-              {referralCode && (
-                <span className="px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 font-mono text-xs font-bold text-sky-200">
-                  {referralCode}
-                </span>
-              )}
-            </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              {onOpenCoinsWallet && (
-                <button
-                  type="button"
-                  onClick={onOpenCoinsWallet}
-                  className="min-h-[42px] px-3 py-2 rounded-2xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Coins className="w-3.5 h-3.5 text-amber-300" />
-                  <span>{t.coinsNavLabel}</span>
-                </button>
-              )}
-              {onOpenReferrals && (
-                <button
-                  type="button"
-                  onClick={onOpenReferrals}
-                  className="min-h-[42px] px-3 py-2 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                  <span>{t.coinsInviteFriendsBtn}</span>
-                </button>
-              )}
-            </div>
-
-            <ReferralCoinsAddonCard
-              lang={lang}
-              loggedInPhone={loggedInPhone}
-              referralCode={referralCode}
-              firstDeliveryCoins={firstDeliveryCoins}
-              referralRegCoins={referralRegCoins}
-              welcomeBonusCoins={welcomeBonusCoins}
-              referralsCount={referralsCount}
-              completedFirstRideCount={completedFirstRideCount}
-              variant="dark"
-              onOpenLogin={onOpenLogin}
-              onOpenReferrals={onOpenReferrals}
-              onRefreshDashboard={onRefreshCoins}
-              onNotify={onNotify}
-            />
-          </section>
-        )}
-
         {onSwitchToPartner && (
           <button
             type="button"
@@ -436,22 +351,24 @@ export function ProfileView({
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={onSwitchToAdmin}
-          className="w-full text-left bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#1E293B] hover:from-[#0F172A] hover:to-[#334155] text-white rounded-3xl p-6 shadow-[0_14px_30px_-12px_rgba(15,23,42,0.45)] transition-all flex items-center justify-between gap-4 tap-spring cursor-pointer"
-        >
-          <div className="flex items-start gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-white/10 backdrop-blur-md flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-5 h-5 text-blue-300" />
+        {isAdminLoginPhone(loggedInPhone) && (
+          <button
+            type="button"
+            onClick={onSwitchToAdmin}
+            className="w-full text-left bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#1E293B] hover:from-[#0F172A] hover:to-[#334155] text-white rounded-3xl p-6 shadow-[0_14px_30px_-12px_rgba(15,23,42,0.45)] transition-all flex items-center justify-between gap-4 tap-spring cursor-pointer"
+          >
+            <div className="flex items-start gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-white/10 backdrop-blur-md flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-5 h-5 text-blue-300" />
+              </div>
+              <div>
+                <h2 className="text-sm sm:text-base font-bold">{t.techAdminMode}</h2>
+                <p className="text-xs text-slate-300 mt-1 leading-relaxed">{t.techAdminDesc}</p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-sm sm:text-base font-bold">{t.techAdminMode}</h2>
-              <p className="text-xs text-slate-300 mt-1 leading-relaxed">{t.techAdminDesc}</p>
-            </div>
-          </div>
-          <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
-        </button>
+            <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
+          </button>
+        )}
       </div>
 
       <div className="lg:col-span-7 space-y-5">

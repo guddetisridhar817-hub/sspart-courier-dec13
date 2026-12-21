@@ -6,13 +6,24 @@ import https from 'node:https';
 import path from 'node:path';
 import express from 'express';
 import type {NextFunction, Request, Response} from 'express';
-import {
-  createInitialCoinsSlice,
-  normalizeCoinsSlice,
-  parseCookieHeader,
-  registerCoinsRoutes,
-  type CoinsStoreSlice,
-} from './src/server/coinsEngine.ts';
+
+function parseCookieHeader(header: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!header) return out;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+}
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT_DIR = process.cwd();
@@ -173,7 +184,7 @@ interface PartnerOrderRecord {
   created_at: string;
 }
 
-interface StoreData extends CoinsStoreSlice {
+interface StoreData {
   admin: AdminCredential | null;
   bookings: BookingRecord[];
   riders: RiderApplication[];
@@ -379,7 +390,6 @@ function createInitialStore(): StoreData {
     quick_registrations: [],
     partner_drivers: [],
     partner_orders: createDefaultPartnerOrders(),
-    ...createInitialCoinsSlice(),
   };
 }
 
@@ -406,7 +416,6 @@ function readStore(): StoreData {
       partner_orders: Array.isArray(parsed.partner_orders)
         ? parsed.partner_orders
         : createDefaultPartnerOrders(),
-      ...normalizeCoinsSlice(parsed),
     };
   } catch {
     const fallback = createInitialStore();
@@ -826,20 +835,6 @@ async function startServer() {
   app.use(`/v1/projects/${allowedFirestoreProjectId}/databases`, handleFirestoreProxy);
 
   app.use(express.json({limit: '6mb'}));
-
-  registerCoinsRoutes(app, {
-    sessionSecret: SESSION_SECRET,
-    tokenTtlMs: TOKEN_TTL_MS,
-    carePhone: '9491954341',
-    firestoreProjectId: allowedFirestoreProjectId,
-    firestoreDatabaseId: allowedFirestoreDatabaseId,
-    readStore: () => readStore() as unknown as Record<string, unknown> & CoinsStoreSlice,
-    writeStore: (data) => writeStore(data as unknown as StoreData),
-    withStoreLock,
-    verifyAdminFromRequest,
-    requireAdminMiddleware: requireAdmin,
-    signAdminToken: signToken,
-  });
 
   // Health endpoint
   app.get('/api/health', (_req: Request, res: Response) => {
