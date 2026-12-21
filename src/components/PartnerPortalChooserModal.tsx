@@ -1,5 +1,5 @@
 import {useEffect} from 'react';
-import {ArrowRight, Bike, Car, ShieldCheck, Truck, Wrench, X} from 'lucide-react';
+import {ArrowRight, Bike, ShieldCheck, Truck, Wrench, X} from 'lucide-react';
 import type {Lang} from '../types';
 import {CAPTAIN_TYPE_OPTIONS, type CaptainTypeId, type CaptainTypeOption} from '../utils/captainTypes';
 import {BrandLogo} from './BrandLogo';
@@ -20,8 +20,6 @@ function getCaptainIcon(category: CaptainTypeOption['vehicleCategory']) {
     case 'trolley':
     case 'truck':
       return Truck;
-    case 'auto':
-      return Car;
     case 'technician':
       return Wrench;
     case 'bike':
@@ -36,8 +34,6 @@ function getCaptainAccentClasses(category: CaptainTypeOption['vehicleCategory'])
       return 'border-sky-200 hover:bg-sky-50 text-[#0284C7]';
     case 'truck':
       return 'border-indigo-200 hover:bg-indigo-50 text-[#4338CA]';
-    case 'auto':
-      return 'border-amber-200 hover:bg-amber-50 text-[#B45309]';
     case 'technician':
       return 'border-orange-200 hover:bg-orange-50 text-[#EA580C]';
     case 'bike':
@@ -97,8 +93,8 @@ export function PartnerPortalChooserModal({
                 </h2>
                 <p className="text-xs text-[#FDE047] mt-0.5">
                   {lang === 'te'
-                    ? 'ఆటో ట్రాలీ, బిగ్ ట్రక్, ఆటో, టెక్నీషియన్ లేదా డెలివరీ బాయ్ కెప్టెన్'
-                    : 'Auto Trolley, Big Truck, Auto, Technician, or Delivery Boy Captain'}
+                    ? 'ఆటో ట్రాలీ, బిగ్ ట్రక్, టెక్నీషియన్ లేదా డెలివరీ బాయ్ (కొరియర్ / డెలివరీ)'
+                    : 'Auto Trolley, Big Truck, Technician, or Delivery Boy (Courier / Delivery)'}
                 </p>
               </div>
             </div>
@@ -130,8 +126,8 @@ export function PartnerPortalChooserModal({
                   </p>
                   <p className="text-xs text-slate-600 mt-0.5 leading-snug">
                     {lang === 'te'
-                      ? '5 రకాల కెప్టెన్లకు తక్షణ రిజిస్ట్రేషన్ & లాగిన్'
-                      : 'Fast Registration & Login for all 5 Captain categories'}
+                      ? 'ఆటో ట్రాలీ, ట్రక్, టెక్నీషియన్ & డెలివరీ బాయ్ (కొరియర్ / డెలివరీ)'
+                      : 'Fast Registration & Login for Auto Trolley, Truck, Technician & Delivery Boy'}
                   </p>
                 </div>
               </div>
@@ -146,7 +142,7 @@ export function PartnerPortalChooserModal({
                 {lang === 'te' ? 'కెప్టెన్ రకాన్ని ఎంచుకోండి:' : 'Select Captain Type:'}
               </span>
             </span>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {CAPTAIN_TYPE_OPTIONS.map((option) => {
                 const Icon = getCaptainIcon(option.vehicleCategory);
                 const accent = getCaptainAccentClasses(option.vehicleCategory);

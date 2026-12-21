@@ -7,7 +7,6 @@ import {
   Bike,
   CalendarDays,
   Camera,
-  Car,
   CheckCircle2,
   CircleDot,
   ClipboardList,
@@ -72,8 +71,12 @@ import {
 } from '../utils/audio';
 import {
   CAPTAIN_TYPE_OPTIONS,
+  DELIVERY_WORK_OPTIONS,
+  getCaptainDisplayLabels,
+  resolveDeliveryCaptainServiceType,
   type CaptainTypeId,
   type CaptainTypeOption,
+  type DeliveryWorkOptionId,
 } from '../utils/captainTypes';
 import {prepareKycDocument, type PreparedKycDocument} from '../utils/imageCompress';
 import {
@@ -379,6 +382,9 @@ export function PartnerPortalView({
   const [selectedCaptainTypeId, setSelectedCaptainTypeId] = useState<CaptainTypeId>(
     () => authTabRequest?.captainTypeId ?? 'auto_trolley'
   );
+  const [selectedDeliveryWorkOptions, setSelectedDeliveryWorkOptions] = useState<
+    DeliveryWorkOptionId[]
+  >(['courier', 'delivery']);
   const [captainMode, setCaptainMode] = useState<'register' | 'login'>('register');
   const [captainName, setCaptainName] = useState('');
   const [captainPhone, setCaptainPhone] = useState('');
@@ -392,6 +398,23 @@ export function PartnerPortalView({
       CAPTAIN_TYPE_OPTIONS[0],
     [selectedCaptainTypeId]
   );
+
+  const toggleDeliveryWorkOption = (id: DeliveryWorkOptionId) => {
+    setSelectedDeliveryWorkOptions((prev) => {
+      if (prev.includes(id)) {
+        if (prev.length === 1) return prev;
+        return prev.filter((item) => item !== id);
+      }
+      return [...prev, id];
+    });
+  };
+
+  const resolvedCaptainServiceType: ServiceCaptainType =
+    selectedCaptainTypeId === 'delivery_bike'
+      ? resolveDeliveryCaptainServiceType(selectedDeliveryWorkOptions)
+      : (selectedCaptainOption.labelEn as ServiceCaptainType);
+
+  const resolvedCaptainDisplay = getCaptainDisplayLabels(resolvedCaptainServiceType);
 
   const handleCaptainFormSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -431,7 +454,7 @@ export function PartnerPortalView({
       const result = await onRegisterServiceCaptain({
         name: captainName.trim(),
         phone: cleanPhone,
-        serviceType: selectedCaptainOption.labelEn as ServiceCaptainType,
+        serviceType: resolvedCaptainServiceType,
         vehicleNo: cleanVehicleNo,
       });
       if (!result.ok) {
@@ -440,8 +463,8 @@ export function PartnerPortalView({
       }
       setCaptainSuccessMsg(
         lang === 'te'
-          ? `${selectedCaptainOption.labelTe} రిజిస్ట్రేషన్ పూర్తయింది! కేర్ అప్రూవల్ తర్వాత లాగిన్ చేయండి (ID: ${result.captain?.captainId || ''}).`
-          : `${selectedCaptainOption.labelEn} registration submitted! Sign in after Care approval (ID: ${result.captain?.captainId || ''}).`
+          ? `${resolvedCaptainDisplay.labelTe} రిజిస్ట్రేషన్ పూర్తయింది! కేర్ అప్రూవల్ తర్వాత లాగిన్ చేయండి (ID: ${result.captain?.captainId || ''}).`
+          : `${resolvedCaptainDisplay.labelEn} registration submitted! Sign in after Care approval (ID: ${result.captain?.captainId || ''}).`
       );
       setCaptainName('');
       setCaptainVehicleNo('');
@@ -3289,8 +3312,8 @@ export function PartnerPortalView({
                       </h2>
                       <p className="text-[11px] text-slate-600 truncate">
                         {lang === 'te'
-                          ? 'ఆటో ట్రాలీ • బిగ్ ట్రక్ • ఆటో • టెక్నీషియన్ • డెలివరీ బాయ్'
-                          : 'Auto Trolley • Big Truck • Auto • Technician • Delivery Boy'}
+                          ? 'ఆటో ట్రాలీ • బిగ్ ట్రక్ • టెక్నీషియన్ • డెలివరీ బాయ్ (కొరియర్ / డెలివరీ)'
+                          : 'Auto Trolley • Big Truck • Technician • Delivery Boy (Courier / Delivery)'}
                       </p>
                     </div>
                   </div>
@@ -3520,7 +3543,7 @@ export function PartnerPortalView({
                       {lang === 'te' ? 'సర్వీస్ కెప్టెన్ పోర్టల్' : 'Service Captain Portal'}
                     </h2>
                     <p className="text-xs font-semibold text-[#0284C7] mt-0.5 truncate">
-                      {lang === 'te' ? selectedCaptainOption.labelTe : selectedCaptainOption.labelEn}
+                      {lang === 'te' ? resolvedCaptainDisplay.labelTe : resolvedCaptainDisplay.labelEn}
                     </p>
                   </div>
                 </div>
@@ -3538,21 +3561,19 @@ export function PartnerPortalView({
                 </button>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <p className="text-xs font-bold text-slate-700">
                   {lang === 'te' ? 'కెప్టెన్ రకాన్ని ఎంచుకోండి' : 'Choose Captain Type'}
                 </p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {CAPTAIN_TYPE_OPTIONS.map((option) => {
                     const isActive = option.id === selectedCaptainTypeId;
                     const Icon =
                       option.vehicleCategory === 'trolley' || option.vehicleCategory === 'truck'
                         ? Truck
-                        : option.vehicleCategory === 'auto'
-                          ? Car
-                          : option.vehicleCategory === 'technician'
-                            ? Wrench
-                            : Bike;
+                        : option.vehicleCategory === 'technician'
+                          ? Wrench
+                          : Bike;
                     return (
                       <button
                         key={option.id}
@@ -3573,6 +3594,51 @@ export function PartnerPortalView({
                     );
                   })}
                 </div>
+
+                {selectedCaptainTypeId === 'delivery_bike' && captainMode === 'register' && (
+                  <div className="rounded-xl bg-sky-50/70 border border-sky-200 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-slate-800">
+                        {lang === 'te'
+                          ? 'డెలివరీ ఆప్షన్లు (ఒకటి లేదా రెండూ ఎంచుకోండి)'
+                          : 'Delivery Options (select one or both)'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDeliveryWorkOptions(['courier', 'delivery'])}
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded-md border transition-colors cursor-pointer ${
+                          selectedDeliveryWorkOptions.length === 2
+                            ? 'bg-[#0284C7] border-[#0284C7] text-white'
+                            : 'bg-white border-sky-300 text-[#0284C7] hover:bg-sky-100'
+                        }`}
+                      >
+                        {lang === 'te' ? 'రెండూ' : 'Both'}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {DELIVERY_WORK_OPTIONS.map((workOpt) => {
+                        const checked = selectedDeliveryWorkOptions.includes(workOpt.id);
+                        return (
+                          <button
+                            key={workOpt.id}
+                            type="button"
+                            aria-pressed={checked}
+                            onClick={() => toggleDeliveryWorkOption(workOpt.id)}
+                            className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer tap-spring ${
+                              checked
+                                ? 'bg-[#0284C7] border-[#0284C7] text-white shadow-xs'
+                                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            {checked && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                            <span>{lang === 'te' ? workOpt.labelTe : workOpt.labelEn}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <p className="text-[11px] text-slate-500">
                   {selectedCaptainOption.requiresVehicleDocs
                     ? lang === 'te'
@@ -3715,8 +3781,8 @@ export function PartnerPortalView({
                   <span>
                     {captainMode === 'register'
                       ? lang === 'te'
-                        ? `${selectedCaptainOption.badgeTe} గా రిజిస్టర్ చేయండి`
-                        : `Register as ${selectedCaptainOption.labelEn}`
+                        ? `${resolvedCaptainDisplay.badgeTe} గా రిజిస్టర్ చేయండి`
+                        : `Register as ${resolvedCaptainDisplay.labelEn}`
                       : lang === 'te'
                         ? 'కెప్టెన్ డ్యాష్‌బోర్డ్ లాగిన్'
                         : 'Sign In as Service Captain'}

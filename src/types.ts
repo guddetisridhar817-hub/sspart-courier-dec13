@@ -180,9 +180,11 @@ export interface PartnerProfile {
 export type ServiceCaptainType =
   | 'Auto Trolley Captain'
   | 'Big Truck Captain'
-  | 'Auto Captain'
   | 'Technician Captain'
   | 'Delivery Boy Captain'
+  | 'Courier Captain'
+  | 'Courier & Delivery Captain'
+  | 'Auto Captain'
   | 'Bike Ride Captain'
   | 'Delivery Captain';
 

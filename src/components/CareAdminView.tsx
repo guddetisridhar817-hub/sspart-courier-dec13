@@ -59,7 +59,7 @@ import type {
   PartnerProfile,
   ServiceCaptain,
 } from '../types';
-import {resolveCaptainType} from '../utils/captainTypes';
+import {getCaptainDisplayLabels} from '../utils/captainTypes';
 import {isPdfDocUrl, isSafeDocumentUrl} from '../utils/imageCompress';
 import {getPartnerPortalShareUrl, getTechnicianRegistrationShareUrl} from '../utils/routing';
 import {BrandLogo} from './BrandLogo';
@@ -1892,8 +1892,8 @@ export function CareAdminView({
                   </h2>
                   <p className="text-xs text-slate-600 mt-0.5">
                     {lang === 'te'
-                      ? 'ఆటో ట్రాలీ, బిగ్ ట్రక్, ఆటో, టెక్నీషియన్ మరియు డెలివరీ బాయ్ కెప్టెన్ రిజిస్ట్రేషన్లను అప్రూవ్ చేయండి'
-                      : 'Approve Auto Trolley, Big Truck, Auto, Technician, and Delivery Boy Captain registrations'}
+                      ? 'ఆటో ట్రాలీ, బిగ్ ట్రక్, టెక్నీషియన్ మరియు డెలివరీ బాయ్ (కొరియర్ / డెలివరీ) కెప్టెన్ రిజిస్ట్రేషన్లను అప్రూవ్ చేయండి'
+                      : 'Approve Auto Trolley, Big Truck, Technician, and Delivery Boy (Courier / Delivery) Captain registrations'}
                   </p>
                 </div>
               </div>
@@ -1926,7 +1926,7 @@ export function CareAdminView({
                     return rank[a.status] - rank[b.status];
                   })
                   .map((cap) => {
-                    const resolvedCaptain = resolveCaptainType(cap.serviceType);
+                    const resolvedCaptain = getCaptainDisplayLabels(cap.serviceType);
                     const cardTone =
                       cap.status === 'pending'
                         ? 'border-amber-300 bg-amber-50/40'

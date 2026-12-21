@@ -123,7 +123,7 @@ import type {
   UserProfile,
   ViewMode,
 } from './types';
-import {resolveCaptainType, type CaptainTypeId} from './utils/captainTypes';
+import {getCaptainDisplayLabels, type CaptainTypeId} from './utils/captainTypes';
 import {
   playIncomingRingtone,
   playSoundEffect,
@@ -2898,7 +2898,7 @@ export function App() {
       void requestAlertPermissions();
       void enableDriverScreenKeepAwake();
       playSoundEffect('login');
-      const resolvedCaptain = resolveCaptainType(matched.serviceType);
+      const resolvedCaptain = getCaptainDisplayLabels(matched.serviceType);
       showToast(
         lang === 'te'
           ? `స్వాగతం ${sessionObj.name}! (${resolvedCaptain.labelTe})`

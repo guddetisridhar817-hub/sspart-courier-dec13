@@ -1,9 +1,29 @@
 export type CaptainTypeId =
   | 'auto_trolley'
   | 'big_truck'
-  | 'auto'
   | 'technician'
   | 'delivery_bike';
+
+export type DeliveryWorkOptionId = 'courier' | 'delivery';
+
+export interface DeliveryWorkOption {
+  id: DeliveryWorkOptionId;
+  labelEn: string;
+  labelTe: string;
+}
+
+export const DELIVERY_WORK_OPTIONS: DeliveryWorkOption[] = [
+  {
+    id: 'courier',
+    labelEn: 'Courier',
+    labelTe: 'కొరియర్',
+  },
+  {
+    id: 'delivery',
+    labelEn: 'Delivery',
+    labelTe: 'డెలివరీ',
+  },
+];
 
 export interface CaptainTypeOption {
   id: CaptainTypeId;
@@ -11,7 +31,7 @@ export interface CaptainTypeOption {
   labelTe: string;
   badgeEn: string;
   badgeTe: string;
-  vehicleCategory: 'trolley' | 'truck' | 'auto' | 'technician' | 'bike';
+  vehicleCategory: 'trolley' | 'truck' | 'technician' | 'bike';
   requiresVehicleDocs: boolean;
 }
 
@@ -35,15 +55,6 @@ export const CAPTAIN_TYPE_OPTIONS: CaptainTypeOption[] = [
     requiresVehicleDocs: true,
   },
   {
-    id: 'auto',
-    labelEn: 'Auto Captain',
-    labelTe: 'ఆటో కెప్టెన్',
-    badgeEn: 'Auto',
-    badgeTe: 'ఆటో',
-    vehicleCategory: 'auto',
-    requiresVehicleDocs: true,
-  },
-  {
     id: 'technician',
     labelEn: 'Technician Captain',
     labelTe: 'టెక్నీషియన్ కెప్టెన్',
@@ -56,12 +67,22 @@ export const CAPTAIN_TYPE_OPTIONS: CaptainTypeOption[] = [
     id: 'delivery_bike',
     labelEn: 'Delivery Boy Captain',
     labelTe: 'డెలివరీ బాయ్ కెప్టెన్',
-    badgeEn: 'Delivery Bike',
-    badgeTe: 'డెలివరీ బైక్',
+    badgeEn: 'Delivery Boy',
+    badgeTe: 'డెలివరీ బాయ్',
     vehicleCategory: 'bike',
     requiresVehicleDocs: true,
   },
 ];
+
+export function resolveDeliveryCaptainServiceType(
+  selected: DeliveryWorkOptionId[]
+): 'Courier Captain' | 'Delivery Boy Captain' | 'Courier & Delivery Captain' {
+  const hasCourier = selected.includes('courier');
+  const hasDelivery = selected.includes('delivery');
+  if (hasCourier && hasDelivery) return 'Courier & Delivery Captain';
+  if (hasCourier) return 'Courier Captain';
+  return 'Delivery Boy Captain';
+}
 
 export function resolveCaptainType(
   rawType?: string,
@@ -70,10 +91,45 @@ export function resolveCaptainType(
   const normalized = `${rawType || ''} ${quickSignInSource || ''}`.toLowerCase();
   if (normalized.includes('trolley')) return CAPTAIN_TYPE_OPTIONS[0];
   if (normalized.includes('truck')) return CAPTAIN_TYPE_OPTIONS[1];
-  if (normalized.includes('tech')) return CAPTAIN_TYPE_OPTIONS[3];
-  if (normalized.includes('auto')) return CAPTAIN_TYPE_OPTIONS[2];
-  if (normalized.includes('bike') || normalized.includes('delivery')) {
-    return CAPTAIN_TYPE_OPTIONS[4];
+  if (normalized.includes('tech')) return CAPTAIN_TYPE_OPTIONS[2];
+  if (
+    normalized.includes('courier') ||
+    normalized.includes('bike') ||
+    normalized.includes('delivery')
+  ) {
+    return CAPTAIN_TYPE_OPTIONS[3];
   }
   return CAPTAIN_TYPE_OPTIONS[0];
+}
+
+export function getCaptainDisplayLabels(rawType?: string): {
+  labelEn: string;
+  labelTe: string;
+  badgeEn: string;
+  badgeTe: string;
+} {
+  const normalized = (rawType || '').toLowerCase();
+  if (normalized.includes('courier') && normalized.includes('delivery')) {
+    return {
+      labelEn: 'Courier & Delivery Captain',
+      labelTe: 'కొరియర్ & డెలివరీ కెప్టెన్',
+      badgeEn: 'Courier & Delivery',
+      badgeTe: 'కొరియర్ & డెలివరీ',
+    };
+  }
+  if (normalized.includes('courier')) {
+    return {
+      labelEn: 'Courier Captain',
+      labelTe: 'కొరియర్ కెప్టెన్',
+      badgeEn: 'Courier',
+      badgeTe: 'కొరియర్',
+    };
+  }
+  const resolved = resolveCaptainType(rawType);
+  return {
+    labelEn: resolved.labelEn,
+    labelTe: resolved.labelTe,
+    badgeEn: resolved.badgeEn,
+    badgeTe: resolved.badgeTe,
+  };
 }
