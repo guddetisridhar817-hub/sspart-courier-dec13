@@ -1,55 +1,30 @@
 import {useEffect} from 'react';
-import {ArrowRight, Bike, ShieldCheck, Truck, Wrench, X} from 'lucide-react';
+import {ArrowRight, Bike, Package, ShieldCheck, Truck, X} from 'lucide-react';
 import type {Lang} from '../types';
-import {CAPTAIN_TYPE_OPTIONS, type CaptainTypeId, type CaptainTypeOption} from '../utils/captainTypes';
+import type {CaptainTypeId} from '../utils/captainTypes';
 import {BrandLogo} from './BrandLogo';
 
 interface PartnerPortalChooserModalProps {
   isOpen: boolean;
   lang: Lang;
   onClose: () => void;
-  onSelectDeliveryRegistration: () => void;
+  onSelectDeliveryRegistration: (captainTypeId?: CaptainTypeId) => void;
+  onSelectCourierRegistration?: () => void;
   onSelectTechnicianRegistration: () => void;
   onSelectPartnerLogin: () => void;
   onSelectTechnicianLogin?: () => void;
   onSelectServiceCaptain?: (captainTypeId?: CaptainTypeId) => void;
 }
 
-function getCaptainIcon(category: CaptainTypeOption['vehicleCategory']) {
-  switch (category) {
-    case 'trolley':
-    case 'truck':
-      return Truck;
-    case 'technician':
-      return Wrench;
-    case 'bike':
-    default:
-      return Bike;
-  }
-}
-
-function getCaptainAccentClasses(category: CaptainTypeOption['vehicleCategory']) {
-  switch (category) {
-    case 'trolley':
-      return 'border-sky-200 hover:bg-sky-50 text-[#0284C7]';
-    case 'truck':
-      return 'border-indigo-200 hover:bg-indigo-50 text-[#4338CA]';
-    case 'technician':
-      return 'border-orange-200 hover:bg-orange-50 text-[#EA580C]';
-    case 'bike':
-    default:
-      return 'border-blue-200 hover:bg-blue-50 text-[#1D6FB8]';
-  }
-}
-
 export function PartnerPortalChooserModal({
   isOpen,
   lang,
   onClose,
+  onSelectDeliveryRegistration,
+  onSelectCourierRegistration,
   onSelectTechnicianRegistration,
   onSelectPartnerLogin,
   onSelectTechnicianLogin,
-  onSelectServiceCaptain,
 }: PartnerPortalChooserModalProps) {
   useEffect(() => {
     if (!isOpen) return;
@@ -93,8 +68,8 @@ export function PartnerPortalChooserModal({
                 </h2>
                 <p className="text-xs text-[#FDE047] mt-0.5">
                   {lang === 'te'
-                    ? 'ఆటో ట్రాలీ, బిగ్ ట్రక్, టెక్నీషియన్ లేదా డెలివరీ బాయ్ (కొరియర్ / డెలివరీ)'
-                    : 'Auto Trolley, Big Truck, Technician, or Delivery Boy (Courier / Delivery)'}
+                    ? 'ఆటో ట్రాలీ, బిగ్ ట్రక్, కొరియర్ & డెలివరీ లేదా బైక్ డెలివరీ'
+                    : 'Auto Trolley, Big Truck, Courier & Delivery, or Delivery Boy'}
                 </p>
               </div>
             </div>
@@ -110,32 +85,7 @@ export function PartnerPortalChooserModal({
         </div>
 
         <div className="p-5 space-y-3.5 bg-[#F8FAFC]">
-          {onSelectServiceCaptain && (
-            <button
-              type="button"
-              onClick={() => onSelectServiceCaptain('auto_trolley')}
-              className="group w-full text-left rounded-2xl bg-white hover:bg-amber-50/50 border-2 border-[#FACC15] hover:border-[#F59E0B] p-4 shadow-xs transition-all flex items-center justify-between gap-3.5 cursor-pointer tap-spring min-h-[72px]"
-            >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-12 h-12 rounded-2xl bg-[#FFFBEB] border border-[#FACC15] text-slate-950 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <ShieldCheck className="w-6 h-6 text-[#2563EB]" strokeWidth={2.2} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm sm:text-base font-extrabold text-slate-900 group-hover:text-[#2563EB] transition-colors">
-                    {lang === 'te' ? 'సర్వీస్ కెప్టెన్ పోర్టల్' : 'Service Captain Portal'}
-                  </p>
-                  <p className="text-xs text-slate-600 mt-0.5 leading-snug">
-                    {lang === 'te'
-                      ? 'ఆటో ట్రాలీ, ట్రక్, టెక్నీషియన్ & డెలివరీ బాయ్ (కొరియర్ / డెలివరీ)'
-                      : 'Fast Registration & Login for Auto Trolley, Truck, Technician & Delivery Boy'}
-                  </p>
-                </div>
-              </div>
-              <ArrowRight className="w-5 h-5 text-[#2563EB] shrink-0 group-hover:translate-x-0.5 transition-transform" />
-            </button>
-          )}
-
-          <div className="pt-2.5 border-t border-slate-200/80 space-y-2.5">
+          <div className="space-y-2.5">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
               <span>
@@ -143,31 +93,67 @@ export function PartnerPortalChooserModal({
               </span>
             </span>
             <div className="grid grid-cols-2 gap-2">
-              {CAPTAIN_TYPE_OPTIONS.map((option) => {
-                const Icon = getCaptainIcon(option.vehicleCategory);
-                const accent = getCaptainAccentClasses(option.vehicleCategory);
-                const isTech = option.id === 'technician';
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    onClick={() => {
-                      if (onSelectServiceCaptain) {
-                        onSelectServiceCaptain(option.id);
-                      } else if (isTech) {
-                        (onSelectTechnicianLogin ?? onSelectTechnicianRegistration)();
-                      } else {
-                        onSelectPartnerLogin();
-                      }
-                    }}
-                    className={`min-h-[54px] px-2.5 py-2 rounded-xl bg-white border text-[11px] sm:text-xs font-extrabold flex flex-col items-center justify-center gap-1 text-center leading-tight cursor-pointer tap-spring ${accent}`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span>{lang === 'te' ? option.badgeTe : option.badgeEn}</span>
-                  </button>
-                );
-              })}
+              <button
+                type="button"
+                onClick={() => onSelectDeliveryRegistration('auto_trolley')}
+                className="min-h-[58px] px-2.5 py-2.5 rounded-xl bg-white border border-sky-200 hover:bg-sky-50 text-[#0284C7] text-[11px] sm:text-xs font-extrabold flex flex-col items-center justify-center gap-1 text-center leading-tight cursor-pointer tap-spring"
+              >
+                <Truck className="w-4 h-4 shrink-0" />
+                <span>{lang === 'te' ? 'ఆటో ట్రాలీ' : 'Auto Trolley'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onSelectDeliveryRegistration('big_truck')}
+                className="min-h-[58px] px-2.5 py-2.5 rounded-xl bg-white border border-indigo-200 hover:bg-indigo-50 text-[#4338CA] text-[11px] sm:text-xs font-extrabold flex flex-col items-center justify-center gap-1 text-center leading-tight cursor-pointer tap-spring"
+              >
+                <Truck className="w-4 h-4 shrink-0" />
+                <span>{lang === 'te' ? 'ట్రక్' : 'Truck'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (onSelectCourierRegistration) {
+                    onSelectCourierRegistration();
+                  } else {
+                    onSelectDeliveryRegistration('delivery_bike');
+                  }
+                }}
+                className="min-h-[58px] px-2.5 py-2.5 rounded-xl bg-white border border-cyan-200 hover:bg-cyan-50 text-[#0E7490] text-[11px] sm:text-xs font-extrabold flex flex-col items-center justify-center gap-1 text-center leading-tight cursor-pointer tap-spring"
+              >
+                <Package className="w-4 h-4 shrink-0" />
+                <span>{lang === 'te' ? 'కొరియర్ & డెలివరీ' : 'Courier & Delivery'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onSelectDeliveryRegistration('delivery_bike')}
+                className="min-h-[58px] px-2.5 py-2.5 rounded-xl bg-white border border-blue-200 hover:bg-blue-50 text-[#1D6FB8] text-[11px] sm:text-xs font-extrabold flex flex-col items-center justify-center gap-1 text-center leading-tight cursor-pointer tap-spring"
+              >
+                <Bike className="w-4 h-4 shrink-0" />
+                <span>{lang === 'te' ? 'డెలివరీ బాయ్' : 'Delivery Boy'}</span>
+              </button>
             </div>
+          </div>
+
+          <div className="pt-2.5 border-t border-slate-200/80 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={onSelectPartnerLogin}
+              className="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 text-[#1D6FB8] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer tap-spring"
+            >
+              <span>{lang === 'te' ? 'డెలివరీ లాగిన్' : 'Delivery Login'}</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+            </button>
+            <button
+              type="button"
+              onClick={onSelectTechnicianLogin ?? onSelectTechnicianRegistration}
+              className="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-orange-50 border border-orange-200 text-[#EA580C] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer tap-spring"
+            >
+              <span>{lang === 'te' ? 'టెక్నీషియన్ లాగిన్' : 'Technician Login'}</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+            </button>
           </div>
         </div>
       </div>

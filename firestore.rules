@@ -197,6 +197,46 @@ service cloud.firestore {
             request.resource.data.passwordHash is string &&
             request.resource.data.passwordHash.matches('^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$') &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['passwordHash', 'updatedAt'])
+          ) ||
+          (
+            isAdmin() &&
+            request.resource.data.passwordHash == resource.data.passwordHash &&
+            request.resource.data.status == resource.data.status &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'aadhaarDoc', 'licenseDoc', 'rcDoc', 'insuranceDoc', 'fitnessDoc',
+              'vehiclePhotoDoc', 'selfiePhotoDoc',
+              'aadhaarDocType', 'licenseDocType', 'rcDocType', 'insuranceDocType',
+              'fitnessDocType', 'vehiclePhotoDocType', 'selfiePhotoDocType',
+              'updatedAt'
+            ]) &&
+            request.resource.data.aadhaarDoc is string &&
+            request.resource.data.aadhaarDoc.size() >= 10 &&
+            request.resource.data.aadhaarDoc.size() <= 380000 &&
+            request.resource.data.licenseDoc is string &&
+            request.resource.data.licenseDoc.size() >= 10 &&
+            request.resource.data.licenseDoc.size() <= 380000 &&
+            request.resource.data.rcDoc is string &&
+            request.resource.data.rcDoc.size() >= 10 &&
+            request.resource.data.rcDoc.size() <= 380000 &&
+            request.resource.data.insuranceDoc is string &&
+            request.resource.data.insuranceDoc.size() >= 10 &&
+            request.resource.data.insuranceDoc.size() <= 380000 &&
+            request.resource.data.fitnessDoc is string &&
+            request.resource.data.fitnessDoc.size() >= 10 &&
+            request.resource.data.fitnessDoc.size() <= 380000 &&
+            request.resource.data.vehiclePhotoDoc is string &&
+            request.resource.data.vehiclePhotoDoc.size() >= 10 &&
+            request.resource.data.vehiclePhotoDoc.size() <= 380000 &&
+            request.resource.data.selfiePhotoDoc is string &&
+            request.resource.data.selfiePhotoDoc.size() >= 10 &&
+            request.resource.data.selfiePhotoDoc.size() <= 380000 &&
+            (!('aadhaarDocType' in request.resource.data) || request.resource.data.aadhaarDocType in ['image', 'pdf']) &&
+            (!('licenseDocType' in request.resource.data) || request.resource.data.licenseDocType in ['image', 'pdf']) &&
+            (!('rcDocType' in request.resource.data) || request.resource.data.rcDocType in ['image', 'pdf']) &&
+            (!('insuranceDocType' in request.resource.data) || request.resource.data.insuranceDocType in ['image', 'pdf']) &&
+            (!('fitnessDocType' in request.resource.data) || request.resource.data.fitnessDocType in ['image', 'pdf']) &&
+            (!('vehiclePhotoDocType' in request.resource.data) || request.resource.data.vehiclePhotoDocType == 'image') &&
+            (!('selfiePhotoDocType' in request.resource.data) || request.resource.data.selfiePhotoDocType == 'image')
           )
         );
       allow delete: if isAdmin() && isValidId(userId);
@@ -253,6 +293,22 @@ service cloud.firestore {
             request.resource.data.passwordHash is string &&
             request.resource.data.passwordHash.matches('^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$') &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['passwordHash', 'updatedAt'])
+          ) ||
+          (
+            isAdmin() &&
+            request.resource.data.passwordHash == resource.data.passwordHash &&
+            request.resource.data.status == resource.data.status &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'aadhaarDoc', 'licenseDoc', 'aadhaarDocType', 'licenseDocType', 'updatedAt'
+            ]) &&
+            request.resource.data.aadhaarDoc is string &&
+            request.resource.data.aadhaarDoc.size() >= 10 &&
+            request.resource.data.aadhaarDoc.size() <= 380000 &&
+            request.resource.data.licenseDoc is string &&
+            request.resource.data.licenseDoc.size() >= 10 &&
+            request.resource.data.licenseDoc.size() <= 380000 &&
+            (!('aadhaarDocType' in request.resource.data) || request.resource.data.aadhaarDocType in ['image', 'pdf']) &&
+            (!('licenseDocType' in request.resource.data) || request.resource.data.licenseDocType in ['image', 'pdf'])
           )
         );
       allow delete: if isAdmin() && isValidId(techId);

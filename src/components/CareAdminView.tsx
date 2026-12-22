@@ -62,6 +62,7 @@ import type {
 import {getCaptainDisplayLabels, resolveCaptainType} from '../utils/captainTypes';
 import {isPdfDocUrl, isSafeDocumentUrl} from '../utils/imageCompress';
 import {getPartnerPortalShareUrl, getTechnicianRegistrationShareUrl} from '../utils/routing';
+import {AdminCaptainDocVerifier, type CaptainDocItem, type DocKey} from './AdminCaptainDocVerifier';
 import {AdminPhoneSearch, type DirectoryUser} from './AdminPhoneSearch';
 import {BrandLogo} from './BrandLogo';
 import {RateCardAdminPanel} from './RateCardAdminPanel';
@@ -96,6 +97,7 @@ interface CareAdminViewProps {
   ) => void;
   onUpdateTechnicianStatus: (uid: string, status: 'approved' | 'rejected') => void;
   onUpdateServiceCaptainStatus?: (uid: string, status: 'approved' | 'rejected') => void;
+  onAdminUploadCaptainDoc?: (captainId: string, docKey: DocKey, file: File) => Promise<void> | void;
   onOpenTechRegister?: () => void;
   onCopyPhone: (phone: string) => void;
   onNotify?: (msg: string) => void;
@@ -125,6 +127,7 @@ export function CareAdminView({
   onUpdatePartnerStatus,
   onUpdateTechnicianStatus,
   onUpdateServiceCaptainStatus,
+  onAdminUploadCaptainDoc,
   onOpenTechRegister,
   onCopyPhone,
   onNotify,
@@ -150,6 +153,7 @@ export function CareAdminView({
   } | null>(null);
   const [rejectTarget, setRejectTarget] = useState<PartnerProfile | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [verifierTarget, setVerifierTarget] = useState<{uid: string; isTech: boolean} | null>(null);
   const [phoneInput, setPhoneInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
@@ -1651,6 +1655,16 @@ export function CareAdminView({
                                 : `Inspect Docs (${uploadedDocCount}/7)`}
                             </span>
                           </button>
+                          {onAdminUploadCaptainDoc && (
+                            <button
+                              type="button"
+                              onClick={() => setVerifierTarget({uid: p.uid, isTech: false})}
+                              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-900 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                            >
+                              <ShieldCheck className="w-3.5 h-3.5 text-amber-700" />
+                              <span>{lang === 'te' ? 'వెరిఫై / అప్‌లోడ్' : 'Verify / Upload'}</span>
+                            </button>
+                          )}
                           {p.status !== 'approved' && (
                             <button
                               type="button"
@@ -1992,6 +2006,16 @@ export function CareAdminView({
                             <Eye className="w-3.5 h-3.5" />
                             <span>{t.careViewDocsBtn}</span>
                           </button>
+                          {onAdminUploadCaptainDoc && (
+                            <button
+                              type="button"
+                              onClick={() => setVerifierTarget({uid: tech.uid, isTech: true})}
+                              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-900 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                            >
+                              <ShieldCheck className="w-3.5 h-3.5 text-amber-700" />
+                              <span>{lang === 'te' ? 'వెరిఫై / అప్‌లోడ్' : 'Verify / Upload'}</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleCopyTechLink(portalLink, tech.uid)}
@@ -2839,6 +2863,133 @@ export function CareAdminView({
           </div>
         </div>
       )}
+
+      {verifierTarget &&
+        onAdminUploadCaptainDoc &&
+        (() => {
+          const liveProfile = verifierTarget.isTech
+            ? technicians.find((tech) => tech.uid === verifierTarget.uid)
+            : partners.find((p) => p.uid === verifierTarget.uid);
+          if (!liveProfile) return null;
+          const docItems: CaptainDocItem[] = verifierTarget.isTech
+            ? [
+                {
+                  key: 'aadhaar',
+                  labelTe: 'ఆధార్ కార్డు',
+                  labelEn: 'Aadhaar Card',
+                  url: isSafeDocumentUrl(liveProfile.aadhaarDoc) ? liveProfile.aadhaarDoc : undefined,
+                  docType: liveProfile.aadhaarDocType,
+                },
+                {
+                  key: 'drivingLicense',
+                  labelTe: 'డ్రైవింగ్ లైసెన్స్',
+                  labelEn: 'Driving License',
+                  url: isSafeDocumentUrl(liveProfile.licenseDoc) ? liveProfile.licenseDoc : undefined,
+                  docType: liveProfile.licenseDocType,
+                },
+              ]
+            : [
+                {
+                  key: 'aadhaar',
+                  labelTe: 'ఆధార్ కార్డు',
+                  labelEn: 'Aadhaar Card',
+                  url: isSafeDocumentUrl(liveProfile.aadhaarDoc) ? liveProfile.aadhaarDoc : undefined,
+                  docType: liveProfile.aadhaarDocType,
+                },
+                {
+                  key: 'drivingLicense',
+                  labelTe: 'డ్రైవింగ్ లైసెన్స్',
+                  labelEn: 'Driving License',
+                  url: isSafeDocumentUrl(liveProfile.licenseDoc) ? liveProfile.licenseDoc : undefined,
+                  docType: liveProfile.licenseDocType,
+                },
+                {
+                  key: 'rc',
+                  labelTe: 'ఆర్‌సి (RC)',
+                  labelEn: 'Vehicle RC',
+                  url: isSafeDocumentUrl(liveProfile.rcDoc) ? liveProfile.rcDoc : undefined,
+                  docType: liveProfile.rcDocType,
+                },
+                {
+                  key: 'insurance',
+                  labelTe: 'ఇన్సూరెన్స్',
+                  labelEn: 'Insurance',
+                  url: isSafeDocumentUrl(liveProfile.insuranceDoc) ? liveProfile.insuranceDoc : undefined,
+                  docType: liveProfile.insuranceDocType,
+                },
+                {
+                  key: 'fitness',
+                  labelTe: 'ఫిట్‌నెస్ సర్టిఫికెట్',
+                  labelEn: 'Fitness Certificate',
+                  url: isSafeDocumentUrl(liveProfile.fitnessDoc) ? liveProfile.fitnessDoc : undefined,
+                  docType: liveProfile.fitnessDocType,
+                },
+                {
+                  key: 'vehiclePhoto',
+                  labelTe: 'వాహన ఫోటో',
+                  labelEn: 'Vehicle Photo',
+                  url: isSafeDocumentUrl(liveProfile.vehiclePhotoDoc) ? liveProfile.vehiclePhotoDoc : undefined,
+                  docType: liveProfile.vehiclePhotoDocType,
+                },
+                {
+                  key: 'selfie',
+                  labelTe: 'కెప్టెన్ సెల్ఫీ',
+                  labelEn: 'Selfie Photo',
+                  url: isSafeDocumentUrl(liveProfile.selfiePhotoDoc) ? liveProfile.selfiePhotoDoc : undefined,
+                  docType: liveProfile.selfiePhotoDocType,
+                },
+              ];
+
+          return (
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={() => setVerifierTarget(null)}
+              className="fixed inset-0 z-[125] bg-slate-950/85 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-5 overflow-y-auto"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-3xl space-y-2 my-auto"
+              >
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setVerifierTarget(null)}
+                    className="min-h-[38px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                    <span>{lang === 'te' ? 'మూసివేయండి' : 'Close'}</span>
+                  </button>
+                </div>
+                <AdminCaptainDocVerifier
+                  captainId={liveProfile.uid}
+                  captainName={liveProfile.name}
+                  docs={docItems}
+                  onAdminUploadDoc={onAdminUploadCaptainDoc}
+                  onApproveAll={(id) => {
+                    if (verifierTarget.isTech) {
+                      onUpdateTechnicianStatus(id, 'approved');
+                    } else {
+                      onUpdatePartnerStatus(id, 'approved', '');
+                    }
+                    setVerifierTarget(null);
+                  }}
+                  onRejectAll={(id, reason) => {
+                    const cleanReason =
+                      reason.trim() ||
+                      (lang === 'te' ? 'డాక్యుమెంట్లు స్పష్టంగా లేవు.' : 'Documents unclear.');
+                    if (verifierTarget.isTech) {
+                      onUpdateTechnicianStatus(id, 'rejected');
+                    } else {
+                      onUpdatePartnerStatus(id, 'rejected', cleanReason);
+                    }
+                    setVerifierTarget(null);
+                  }}
+                />
+              </div>
+            </div>
+          );
+        })()}
     </div>
   );
 }

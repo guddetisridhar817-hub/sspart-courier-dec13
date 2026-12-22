@@ -70,15 +70,7 @@ import {
   stopPartnerRingtone,
   unlockAudioContext,
 } from '../utils/audio';
-import {
-  CAPTAIN_TYPE_OPTIONS,
-  DELIVERY_WORK_OPTIONS,
-  getCaptainDisplayLabels,
-  resolveDeliveryCaptainServiceType,
-  type CaptainTypeId,
-  type CaptainTypeOption,
-  type DeliveryWorkOptionId,
-} from '../utils/captainTypes';
+import type {CaptainTypeId} from '../utils/captainTypes';
 import {prepareKycDocument, type PreparedKycDocument} from '../utils/imageCompress';
 import {
   disableDriverScreenLockOnLogout,
@@ -176,7 +168,12 @@ interface PartnerPortalViewProps {
   onOpenTechRegister?: () => void;
   onBackToCustomer?: () => void;
   onNotify?: (msg: string) => void;
-  authTabRequest?: {tab: PartnerAuthPortalTab; nonce: number; captainTypeId?: CaptainTypeId} | null;
+  authTabRequest?: {
+    tab: PartnerAuthPortalTab;
+    nonce: number;
+    captainTypeId?: CaptainTypeId;
+    partnerRole?: 'bike_delivery' | 'auto_trolley' | 'truck' | 'technician' | 'courier_boy';
+  } | null;
   testPortalRole?: DualTestRoleFilter;
   onChangeTestPortalRole?: (role: DualTestRoleFilter) => void;
   onClearTestBookings?: () => Promise<void> | void;
@@ -224,13 +221,11 @@ export function PartnerPortalView({
   onChangeTestPortalRole,
   onClearTestBookings,
   isClearingTestBookings = false,
-  onRegisterServiceCaptain,
-  onLoginServiceCaptain,
 }: PartnerPortalViewProps) {
   const t = translations[lang];
-  const [authTab, setAuthTab] = useState<PartnerAuthPortalTab | null>(() => {
+  const [authTab, setAuthTab] = useState<Exclude<PartnerAuthPortalTab, 'captain'> | null>(() => {
     if (authTabRequest) {
-      return authTabRequest.tab;
+      return authTabRequest.tab === 'captain' ? null : authTabRequest.tab;
     }
     if (typeof window !== 'undefined') {
       const path = window.location.pathname.toLowerCase();
@@ -240,7 +235,7 @@ export function PartnerPortalView({
       const portalParam = params.get('portal')?.trim().toLowerCase();
       const regParam = params.get('register')?.trim().toLowerCase();
       if (tabParam === 'captain' || tabParam === 'service-captain' || portalParam === 'captain') {
-        return 'captain';
+        return null;
       }
       if (
         path.includes('tech-register') ||
@@ -370,9 +365,10 @@ export function PartnerPortalView({
   const [manualArea, setManualArea] = useState('');
   const [highlightedBookingId, setHighlightedBookingId] = useState<string | null>(null);
   const [cancellingDispatchId, setCancellingDispatchId] = useState<string | null>(null);
-  const [selectedPartnerRole, setSelectedPartnerRole] = useState<
-    'rider_delivery' | 'technician' | 'courier_boy'
-  >(() => (authTab === 'tech_register' || authTab === 'tech_login' ? 'technician' : 'rider_delivery'));
+  type PartnerCardRole = 'bike_delivery' | 'auto_trolley' | 'truck' | 'technician' | 'courier_boy';
+  const [selectedPartnerRole, setSelectedPartnerRole] = useState<PartnerCardRole>(() =>
+    authTab === 'tech_register' || authTab === 'tech_login' ? 'technician' : 'bike_delivery'
+  );
   const authFormContainerRef = useRef<HTMLDivElement | null>(null);
 
   const scrollToAuthForm = () => {
@@ -381,128 +377,29 @@ export function PartnerPortalView({
     }, 60);
   };
 
-  const [selectedCaptainTypeId, setSelectedCaptainTypeId] = useState<CaptainTypeId>(
-    () => authTabRequest?.captainTypeId ?? 'auto_trolley'
-  );
-  const [selectedDeliveryWorkOptions, setSelectedDeliveryWorkOptions] = useState<
-    DeliveryWorkOptionId[]
-  >(['courier', 'delivery']);
-  const [captainMode, setCaptainMode] = useState<'register' | 'login'>('register');
-  const [captainName, setCaptainName] = useState('');
-  const [captainPhone, setCaptainPhone] = useState('');
-  const [captainVehicleNo, setCaptainVehicleNo] = useState('');
-  const [captainError, setCaptainError] = useState('');
-  const [captainSuccessMsg, setCaptainSuccessMsg] = useState('');
   const [zoomedDocPreview, setZoomedDocPreview] = useState<{
     src: string;
     title: string;
     isPdf?: boolean;
   } | null>(null);
 
-  const selectedCaptainOption: CaptainTypeOption = useMemo(
-    () =>
-      CAPTAIN_TYPE_OPTIONS.find((opt) => opt.id === selectedCaptainTypeId) ??
-      CAPTAIN_TYPE_OPTIONS[0],
-    [selectedCaptainTypeId]
-  );
-
-  const toggleDeliveryWorkOption = (id: DeliveryWorkOptionId) => {
-    setSelectedDeliveryWorkOptions((prev) => {
-      if (prev.includes(id)) {
-        if (prev.length === 1) return prev;
-        return prev.filter((item) => item !== id);
-      }
-      return [...prev, id];
-    });
-  };
-
-  const resolvedCaptainServiceType: ServiceCaptainType =
-    selectedCaptainTypeId === 'delivery_bike'
-      ? resolveDeliveryCaptainServiceType(selectedDeliveryWorkOptions)
-      : (selectedCaptainOption.labelEn as ServiceCaptainType);
-
-  const resolvedCaptainDisplay = getCaptainDisplayLabels(resolvedCaptainServiceType);
-
-  const handleCaptainFormSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setCaptainError('');
-    setCaptainSuccessMsg('');
-    const cleanPhone = captainPhone.replace(/\D/g, '').slice(-10);
-    const cleanVehicleNo = captainVehicleNo.trim().toUpperCase();
-    if (cleanPhone.length !== 10) {
-      setCaptainError(
-        lang === 'te'
-          ? 'సరైన 10 అంకెల మొబైల్ నంబర్ నమోదు చేయండి.'
-          : 'Please enter a valid 10-digit mobile number.'
-      );
-      return;
-    }
-    if (cleanVehicleNo.length < 2) {
-      setCaptainError(
-        selectedCaptainOption.requiresVehicleDocs
-          ? lang === 'te'
-            ? 'వాహన నంబర్ నమోదు చేయండి.'
-            : 'Please enter your Vehicle Number.'
-          : lang === 'te'
-            ? 'స్కిల్ / ఐడి నంబర్ నమోదు చేయండి.'
-            : 'Please enter your Skill / ID Number.'
-      );
-      return;
-    }
-
-    if (captainMode === 'register') {
-      if (!captainName.trim()) {
-        setCaptainError(
-          lang === 'te' ? 'పూర్తి పేరు నమోదు చేయండి.' : 'Please enter your full name.'
-        );
-        return;
-      }
-      if (!onRegisterServiceCaptain) return;
-      const result = await onRegisterServiceCaptain({
-        name: captainName.trim(),
-        phone: cleanPhone,
-        serviceType: resolvedCaptainServiceType,
-        vehicleNo: cleanVehicleNo,
-      });
-      if (!result.ok) {
-        setCaptainError(result.error || (lang === 'te' ? 'రిజిస్ట్రేషన్ విఫలమైంది.' : 'Registration failed.'));
-        return;
-      }
-      setCaptainSuccessMsg(
-        lang === 'te'
-          ? `${resolvedCaptainDisplay.labelTe} రిజిస్ట్రేషన్ పూర్తయింది! కేర్ అప్రూవల్ తర్వాత లాగిన్ చేయండి (ID: ${result.captain?.captainId || ''}).`
-          : `${resolvedCaptainDisplay.labelEn} registration submitted! Sign in after Care approval (ID: ${result.captain?.captainId || ''}).`
-      );
-      setCaptainName('');
-      setCaptainVehicleNo('');
-      setCaptainMode('login');
-      return;
-    }
-
-    if (!onLoginServiceCaptain) return;
-    const result = await onLoginServiceCaptain({
-      phone: cleanPhone,
-      vehicleNo: cleanVehicleNo,
-    });
-    if (!result.ok) {
-      setCaptainError(result.error || (lang === 'te' ? 'లాగిన్ విఫలమైంది.' : 'Login failed.'));
-    }
-  };
-
   useEffect(() => {
     if (!authTabRequest) return;
-    setAuthTab(authTabRequest.tab);
     if (authTabRequest.tab === 'captain') {
-      if (authTabRequest.captainTypeId) {
-        setSelectedCaptainTypeId(authTabRequest.captainTypeId);
-      }
-      setCaptainError('');
-      setCaptainSuccessMsg('');
-      scrollToAuthForm();
-    } else if (authTabRequest.tab === 'tech_register' || authTabRequest.tab === 'tech_login') {
-      setSelectedPartnerRole('technician');
+      setAuthTab(null);
     } else {
-      setSelectedPartnerRole('rider_delivery');
+      setAuthTab(authTabRequest.tab);
+      if (authTabRequest.partnerRole) {
+        setSelectedPartnerRole(authTabRequest.partnerRole);
+      } else if (authTabRequest.tab === 'tech_register' || authTabRequest.tab === 'tech_login') {
+        setSelectedPartnerRole('technician');
+      } else if (authTabRequest.captainTypeId === 'auto_trolley') {
+        setSelectedPartnerRole('auto_trolley');
+      } else if (authTabRequest.captainTypeId === 'big_truck') {
+        setSelectedPartnerRole('truck');
+      } else {
+        setSelectedPartnerRole('bike_delivery');
+      }
     }
     setForgotMode(false);
     setAuthError('');
@@ -3304,129 +3201,169 @@ export function PartnerPortalView({
       ) : (
         <div className="space-y-5">
           <div className="max-w-xl mx-auto space-y-3.5">
-            {/* 0. Service Captain Portal (5 Captain Types) */}
-            {(onRegisterServiceCaptain || onLoginServiceCaptain) && (
-              <section
-                aria-label={lang === 'te' ? 'సర్వీస్ కెప్టెన్ పోర్టల్' : 'Service Captain Portal'}
-                className="rounded-2xl bg-white border-2 border-[#FACC15] p-4 sm:p-5 shadow-sm space-y-3"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <ShieldCheck className="w-5 h-5 text-[#2563EB] shrink-0" strokeWidth={2.2} />
-                    <div className="min-w-0">
-                      <h2 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
-                        {lang === 'te' ? 'సర్వీస్ కెప్టెన్ పోర్టల్' : 'Service Captain Portal'}
-                      </h2>
-                      <p className="text-[11px] text-slate-600 truncate">
-                        {lang === 'te'
-                          ? 'ఆటో ట్రాలీ • బిగ్ ట్రక్ • టెక్నీషియన్ • డెలివరీ బాయ్ (కొరియర్ / డెలివరీ)'
-                          : 'Auto Trolley • Big Truck • Technician • Delivery Boy (Courier / Delivery)'}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthTab('captain');
-                      setCaptainMode('register');
-                      setCaptainError('');
-                      setCaptainSuccessMsg('');
-                      scrollToAuthForm();
-                    }}
-                    className={`min-h-[46px] px-3 py-2 rounded-xl border-[1.5px] border-[#FACC15] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer tap-spring ${
-                      authTab === 'captain' && captainMode === 'register'
-                        ? 'bg-amber-50 text-slate-950 ring-2 ring-[#FACC15]/60'
-                        : 'bg-white text-slate-900 hover:bg-amber-50'
-                    }`}
-                  >
-                    <ShieldCheck className="w-4 h-4 text-[#2563EB] shrink-0" />
-                    <span>{lang === 'te' ? 'కెప్టెన్ రిజిస్టర్' : 'Captain Register'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthTab('captain');
-                      setCaptainMode('login');
-                      setCaptainError('');
-                      setCaptainSuccessMsg('');
-                      scrollToAuthForm();
-                    }}
-                    className={`min-h-[46px] px-3 py-2 rounded-xl border-[1.5px] border-[#0F172A] bg-[#0F172A] hover:bg-[#1E293B] text-[#FDE047] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer tap-spring ${
-                      authTab === 'captain' && captainMode === 'login'
-                        ? 'ring-2 ring-[#FACC15]/70'
-                        : ''
-                    }`}
-                  >
-                    <KeyRound className="w-4 h-4 shrink-0" />
-                    <span>{lang === 'te' ? 'కెప్టెన్ లాగిన్' : 'Captain Login'}</span>
-                  </button>
-                </div>
-              </section>
-            )}
-
-            {/* 1. Auto Trolley Bike Delivery Card */}
+            {/* 1. Bike Delivery Card */}
             <section
-              aria-label={lang === 'te' ? 'ఆటో ట్రాలీ బైక్ డెలివరీ' : 'Auto Trolley Bike Delivery'}
+              aria-label={lang === 'te' ? 'బైక్ డెలివరీ' : 'Bike Delivery'}
               className="rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 shadow-sm space-y-3.5"
             >
               <div className="flex items-center gap-2.5">
                 <Bike className="w-5 h-5 text-[#2563EB] shrink-0" strokeWidth={2.2} />
                 <h2 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
-                  {lang === 'te' ? 'ఆటో ట్రాలీ బైక్ డెలివరీ' : 'Auto Trolley Bike Delivery'}
+                  {lang === 'te' ? 'బైక్ డెలివరీ' : 'Bike Delivery'}
                 </h2>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedPartnerRole('rider_delivery');
+                    setSelectedPartnerRole('bike_delivery');
                     setAuthTab('register');
                     setForgotMode(false);
                     setAuthError('');
+                    setTechAuthError('');
                     scrollToAuthForm();
                   }}
                   className={`min-h-[48px] px-2.5 sm:px-3.5 py-2 rounded-xl border-[1.5px] border-[#2563EB] text-xs sm:text-sm font-bold leading-tight inline-flex items-center justify-center gap-1.5 text-center transition-all cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
-                    authTab === 'register' && selectedPartnerRole === 'rider_delivery'
+                    authTab === 'register' && selectedPartnerRole === 'bike_delivery'
                       ? 'bg-blue-50 text-[#1D4ED8] ring-2 ring-blue-300'
                       : 'bg-white text-slate-900 hover:bg-blue-50'
                   }`}
                 >
                   <KeyRound className="w-4 h-4 text-[#2563EB] shrink-0" strokeWidth={2.1} />
-                  <span>
-                    {lang === 'te'
-                      ? 'ఆటో ట్రాలీ బైక్ డెలివరీ రిజిస్టర్'
-                      : 'Auto Trolley Bike Delivery Register'}
-                  </span>
+                  <span>{lang === 'te' ? 'బైక్ డెలివరీ రిజిస్టర్' : 'Bike Delivery Register'}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedPartnerRole('rider_delivery');
+                    setSelectedPartnerRole('bike_delivery');
                     setAuthTab('login');
                     setForgotMode(false);
                     setAuthError('');
+                    setTechAuthError('');
                     scrollToAuthForm();
                   }}
                   className={`min-h-[48px] px-2.5 sm:px-3.5 py-2 rounded-xl border-[1.5px] border-[#2563EB] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs sm:text-sm font-bold leading-tight inline-flex items-center justify-center gap-1.5 text-center transition-all cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
-                    authTab === 'login' && selectedPartnerRole === 'rider_delivery'
+                    authTab === 'login' && selectedPartnerRole === 'bike_delivery'
                       ? 'ring-2 ring-blue-300 shadow-sm'
                       : ''
                   }`}
                 >
                   <KeyRound className="w-4 h-4 text-white shrink-0" strokeWidth={2.1} />
-                  <span>
-                    {lang === 'te'
-                      ? 'ఆటో ట్రాలీ బైక్ డెలివరీ లాగిన్'
-                      : 'Auto Trolley Bike Delivery Login'}
-                  </span>
+                  <span>{lang === 'te' ? 'బైక్ డెలివరీ లాగిన్' : 'Bike Delivery Login'}</span>
                 </button>
               </div>
             </section>
 
-            {/* 2. Technician Card */}
+            {/* 2. Auto Trolley Card */}
+            <section
+              aria-label={lang === 'te' ? 'ఆటో ట్రాలీ' : 'Auto Trolley'}
+              className="rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 shadow-sm space-y-3.5"
+            >
+              <div className="flex items-center gap-2.5">
+                <Truck className="w-5 h-5 text-[#0284C7] shrink-0" strokeWidth={2.2} />
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
+                  {lang === 'te' ? 'ఆటో ట్రాలీ' : 'Auto Trolley'}
+                </h2>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPartnerRole('auto_trolley');
+                    setAuthTab('register');
+                    setForgotMode(false);
+                    setAuthError('');
+                    setTechAuthError('');
+                    scrollToAuthForm();
+                  }}
+                  className={`min-h-[48px] px-2.5 sm:px-3.5 py-2 rounded-xl border-[1.5px] border-[#0284C7] text-xs sm:text-sm font-bold leading-tight inline-flex items-center justify-center gap-1.5 text-center transition-all cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                    authTab === 'register' && selectedPartnerRole === 'auto_trolley'
+                      ? 'bg-sky-50 text-[#0369A1] ring-2 ring-sky-300'
+                      : 'bg-white text-slate-900 hover:bg-sky-50'
+                  }`}
+                >
+                  <KeyRound className="w-4 h-4 text-[#0284C7] shrink-0" strokeWidth={2.1} />
+                  <span>{lang === 'te' ? 'ఆటో ట్రాలీ రిజిస్టర్' : 'Auto Trolley Register'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPartnerRole('auto_trolley');
+                    setAuthTab('login');
+                    setForgotMode(false);
+                    setAuthError('');
+                    setTechAuthError('');
+                    scrollToAuthForm();
+                  }}
+                  className={`min-h-[48px] px-2.5 sm:px-3.5 py-2 rounded-xl border-[1.5px] border-[#0284C7] bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs sm:text-sm font-bold leading-tight inline-flex items-center justify-center gap-1.5 text-center transition-all cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                    authTab === 'login' && selectedPartnerRole === 'auto_trolley'
+                      ? 'ring-2 ring-sky-300 shadow-sm'
+                      : ''
+                  }`}
+                >
+                  <KeyRound className="w-4 h-4 text-white shrink-0" strokeWidth={2.1} />
+                  <span>{lang === 'te' ? 'ఆటో ట్రాలీ లాగిన్' : 'Auto Trolley Login'}</span>
+                </button>
+              </div>
+            </section>
+
+            {/* 3. Truck Card */}
+            <section
+              aria-label={lang === 'te' ? 'ట్రక్' : 'Truck'}
+              className="rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 shadow-sm space-y-3.5"
+            >
+              <div className="flex items-center gap-2.5">
+                <Truck className="w-5 h-5 text-[#4338CA] shrink-0" strokeWidth={2.2} />
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
+                  {lang === 'te' ? 'ట్రక్' : 'Truck'}
+                </h2>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPartnerRole('truck');
+                    setAuthTab('register');
+                    setForgotMode(false);
+                    setAuthError('');
+                    setTechAuthError('');
+                    scrollToAuthForm();
+                  }}
+                  className={`min-h-[48px] px-2.5 sm:px-3.5 py-2 rounded-xl border-[1.5px] border-[#4338CA] text-xs sm:text-sm font-bold leading-tight inline-flex items-center justify-center gap-1.5 text-center transition-all cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+                    authTab === 'register' && selectedPartnerRole === 'truck'
+                      ? 'bg-indigo-50 text-[#3730A3] ring-2 ring-indigo-300'
+                      : 'bg-white text-slate-900 hover:bg-indigo-50'
+                  }`}
+                >
+                  <KeyRound className="w-4 h-4 text-[#4338CA] shrink-0" strokeWidth={2.1} />
+                  <span>{lang === 'te' ? 'ట్రక్ రిజిస్టర్' : 'Truck Register'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPartnerRole('truck');
+                    setAuthTab('login');
+                    setForgotMode(false);
+                    setAuthError('');
+                    setTechAuthError('');
+                    scrollToAuthForm();
+                  }}
+                  className={`min-h-[48px] px-2.5 sm:px-3.5 py-2 rounded-xl border-[1.5px] border-[#4338CA] bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs sm:text-sm font-bold leading-tight inline-flex items-center justify-center gap-1.5 text-center transition-all cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+                    authTab === 'login' && selectedPartnerRole === 'truck'
+                      ? 'ring-2 ring-indigo-300 shadow-sm'
+                      : ''
+                  }`}
+                >
+                  <KeyRound className="w-4 h-4 text-white shrink-0" strokeWidth={2.1} />
+                  <span>{lang === 'te' ? 'ట్రక్ లాగిన్' : 'Truck Login'}</span>
+                </button>
+              </div>
+            </section>
+
+            {/* 4. Technician Card */}
             <section
               aria-label={lang === 'te' ? 'టెక్నీషియన్' : 'Technician'}
               className="rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 shadow-sm space-y-3.5"
@@ -3480,7 +3417,7 @@ export function PartnerPortalView({
               </div>
             </section>
 
-            {/* 3. Courier Boy Card */}
+            {/* 5. Courier Boy Card */}
             <section
               aria-label={lang === 'te' ? 'కొరియర్ బాయ్' : 'Courier Boy'}
               className="rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 shadow-sm space-y-3.5"
@@ -3540,264 +3477,7 @@ export function PartnerPortalView({
           </div>
 
           <div ref={authFormContainerRef}>
-          {authTab === null ? null : authTab === 'captain' ? (
-            <div className="max-w-lg mx-auto bento-card p-6 sm:p-7 space-y-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <BrandLogo className="w-12 h-12 ring-2 ring-[#FACC15]/70 shadow-xs shrink-0" />
-                  <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">
-                      {lang === 'te' ? 'సర్వీస్ కెప్టెన్ పోర్టల్' : 'Service Captain Portal'}
-                    </h2>
-                    <p className="text-xs font-semibold text-[#0284C7] mt-0.5 truncate">
-                      {lang === 'te' ? resolvedCaptainDisplay.labelTe : resolvedCaptainDisplay.labelEn}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthTab(null);
-                    setCaptainError('');
-                    setCaptainSuccessMsg('');
-                  }}
-                  aria-label={lang === 'te' ? 'ఫారమ్ మూసివేయండి' : 'Close form'}
-                  className="min-w-[40px] min-h-[40px] rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 inline-flex items-center justify-center shrink-0 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="space-y-2.5">
-                <p className="text-xs font-bold text-slate-700">
-                  {lang === 'te' ? 'కెప్టెన్ రకాన్ని ఎంచుకోండి' : 'Choose Captain Type'}
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  {CAPTAIN_TYPE_OPTIONS.map((option) => {
-                    const isActive = option.id === selectedCaptainTypeId;
-                    const Icon =
-                      option.vehicleCategory === 'trolley' || option.vehicleCategory === 'truck'
-                        ? Truck
-                        : option.vehicleCategory === 'technician'
-                          ? Wrench
-                          : Bike;
-                    return (
-                      <button
-                        key={option.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedCaptainTypeId(option.id);
-                          setCaptainError('');
-                        }}
-                        className={`min-h-[54px] px-2.5 py-2 rounded-xl border text-[11px] sm:text-xs font-bold flex flex-col items-center justify-center gap-1 text-center leading-tight transition-all cursor-pointer tap-spring ${
-                          isActive
-                            ? 'bg-[#0F172A] border-[#FACC15] text-[#FDE047] shadow-xs ring-2 ring-[#FACC15]/40'
-                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                        }`}
-                      >
-                        <Icon className="w-4 h-4 shrink-0" />
-                        <span>{lang === 'te' ? option.badgeTe : option.badgeEn}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {selectedCaptainTypeId === 'delivery_bike' && captainMode === 'register' && (
-                  <div className="rounded-xl bg-sky-50/70 border border-sky-200 p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-slate-800">
-                        {lang === 'te'
-                          ? 'డెలివరీ ఆప్షన్లు (ఒకటి లేదా రెండూ ఎంచుకోండి)'
-                          : 'Delivery Options (select one or both)'}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedDeliveryWorkOptions(['courier', 'delivery'])}
-                        className={`text-[11px] font-bold px-2 py-0.5 rounded-md border transition-colors cursor-pointer ${
-                          selectedDeliveryWorkOptions.length === 2
-                            ? 'bg-[#0284C7] border-[#0284C7] text-white'
-                            : 'bg-white border-sky-300 text-[#0284C7] hover:bg-sky-100'
-                        }`}
-                      >
-                        {lang === 'te' ? 'రెండూ' : 'Both'}
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      {DELIVERY_WORK_OPTIONS.map((workOpt) => {
-                        const checked = selectedDeliveryWorkOptions.includes(workOpt.id);
-                        return (
-                          <button
-                            key={workOpt.id}
-                            type="button"
-                            aria-pressed={checked}
-                            onClick={() => toggleDeliveryWorkOption(workOpt.id)}
-                            className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer tap-spring ${
-                              checked
-                                ? 'bg-[#0284C7] border-[#0284C7] text-white shadow-xs'
-                                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                            }`}
-                          >
-                            {checked && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
-                            <span>{lang === 'te' ? workOpt.labelTe : workOpt.labelEn}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                <p className="text-[11px] text-slate-500">
-                  {selectedCaptainOption.requiresVehicleDocs
-                    ? lang === 'te'
-                      ? 'వాహన నంబర్ మరియు డాక్యుమెంట్ వివరాలు అవసరం.'
-                      : 'Vehicle number and vehicle documents are required for this category.'
-                    : lang === 'te'
-                      ? 'వాహన డాక్యుమెంట్లు అవసరం లేదు — మీ స్కిల్ / ఐడి నంబర్ నమోదు చేయండి.'
-                      : 'No vehicle documents required — enter your Skill / ID number.'}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCaptainMode('register');
-                    setCaptainError('');
-                    setCaptainSuccessMsg('');
-                  }}
-                  className={`min-h-[40px] rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
-                    captainMode === 'register'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {lang === 'te' ? 'కొత్త రిజిస్ట్రేషన్' : 'Register'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCaptainMode('login');
-                    setCaptainError('');
-                    setCaptainSuccessMsg('');
-                  }}
-                  className={`min-h-[40px] rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
-                    captainMode === 'login'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {lang === 'te' ? 'కెప్టెన్ లాగిన్' : 'Sign In'}
-                </button>
-              </div>
-
-              {captainError && (
-                <div
-                  role="alert"
-                  className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-start gap-2"
-                >
-                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  <span>{captainError}</span>
-                </div>
-              )}
-
-              {captainSuccessMsg && (
-                <div
-                  role="status"
-                  className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900 flex items-start gap-2"
-                >
-                  <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-                  <span>{captainSuccessMsg}</span>
-                </div>
-              )}
-
-              <form onSubmit={(e) => void handleCaptainFormSubmit(e)} className="space-y-3.5">
-                {captainMode === 'register' && (
-                  <div>
-                    <label
-                      htmlFor="captain-full-name"
-                      className="block text-xs font-bold text-slate-700 mb-1"
-                    >
-                      {lang === 'te' ? 'పూర్తి పేరు' : 'Full Name'}
-                    </label>
-                    <input
-                      id="captain-full-name"
-                      type="text"
-                      required
-                      maxLength={100}
-                      value={captainName}
-                      onChange={(e) => setCaptainName(e.target.value)}
-                      placeholder={lang === 'te' ? 'మీ పూర్తి పేరు' : 'Enter your full name'}
-                      className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                    />
-                  </div>
-                )}
-
-                <div>
-                  <label
-                    htmlFor="captain-phone"
-                    className="block text-xs font-bold text-slate-700 mb-1"
-                  >
-                    {lang === 'te' ? 'మొబైల్ నంబర్ (10 అంకెలు)' : 'Mobile Number (10 digits)'}
-                  </label>
-                  <input
-                    id="captain-phone"
-                    type="tel"
-                    inputMode="numeric"
-                    required
-                    maxLength={10}
-                    value={captainPhone}
-                    onChange={(e) => setCaptainPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                    placeholder="9876543210"
-                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300 bg-white text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="captain-vehicle-no"
-                    className="block text-xs font-bold text-slate-700 mb-1"
-                  >
-                    {selectedCaptainOption.requiresVehicleDocs
-                      ? lang === 'te'
-                        ? 'వాహన నంబర్'
-                        : 'Vehicle Number'
-                      : lang === 'te'
-                        ? 'స్కిల్ / ఐడి నంబర్'
-                        : 'Skill / ID Number'}
-                  </label>
-                  <input
-                    id="captain-vehicle-no"
-                    type="text"
-                    required
-                    maxLength={30}
-                    value={captainVehicleNo}
-                    onChange={(e) => setCaptainVehicleNo(e.target.value.toUpperCase())}
-                    placeholder={
-                      selectedCaptainOption.requiresVehicleDocs ? 'TS 09 AB 1234' : 'TECH-101'
-                    }
-                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300 bg-white text-sm font-mono uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isSubmittingPartner}
-                  className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] disabled:bg-slate-400 text-[#FDE047] text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer tap-spring"
-                >
-                  {isSubmittingPartner && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>
-                    {captainMode === 'register'
-                      ? lang === 'te'
-                        ? `${resolvedCaptainDisplay.badgeTe} గా రిజిస్టర్ చేయండి`
-                        : `Register as ${resolvedCaptainDisplay.labelEn}`
-                      : lang === 'te'
-                        ? 'కెప్టెన్ డ్యాష్‌బోర్డ్ లాగిన్'
-                        : 'Sign In as Service Captain'}
-                  </span>
-                </button>
-              </form>
-            </div>
-          ) : authTab === 'tech_register' || authTab === 'tech_login' ? (
+          {authTab === null ? null : authTab === 'tech_register' || authTab === 'tech_login' ? (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
               <section
                 aria-label={lang === 'te' ? 'టెక్నీషియన్ రిజిస్ట్రేషన్' : 'Technician Registration'}
@@ -4057,7 +3737,13 @@ export function PartnerPortalView({
                     </p>
                     <p
                       className={`text-xs font-bold ${
-                        selectedPartnerRole === 'courier_boy' ? 'text-[#0E7490]' : 'text-[#1D6FB8]'
+                        selectedPartnerRole === 'courier_boy'
+                          ? 'text-[#0E7490]'
+                          : selectedPartnerRole === 'auto_trolley'
+                            ? 'text-[#0284C7]'
+                            : selectedPartnerRole === 'truck'
+                              ? 'text-[#4338CA]'
+                              : 'text-[#1D6FB8]'
                       }`}
                     >
                       {selectedPartnerRole === 'courier_boy'
@@ -4068,13 +3754,29 @@ export function PartnerPortalView({
                           : authTab === 'register'
                             ? 'Courier Boy Registration'
                             : 'Courier Boy Login'
-                        : lang === 'te'
-                          ? authTab === 'register'
-                            ? 'ఆటో ట్రాలీ బైక్ డెలివరీ రిజిస్ట్రేషన్'
-                            : 'ఆటో ట్రాలీ బైక్ డెలివరీ లాగిన్'
-                          : authTab === 'register'
-                            ? 'Auto Trolley Bike Delivery Registration'
-                            : 'Auto Trolley Bike Delivery Login'}
+                        : selectedPartnerRole === 'auto_trolley'
+                          ? lang === 'te'
+                            ? authTab === 'register'
+                              ? 'ఆటో ట్రాలీ రిజిస్ట్రేషన్'
+                              : 'ఆటో ట్రాలీ లాగిన్'
+                            : authTab === 'register'
+                              ? 'Auto Trolley Registration'
+                              : 'Auto Trolley Login'
+                          : selectedPartnerRole === 'truck'
+                            ? lang === 'te'
+                              ? authTab === 'register'
+                                ? 'ట్రక్ రిజిస్ట్రేషన్'
+                                : 'ట్రక్ లాగిన్'
+                              : authTab === 'register'
+                                ? 'Truck Registration'
+                                : 'Truck Login'
+                            : lang === 'te'
+                              ? authTab === 'register'
+                                ? 'బైక్ డెలివరీ రిజిస్ట్రేషన్'
+                                : 'బైక్ డెలివరీ లాగిన్'
+                              : authTab === 'register'
+                                ? 'Bike Delivery Registration'
+                                : 'Bike Delivery Login'}
                     </p>
                   </div>
                 </div>
@@ -4332,7 +4034,11 @@ export function PartnerPortalView({
                       className={`w-full min-h-[46px] px-5 py-2.5 rounded-xl disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer ${
                         selectedPartnerRole === 'courier_boy'
                           ? 'bg-[#0E7490] hover:bg-[#155E75]'
-                          : 'bg-[#1D6FB8] hover:bg-[#1557b0]'
+                          : selectedPartnerRole === 'auto_trolley'
+                            ? 'bg-[#0284C7] hover:bg-[#0369A1]'
+                            : selectedPartnerRole === 'truck'
+                              ? 'bg-[#4338CA] hover:bg-[#3730A3]'
+                              : 'bg-[#1D6FB8] hover:bg-[#1557b0]'
                       }`}
                     >
                       {t.partnerLoginBtn}
@@ -4357,14 +4063,26 @@ export function PartnerPortalView({
                           ? lang === 'te'
                             ? 'కొరియర్ బాయ్ (Courier Boy)'
                             : 'Courier Boy'
-                          : lang === 'te'
-                            ? 'ఆటో ట్రాలీ బైక్ డెలివరీ (Auto Trolley Bike Delivery)'
-                            : 'Auto Trolley Bike Delivery'
+                          : selectedPartnerRole === 'auto_trolley'
+                            ? lang === 'te'
+                              ? 'ఆటో ట్రాలీ (Auto Trolley)'
+                              : 'Auto Trolley'
+                            : selectedPartnerRole === 'truck'
+                              ? lang === 'te'
+                                ? 'ట్రక్ (Truck)'
+                                : 'Truck'
+                              : lang === 'te'
+                                ? 'బైక్ డెలివరీ (Bike Delivery)'
+                                : 'Bike Delivery'
                       }
                       className={`w-full h-11 px-3.5 rounded-xl border text-sm font-bold cursor-default focus:outline-none ${
                         selectedPartnerRole === 'courier_boy'
                           ? 'bg-cyan-50/70 border-cyan-200 text-[#0E7490]'
-                          : 'bg-blue-50/70 border-blue-200 text-[#1D4ED8]'
+                          : selectedPartnerRole === 'auto_trolley'
+                            ? 'bg-sky-50/70 border-sky-200 text-[#0369A1]'
+                            : selectedPartnerRole === 'truck'
+                              ? 'bg-indigo-50/70 border-indigo-200 text-[#3730A3]'
+                              : 'bg-blue-50/70 border-blue-200 text-[#1D4ED8]'
                       }`}
                     />
                   </div>
@@ -4430,7 +4148,15 @@ export function PartnerPortalView({
                       htmlFor="partner-reg-bike"
                       className="block text-xs font-bold text-slate-700 mb-1.5"
                     >
-                      {t.partnerBikeLabel}
+                      {selectedPartnerRole === 'auto_trolley'
+                        ? lang === 'te'
+                          ? 'ఆటో ట్రాలీ వాహన నంబర్'
+                          : 'Auto Trolley Vehicle Number'
+                        : selectedPartnerRole === 'truck'
+                          ? lang === 'te'
+                            ? 'ట్రక్ వాహన నంబర్'
+                            : 'Truck Vehicle Number'
+                          : t.partnerBikeLabel}
                     </label>
                     <input
                       id="partner-reg-bike"
@@ -4694,7 +4420,11 @@ export function PartnerPortalView({
                     className={`w-full min-h-[46px] px-5 py-2.5 rounded-xl disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer ${
                       selectedPartnerRole === 'courier_boy'
                         ? 'bg-[#0E7490] hover:bg-[#155E75]'
-                        : 'bg-[#1D6FB8] hover:bg-[#1557b0]'
+                        : selectedPartnerRole === 'auto_trolley'
+                          ? 'bg-[#0284C7] hover:bg-[#0369A1]'
+                          : selectedPartnerRole === 'truck'
+                            ? 'bg-[#4338CA] hover:bg-[#3730A3]'
+                            : 'bg-[#1D6FB8] hover:bg-[#1557b0]'
                     }`}
                   >
                     {isSubmittingPartner

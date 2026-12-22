@@ -8,6 +8,11 @@ import {SpotCourierMapSection} from './SpotCourierMapSection';
 interface SpotCourierModalProps {
   isOpen: boolean;
   lang: Lang;
+  initialCourierMode?: CourierMode;
+  initialPickupLabel?: string;
+  initialDropLabel?: string;
+  initialPickupCoord?: Coord;
+  initialDropCoord?: Coord;
   onClose: () => void;
   onNotify?: (message: string) => void;
   onBookCourierRoute: (route: {
@@ -25,6 +30,11 @@ interface SpotCourierModalProps {
 export function SpotCourierModal({
   isOpen,
   lang,
+  initialCourierMode = 'SpotDelivery',
+  initialPickupLabel,
+  initialDropLabel,
+  initialPickupCoord,
+  initialDropCoord,
   onClose,
   onNotify,
   onBookCourierRoute,
@@ -64,9 +74,13 @@ export function SpotCourierModal({
             <BrandLogo className="w-11 h-11 p-0.5 shadow-[0_8px_18px_-4px_rgba(37,99,235,0.65)]" />
             <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-white truncate">
-                {lang === 'te'
-                  ? 'S Spot Courier · ఇన్‌స్టంట్ స్పాట్ డెలివరీ'
-                  : 'S Spot Courier - sspartcourier.online'}
+                {initialCourierMode === 'SameDayDelivery'
+                  ? lang === 'te'
+                    ? 'S Spot Courier · సేమ్ డే డెలివరీ'
+                    : 'S Spot Courier · Same Day Delivery'
+                  : lang === 'te'
+                    ? 'S Spot Courier · ఇన్‌స్టంట్ స్పాట్ డెలివరీ'
+                    : 'S Spot Courier - sspartcourier.online'}
               </h2>
               <p className="text-[11px] sm:text-xs text-slate-300 mt-0.5 truncate">
                 {lang === 'te'
@@ -89,6 +103,11 @@ export function SpotCourierModal({
         <div className="flex-1 overflow-y-auto p-3.5 sm:p-5">
           <SpotCourierMapSection
             lang={lang}
+            initialCourierMode={initialCourierMode}
+            initialPickupLabel={initialPickupLabel}
+            initialDropLabel={initialDropLabel}
+            initialPickupCoord={initialPickupCoord}
+            initialDropCoord={initialDropCoord}
             onNotify={onNotify}
             onBookCourierRoute={onBookCourierRoute}
           />

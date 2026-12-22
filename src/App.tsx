@@ -21,9 +21,11 @@ import {AppInfoRatesModal} from './components/AppInfoRatesModal';
 import {BookingModal, type BookingFormConfirmPayload} from './components/BookingModal';
 import {BrandLogo} from './components/BrandLogo';
 import {CareAdminView} from './components/CareAdminView';
+import {CourierModeChooserModal} from './components/CourierModeChooserModal';
 import {CustomerLoginModal} from './components/CustomerLoginModal';
 import {DraggableOnlineLogo} from './components/DraggableOnlineLogo';
 import {HomeView} from './components/HomeView';
+import {InstantCourierCardModal} from './components/InstantCourierCardModal';
 import {LiveTrackingModal} from './components/LiveTrackingModal';
 import {MenuModal} from './components/MenuModal';
 import {MyBookingsView} from './components/MyBookingsView';
@@ -98,6 +100,7 @@ import {
   syncCustomerDirectory,
   updateDoc,
   uploadKycDocument,
+  type PartnerKycDocKind,
   where,
   writeBatch,
 } from './firebase';
@@ -139,7 +142,8 @@ import {
 import {onAuthStateChanged} from 'firebase/auth';
 import {isVerifiedAdminFirebaseUser, signOutAdminGoogle} from './utils/adminAuth';
 import {hashPartnerPassword, verifyPartnerPassword} from './utils/crypto';
-import type {PreparedKycDocument} from './utils/imageCompress';
+import {prepareKycDocument, type PreparedKycDocument} from './utils/imageCompress';
+import type {DocKey} from './components/AdminCaptainDocVerifier';
 import {
   getCanonicalPathForView,
   normalizePathname,
@@ -312,7 +316,17 @@ export function App() {
     'idle' | 'acquiring' | 'active' | 'denied' | 'unsupported'
   >('idle');
 
+  const [showCourierModeChooser, setShowCourierModeChooser] = useState(false);
+  const [showInstantCourierModal, setShowInstantCourierModal] = useState(false);
   const [showSpotCourierModal, setShowSpotCourierModal] = useState(false);
+  const [spotCourierInitialMode, setSpotCourierInitialMode] =
+    useState<CourierMode>('SpotDelivery');
+  const [spotCourierInitialRoute, setSpotCourierInitialRoute] = useState<{
+    pickupLabel: string;
+    dropLabel: string;
+    pickupCoord: Coord;
+    dropCoord: Coord;
+  } | null>(null);
   const [showMenuModal, setShowMenuModal] = useState(false);
   const [showAppInfoRates, setShowAppInfoRates] = useState(false);
   const [showPartnerPortalChooser, setShowPartnerPortalChooser] = useState(false);
@@ -350,6 +364,7 @@ export function App() {
     tab: PartnerAuthPortalTab;
     nonce: number;
     captainTypeId?: CaptainTypeId;
+    partnerRole?: 'bike_delivery' | 'auto_trolley' | 'truck' | 'technician' | 'courier_boy';
   } | null>(null);
   const [bookingPrefill, setBookingPrefill] = useState<BookingModalPrefill | null>(null);
   const [pendingLoginBooking, setPendingLoginBooking] = useState<BookingModalPrefill | null>(null);
@@ -1345,6 +1360,8 @@ export function App() {
 
   const requestOpenBooking = useCallback(
     (prefill: BookingModalPrefill) => {
+      setShowCourierModeChooser(false);
+      setShowInstantCourierModal(false);
       setShowSpotCourierModal(false);
       setShowMenuModal(false);
       if (!loggedInPhone) {
@@ -3604,6 +3621,130 @@ export function App() {
     showToast(t.partnerStatusUpdatedToast);
   };
 
+  const handleAdminUploadCaptainDoc = async (
+    captainId: string,
+    docKey: DocKey,
+    file: File
+  ) => {
+    const keyMap: Record<
+      DocKey,
+      {
+        kycKind: PartnerKycDocKind;
+        docField:
+          | 'aadhaarDoc'
+          | 'licenseDoc'
+          | 'rcDoc'
+          | 'insuranceDoc'
+          | 'fitnessDoc'
+          | 'vehiclePhotoDoc'
+          | 'selfiePhotoDoc';
+        typeField:
+          | 'aadhaarDocType'
+          | 'licenseDocType'
+          | 'rcDocType'
+          | 'insuranceDocType'
+          | 'fitnessDocType'
+          | 'vehiclePhotoDocType'
+          | 'selfiePhotoDocType';
+        imagesOnly?: boolean;
+      }
+    > = {
+      aadhaar: {kycKind: 'aadhaar', docField: 'aadhaarDoc', typeField: 'aadhaarDocType'},
+      drivingLicense: {kycKind: 'license', docField: 'licenseDoc', typeField: 'licenseDocType'},
+      rc: {kycKind: 'rc', docField: 'rcDoc', typeField: 'rcDocType'},
+      insurance: {kycKind: 'insurance', docField: 'insuranceDoc', typeField: 'insuranceDocType'},
+      fitness: {kycKind: 'fitness', docField: 'fitnessDoc', typeField: 'fitnessDocType'},
+      vehiclePhoto: {
+        kycKind: 'vehiclePhoto',
+        docField: 'vehiclePhotoDoc',
+        typeField: 'vehiclePhotoDocType',
+        imagesOnly: true,
+      },
+      selfie: {
+        kycKind: 'selfiePhoto',
+        docField: 'selfiePhotoDoc',
+        typeField: 'selfiePhotoDocType',
+        imagesOnly: true,
+      },
+    };
+    const mapping = keyMap[docKey];
+    const partnerTarget = partners.find((p) => p.uid === captainId || p.docId === captainId);
+    const techTarget = !partnerTarget
+      ? technicians.find((tech) => tech.uid === captainId || tech.docId === captainId)
+      : undefined;
+    const target = partnerTarget ?? techTarget;
+    if (!target || !target.docId) {
+      showToast(
+        lang === 'te' ? 'కెప్టెన్ రికార్డు దొరకలేదు.' : 'Captain record not found.'
+      );
+      return;
+    }
+    const isTech = Boolean(techTarget);
+    if (isTech && docKey !== 'aadhaar' && docKey !== 'drivingLicense') {
+      showToast(
+        lang === 'te'
+          ? 'టెక్నీషియన్లకు ఆధార్ మరియు లైసెన్స్ మాత్రమే అప్‌లోడ్ చేయవచ్చు.'
+          : 'Only Aadhaar and Driving License are supported for technicians.'
+      );
+      return;
+    }
+    try {
+      const prepared = await prepareKycDocument(file, {imagesOnly: mapping.imagesOnly});
+      const uploaded = await uploadKycDocument(
+        isTech ? 'technicians' : 'partners',
+        target.uid,
+        mapping.kycKind,
+        prepared
+      );
+      const collectionName = isTech ? SSPART_TECHNICIANS_COLLECTION : SSPART_PARTNERS_COLLECTION;
+      await updateDoc(doc(db, collectionName, target.docId), {
+        [mapping.docField]: uploaded.url,
+        [mapping.typeField]: uploaded.docType,
+        updatedAt: serverTimestamp(),
+      });
+      if (isTech) {
+        setTechnicians((prev) =>
+          prev.map((tech) =>
+            tech.uid === target.uid || tech.docId === target.docId
+              ? {
+                  ...tech,
+                  [mapping.docField]: uploaded.url,
+                  [mapping.typeField]: uploaded.docType,
+                }
+              : tech
+          )
+        );
+      } else {
+        setPartners((prev) =>
+          prev.map((p) =>
+            p.uid === target.uid || p.docId === target.docId
+              ? {
+                  ...p,
+                  [mapping.docField]: uploaded.url,
+                  [mapping.typeField]: uploaded.docType,
+                }
+              : p
+          )
+        );
+      }
+      playSoundEffect('success');
+      showToast(
+        lang === 'te'
+          ? 'డాక్యుమెంట్ విజయవంతంగా అప్‌డేట్ అయింది!'
+          : 'Document updated successfully!'
+      );
+    } catch (err) {
+      console.error('Admin document upload error:', err);
+      const message =
+        err instanceof Error
+          ? err.message
+          : lang === 'te'
+            ? 'డాక్యుమెంట్ అప్‌లోడ్ విఫలమైంది.'
+            : 'Document upload failed.';
+      showToast(message);
+    }
+  };
+
   const handleUpdateServiceCaptainStatus = async (
     uidOrDocId: string,
     status: 'approved' | 'rejected'
@@ -3728,16 +3869,16 @@ export function App() {
         </div>
       )}
 
-      <header className="sticky top-0 z-40 glass-header w-full max-w-full overflow-x-clip">
-        <div className="max-w-6xl w-full min-w-0 mx-auto px-3.5 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2.5">
+      <header className="sticky top-0 z-50 bg-[#0B1120] glass-header isolate w-full max-w-full overflow-x-clip">
+        <div className="max-w-6xl w-full min-w-0 mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
           {isDeliveryPortal ? (
-            <div className="flex items-center gap-2.5 min-w-0 text-left">
-              <BrandLogo className="w-9 h-9 sm:w-10 sm:h-10 ring-1 ring-[#FACC15]/55 shadow-sm" />
+            <div className="flex items-center gap-2 min-w-0 text-left">
+              <BrandLogo className="w-8 h-8 sm:w-10 sm:h-10 ring-1 ring-[#FACC15]/55 shadow-sm shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">
+                <p className="text-xs sm:text-base font-extrabold tracking-tight text-white truncate">
                   {t.brand}
                 </p>
-                <p className="text-[11px] font-bold text-[#FACC15] truncate">
+                <p className="text-[10px] sm:text-[11px] font-bold text-[#FACC15] truncate">
                   {t.partnerPortalTitle}
                 </p>
               </div>
@@ -3748,7 +3889,7 @@ export function App() {
               onClick={() => setView('customer')}
               className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer tap-spring"
             >
-              <BrandLogo className="w-9 h-9 sm:w-10 sm:h-10 ring-1 ring-[#FACC15]/55 shadow-sm" />
+              <BrandLogo className="w-9 h-9 sm:w-10 sm:h-10 ring-1 ring-[#FACC15]/55 shadow-sm shrink-0" />
               <div className="min-w-0">
                 <p className="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">
                   {t.brand}
@@ -3823,19 +3964,19 @@ export function App() {
             </nav>
           )}
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={handleToggleLanguage}
               aria-label={lang === 'te' ? 'Switch language to English' : 'భాషను తెలుగులోకి మార్చండి'}
               title={lang === 'te' ? 'Switch to English' : 'తెలుగులోకి మార్చండి'}
-              className={`min-h-[40px] px-3.5 sm:px-4 py-1.5 rounded-full text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
+              className={`min-h-[36px] sm:min-h-[40px] px-2.5 sm:px-4 py-1.5 rounded-full text-white text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
                 lang === 'te'
                   ? 'bg-gradient-to-r from-[#FF6B00] via-[#F97316] to-[#E11D48] shadow-[0_6px_18px_-4px_rgba(249,115,22,0.65)] ring-2 ring-orange-300/75 focus-visible:ring-orange-500'
                   : 'bg-gradient-to-r from-[#2563EB] via-[#0EA5E9] to-[#10B981] shadow-[0_6px_18px_-4px_rgba(14,165,233,0.65)] ring-2 ring-sky-300/75 focus-visible:ring-sky-500'
               }`}
             >
-              <Languages className="w-4 h-4 shrink-0" strokeWidth={2.3} aria-hidden="true" />
+              <Languages className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" strokeWidth={2.3} aria-hidden="true" />
               <span className="flex items-center gap-1 tracking-tight">
                 <span className={lang === 'te' ? 'underline decoration-2 underline-offset-2' : 'opacity-85'}>
                   తెలుగు
@@ -3853,9 +3994,9 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setView('customer')}
-                className="min-h-[38px] px-3 py-1.5 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer tap-spring"
+                className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-[11px] sm:text-xs font-bold text-white inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer tap-spring whitespace-nowrap"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
                 <span>{t.backToCustomer}</span>
               </button>
             ) : (
@@ -3925,7 +4066,7 @@ export function App() {
                 spotBikeRideEnabled={spotBikeRideEnabled}
                 rateCard={rateCard}
                 onSelectService={handleSelectService}
-                onOpenCourierFlow={() => setShowSpotCourierModal(true)}
+                onOpenCourierFlow={() => setShowCourierModeChooser(true)}
                 onOpenTechnicians={() => setView('technicians')}
                 onOpenAppInfoRates={() => setShowAppInfoRates(true)}
                 onOpenMenuModal={() => setShowMenuModal(true)}
@@ -4032,6 +4173,7 @@ export function App() {
                     onUpdateServiceCaptainStatus={(uid, status) =>
                       void handleUpdateServiceCaptainStatus(uid, status)
                     }
+                    onAdminUploadCaptainDoc={handleAdminUploadCaptainDoc}
                     onOpenTechRegister={() => {
                       setPartnerAuthTabRequest({tab: 'tech_register', nonce: Date.now()});
                       setView('partner');
@@ -4233,9 +4375,18 @@ export function App() {
             isOpen={showPartnerPortalChooser}
             lang={lang}
             onClose={() => setShowPartnerPortalChooser(false)}
-            onSelectDeliveryRegistration={() => {
+            onSelectDeliveryRegistration={(captainTypeId) => {
               setShowPartnerPortalChooser(false);
-              setPartnerAuthTabRequest({tab: 'register', nonce: Date.now()});
+              setPartnerAuthTabRequest({tab: 'register', nonce: Date.now(), captainTypeId});
+              setView('partner');
+            }}
+            onSelectCourierRegistration={() => {
+              setShowPartnerPortalChooser(false);
+              setPartnerAuthTabRequest({
+                tab: 'register',
+                nonce: Date.now(),
+                partnerRole: 'courier_boy',
+              });
               setView('partner');
             }}
             onSelectTechnicianRegistration={() => {
@@ -4260,9 +4411,44 @@ export function App() {
             }}
           />
 
+          <CourierModeChooserModal
+            isOpen={showCourierModeChooser}
+            lang={lang}
+            onClose={() => setShowCourierModeChooser(false)}
+            onSelectInstant={() => {
+              setShowCourierModeChooser(false);
+              setShowInstantCourierModal(true);
+            }}
+            onSelectSameDay={() => {
+              setShowCourierModeChooser(false);
+              setSpotCourierInitialRoute(null);
+              setSpotCourierInitialMode('SameDayDelivery');
+              setShowSpotCourierModal(true);
+            }}
+          />
+
+          <InstantCourierCardModal
+            isOpen={showInstantCourierModal}
+            lang={lang}
+            onClose={() => setShowInstantCourierModal(false)}
+            onNotify={showToast}
+            onOpenMapView={(route) => {
+              setShowInstantCourierModal(false);
+              setSpotCourierInitialRoute(route);
+              setSpotCourierInitialMode('SpotDelivery');
+              setShowSpotCourierModal(true);
+            }}
+            onConfirmInstantRoute={handleBookCourierRoute}
+          />
+
           <SpotCourierModal
             isOpen={showSpotCourierModal}
             lang={lang}
+            initialCourierMode={spotCourierInitialMode}
+            initialPickupLabel={spotCourierInitialRoute?.pickupLabel}
+            initialDropLabel={spotCourierInitialRoute?.dropLabel}
+            initialPickupCoord={spotCourierInitialRoute?.pickupCoord}
+            initialDropCoord={spotCourierInitialRoute?.dropCoord}
             onClose={() => setShowSpotCourierModal(false)}
             onNotify={showToast}
             onBookCourierRoute={handleBookCourierRoute}
