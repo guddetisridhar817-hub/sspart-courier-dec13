@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react';
-import {Check, CreditCard, Crosshair, Info, LoaderCircle, MapPin, QrCode, ShieldCheck, X} from 'lucide-react';
+import {Check, CreditCard, Crosshair, Info, LoaderCircle, MapPin, QrCode, ShieldAlert, ShieldCheck, X} from 'lucide-react';
 import {
   calculateBikeRideFare,
   calculateCourierFare,
@@ -89,6 +89,8 @@ export function BookingModal({
   const [techPayMethod, setTechPayMethod] = useState<'online' | 'cash'>('cash');
   const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[0]?.id ?? 'now');
   const [notes, setNotes] = useState('');
+  const [parcelSafetyAccepted, setParcelSafetyAccepted] = useState(false);
+  const [parcelDeclarationError, setParcelDeclarationError] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [livePickupCoord, setLivePickupCoord] = useState<Coord | null>(null);
   const [gpsStatus, setGpsStatus] = useState('');
@@ -228,6 +230,8 @@ export function BookingModal({
     setTechPayMethod('cash');
     setTimeSlot(TIME_SLOTS[0]?.id ?? 'now');
     setNotes(initialNotes || '');
+    setParcelSafetyAccepted(false);
+    setParcelDeclarationError(false);
     setErrorMsg('');
     setLivePickupCoord(initialPickupCoord ?? null);
     setGpsStatus('');
@@ -287,6 +291,11 @@ export function BookingModal({
   );
   const isCourier = service.type === 'courier';
   const isBikeRide = service.id === 'spot_bike_ride';
+  const requiresParcelSafetyDeclaration =
+    isCourier &&
+    !isBikeRide &&
+    service.id === 'courier' &&
+    (courierMode === 'SameDayDelivery' || courierMode === 'Courier');
   const parsedDist = Number(distanceInput);
   const effectiveDistKm =
     distanceInput.trim() !== '' && !Number.isNaN(parsedDist) && parsedDist > 0
@@ -307,11 +316,14 @@ export function BookingModal({
     phoneDigitsCount >= 10 &&
     dropLocality.trim().length > 0 &&
     (!isCourier || pickupLocality.trim().length > 0);
-  const step3Ready = step1Done && step2Done && Boolean(timeSlot);
+  const declarationSatisfied = !requiresParcelSafetyDeclaration || parcelSafetyAccepted;
+  const step3Ready = step1Done && step2Done && Boolean(timeSlot) && declarationSatisfied;
   const progressPercent = step3Ready
     ? 100
     : step2Done
-      ? 72
+      ? requiresParcelSafetyDeclaration && !parcelSafetyAccepted
+        ? 85
+        : 72
       : customerName.trim().length > 0 || phoneDigitsCount >= 10 || dropLocality.trim().length > 0
         ? 52
         : 34;
@@ -328,6 +340,18 @@ export function BookingModal({
       setErrorMsg(t.validationError);
       return;
     }
+
+    if (requiresParcelSafetyDeclaration && !parcelSafetyAccepted) {
+      setParcelDeclarationError(true);
+      setErrorMsg(
+        lang === 'te'
+          ? 'కొనసాగించడానికి దయచేసి నిషేధిత & పరిమిత వస్తువుల డిక్లరేషన్‌ను అంగీకరించి టిక్ చేయండి.'
+          : 'Please tick and accept the Prohibited & Restricted Items Declaration before proceeding.'
+      );
+      return;
+    }
+    setParcelDeclarationError(false);
+    setErrorMsg('');
 
     const cleanPickup = pickupLocality.trim();
     const cleanDrop = dropLocality.trim();
@@ -519,7 +543,15 @@ export function BookingModal({
                 </label>
                 <select
                   value={courierMode}
-                  onChange={(e) => setCourierMode(e.target.value as CourierMode)}
+                  onChange={(e) => {
+                    const nextMode = e.target.value as CourierMode;
+                    setCourierMode(nextMode);
+                    if (nextMode === 'SpotDelivery') {
+                      setParcelSafetyAccepted(false);
+                      setParcelDeclarationError(false);
+                      setErrorMsg('');
+                    }
+                  }}
                   className="w-full h-11 px-3 rounded-lg bg-white border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                 >
                   <option value="SpotDelivery">{t.spotDeliveryOption}</option>
@@ -908,18 +940,108 @@ export function BookingModal({
 
           {!isCourier && <TechTermsBox lang={lang} compact />}
 
-          {isCourier && (
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-start gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-[#1D6FB8] shrink-0 mt-0.5" />
-              <div className="text-xs text-slate-700 leading-relaxed">
-                <p className="font-semibold text-slate-900">
-                  {t.safetyPolicyTitle} · {t.restrictedItemsHeading}
-                </p>
-                <p className="mt-0.5 text-slate-600">
-                  {t.restrictedCashTitle}, {t.restrictedAlcoholTitle}, {t.restrictedHazardousTitle}.{' '}
-                  <span className="text-slate-500">{t.verifiedAtPickupNote}</span>
-                </p>
+          {requiresParcelSafetyDeclaration && (
+            <div
+              className={`p-3.5 sm:p-4 rounded-2xl border-2 transition-colors space-y-3 ${
+                parcelSafetyAccepted
+                  ? 'bg-emerald-50/80 border-emerald-400'
+                  : parcelDeclarationError
+                    ? 'bg-rose-50 border-rose-400'
+                    : 'bg-orange-50/80 border-orange-300'
+              }`}
+            >
+              <div className="flex items-start gap-2.5">
+                <div
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                    parcelSafetyAccepted
+                      ? 'bg-emerald-600 text-white'
+                      : parcelDeclarationError
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-[#EA580C] text-white'
+                  }`}
+                >
+                  {parcelSafetyAccepted ? (
+                    <ShieldCheck className="w-4 h-4" strokeWidth={2.3} />
+                  ) : (
+                    <ShieldAlert className="w-4 h-4" strokeWidth={2.3} />
+                  )}
+                </div>
+                <div className="min-w-0 text-xs leading-relaxed">
+                  <p className="font-extrabold text-[#2B1406]">
+                    {lang === 'te'
+                      ? 'తప్పనిసరి పార్సెల్ భద్రతా డిక్లరేషన్'
+                      : 'Mandatory Parcel Safety Declaration'}
+                  </p>
+                  <p className="text-[11px] font-bold text-[#9A3412] mt-0.5">
+                    {lang === 'te'
+                      ? 'నిషేధిత & పరిమిత వస్తువుల డిక్లరేషన్'
+                      : 'Prohibited & Restricted Items Declaration'}
+                  </p>
+                </div>
               </div>
+
+              <ul className="space-y-1 text-[11px] sm:text-xs text-[#4A2511] pl-4 list-disc marker:text-[#EA580C] leading-relaxed">
+                <li>
+                  <span className="font-bold text-[#2B1406]">{t.restrictedCashTitle}</span>
+                </li>
+                <li>
+                  <span className="font-bold text-[#2B1406]">{t.restrictedAlcoholTitle}</span>
+                </li>
+                <li>
+                  <span className="font-bold text-[#2B1406]">{t.restrictedHazardousTitle}</span>
+                </li>
+              </ul>
+
+              <p className="text-[11px] font-medium text-[#6B3A1F]">{t.verifiedAtPickupNote}</p>
+
+              <label
+                htmlFor="parcel-safety-declaration"
+                className={`min-h-[46px] p-2.5 sm:p-3 rounded-xl border flex items-start gap-2.5 cursor-pointer transition-colors ${
+                  parcelSafetyAccepted
+                    ? 'bg-white border-emerald-400 text-[#2B1406]'
+                    : parcelDeclarationError
+                      ? 'bg-white border-rose-400 text-rose-950'
+                      : 'bg-white border-orange-200 hover:border-orange-400 text-[#2B1406]'
+                }`}
+              >
+                <input
+                  id="parcel-safety-declaration"
+                  type="checkbox"
+                  checked={parcelSafetyAccepted}
+                  required
+                  aria-required="true"
+                  aria-invalid={parcelDeclarationError}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setParcelSafetyAccepted(checked);
+                    if (checked) {
+                      setParcelDeclarationError(false);
+                      setErrorMsg('');
+                    }
+                  }}
+                  className="mt-0.5 h-5 w-5 shrink-0 rounded accent-[#EA580C] cursor-pointer"
+                />
+                <span className="text-xs font-bold leading-snug">
+                  {lang === 'te'
+                    ? 'నా పార్సెల్‌లో నిషేధిత, చట్టవిరుద్ధ, నగదు/బంగారం, మద్యం, మాదకద్రవ్యాలు లేదా ప్రమాదకర వస్తువులు లేవని నేను ధృవీకరిస్తున్నాను మరియు పై నిబంధనలను అంగీకరిస్తున్నాను.'
+                    : 'I declare that my parcel does not contain any prohibited, illegal, cash/valuables, alcohol, narcotics, or hazardous items, and I accept these safety terms.'}
+                  <span className="text-rose-600 ml-0.5" aria-hidden="true">
+                    *
+                  </span>
+                </span>
+              </label>
+
+              {!parcelSafetyAccepted && (
+                <p
+                  className={`text-[11px] font-semibold ${
+                    parcelDeclarationError ? 'text-rose-700' : 'text-[#9A3412]'
+                  }`}
+                >
+                  {lang === 'te'
+                    ? 'బుకింగ్ & పేమెంట్ కొనసాగించడానికి పై డిక్లరేషన్ బాక్స్‌ను తప్పనిసరిగా టిక్ చేయండి.'
+                    : 'You must tick the declaration checkbox above to continue with booking and payment.'}
+                </p>
+              )}
             </div>
           )}
 
@@ -934,8 +1056,8 @@ export function BookingModal({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
-              className={`min-h-[46px] px-5 py-2 rounded-2xl text-sm font-bold text-white shadow-sm transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 tap-spring ${
+              disabled={isSubmitting || (requiresParcelSafetyDeclaration && !parcelSafetyAccepted)}
+              className={`min-h-[46px] px-5 py-2 rounded-2xl text-sm font-bold text-white shadow-sm transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed tap-spring ${
                 isCourier
                   ? courierMode === 'SameDayDelivery'
                     ? 'bg-[#2563EB] hover:bg-[#1D4ED8]'

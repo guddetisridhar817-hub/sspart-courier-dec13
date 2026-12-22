@@ -17,10 +17,10 @@ import {
 import {
   CARE_PHONE,
   EV_SCOOTER_RENTAL_IMAGE_URL,
-  HERO_BANNER_IMAGE_URL,
   SCOOTERS_BANNER_IMAGE_URL,
   SERVICES,
 } from '../constants';
+import orangeMagicCourierImg from '../assets/images/orange_magic_courier_1797950384841.jpg';
 import {translations} from '../i18n';
 import type {
   AutoDeliveryFareBreakdown,
@@ -186,292 +186,331 @@ export function HomeView({
   };
 
   return (
-    <div className="space-y-8 sm:space-y-10 w-full max-w-full min-w-0 overflow-x-clip">
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch w-full min-w-0">
-        <div className="lg:col-span-7 w-full max-w-full min-w-0 relative overflow-clip rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] text-white p-3.5 sm:p-8 flex flex-col justify-between gap-6 shadow-[0_24px_54px_-18px_rgba(2,6,23,0.85)] border border-[#FACC15]/25">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 overflow-clip rounded-3xl"
-          >
-            <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-blue-500/20 blur-3xl" />
-            <div className="absolute -bottom-24 -left-20 w-64 h-64 rounded-full bg-emerald-500/15 blur-3xl" />
-          </div>
+    <div className="space-y-6 sm:space-y-8 w-full max-w-full min-w-0 overflow-x-clip">
+      {/* 1–4: S SPOT COURIER Logo & Name, Fast • Safe • Reliable, Delivering Happiness Banner & Courier Illustration */}
+      <section className="relative overflow-clip rounded-3xl bg-gradient-to-br from-[#FF6B00] via-[#F97316] to-[#C2410C] text-white shadow-[0_24px_56px_-18px_rgba(43,20,6,0.68)] border border-[#FACC15]/55 w-full min-w-0">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-clip rounded-3xl"
+        >
+          <div className="absolute -top-24 -left-20 w-72 h-72 rounded-full bg-[#FDE047]/30 blur-3xl" />
+          <div className="absolute -bottom-24 right-1/4 w-72 h-72 rounded-full bg-[#2B1406]/30 blur-3xl" />
+        </div>
 
-          {/* 1. Booking Options, All Services & Install App (Clean Bento Grid) */}
-          <div className="relative z-20 w-full max-w-full min-w-0 space-y-3.5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-400/30 text-[#FACC15] flex items-center justify-center shrink-0">
-                  <LayoutGrid className="w-[18px] h-[18px]" strokeWidth={2.2} />
-                </div>
-                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-white truncate">
-                  {lang === 'te' ? 'త్వరిత బుకింగ్' : 'Quick Booking'}
-                </h2>
-              </div>
-              {onOpenMenuModal && (
-                <button
-                  type="button"
-                  onClick={onOpenMenuModal}
-                  className="min-h-[36px] px-2.5 py-1 rounded-xl text-xs font-bold text-[#FDE047] hover:bg-white/10 inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
-                >
-                  <span>{lang === 'te' ? 'అన్నీ చూడండి' : 'View All'}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            {spotBikeRideEnabled ? (
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={handleToggleHeroSpotBike}
-                  aria-expanded={heroSpotBikeOpen}
-                  className="min-h-[40px] px-3.5 py-1.5 rounded-full bg-white hover:bg-slate-50 text-[#0369a1] border border-slate-200 font-extrabold text-xs leading-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
-                >
-                  <Bike className="w-[16px] h-[16px] shrink-0" strokeWidth={2.2} />
-                  <span>{lang === 'te' ? 'స్పాట్ బైక్ రైడ్' : 'Spot Bike Ride'}</span>
-                </button>
-              </div>
-            ) : null}
-
-            {spotBikeRideEnabled && heroSpotBikeOpen && (
-              <SpotBikeRideBookingPanel
-                compact
-                lang={lang}
-                defaultPhone={loggedInPhone ?? ''}
-                panelRef={heroSpotBikeRef}
-                triggerLocationNonce={heroSpotBikeTriggerNonce}
-                onNotify={onNotify}
-                onSubmitDirectBikeRide={onSubmitDirectBikeRide}
-                onCancelBikeRide={onCancelBikeRide}
-                liveBikeRides={liveBikeRides}
-                onTrackBooking={onTrackBooking}
-                onClose={() => setHeroSpotBikeOpen(false)}
-              />
-            )}
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 w-full min-w-0">
-              <button
-                type="button"
-                onClick={() => handleAction('Courier')}
-                className="group text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-orange-300/90 flex flex-col justify-end gap-1 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
-              >
-                <div className="h-[68px] w-full sm:h-[76px] rounded-xl bg-white border border-orange-200/70 overflow-hidden flex items-end justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
-                  <img
-                    src="/assets/aistudio/file_00000000bc988211a70b1309333298b1_3fc2ab53.png"
-                    alt="Courier and Delivery"
-                    className="w-full h-full object-contain object-bottom"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
-                    {lang === 'te' ? 'కొరియర్, పార్సెల్ & Delivery' : 'Courier, Parcel & Delivery'}
-                  </p>
-                  <p className="text-[11px] font-mono font-bold tabular-nums text-emerald-700 mt-0.5">
-                    {lang === 'te' ? '₹30 / 3 కి.మీ' : '₹30 / 3 km'}
-                  </p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleAction('AllTechnicians')}
-                className="group text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-orange-300/90 flex flex-col justify-end gap-1 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
-              >
-                <div className="h-[68px] w-[88px] sm:h-[76px] sm:w-[98px] rounded-xl bg-white border border-orange-200/70 overflow-hidden flex items-end justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
-                  <img
-                    src="/assets/aistudio/file_000000007bfc82118815f6d571ca0320_c4a33f76.png"
-                    alt="Technician Booking"
-                    className="w-full h-full object-contain object-bottom"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
-                    {lang === 'te' ? 'టెక్నీషియన్ బుకింగ్' : 'Technician Booking'}
-                  </p>
-                  <p className="text-[11px] font-mono font-bold tabular-nums text-emerald-700 mt-0.5">
-                    ₹199 {lang === 'te' ? 'విజిట్' : 'visit'}
-                  </p>
-                </div>
-              </button>
-
-              <AutoTrolleyBookingButton
-                lang={lang}
-                onSelectService={handleAutoTrolleyServiceSelect}
-              />
-
-              <InstallAppCard lang={lang} onNotify={onNotify} />
-
-              {onOpenMenuModal && (
-                <button
-                  type="button"
-                  onClick={onOpenMenuModal}
-                  className="group text-left rounded-2xl bg-gradient-to-br from-orange-50 via-amber-50/70 to-white border border-orange-200/90 p-3.5 sm:p-4 shadow-[0_8px_24px_-12px_rgba(234,88,12,0.2)] hover:border-orange-400 flex flex-col justify-between gap-2.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-[#EA580C] text-white flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
-                    <ArrowRight className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs sm:text-sm font-extrabold text-slate-900 leading-snug">
-                      {lang === 'te' ? 'అన్ని సేవలు' : 'All Services'}
-                    </p>
-                    <p className="text-[11px] font-semibold text-[#EA580C] mt-1">
-                      {lang === 'te' ? 'అన్నీ చూడండి →' : 'Explore all →'}
-                    </p>
-                  </div>
-                </button>
-              )}
-
-              <a
-                href={evRentalWhatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() =>
-                  onNotify?.(
-                    lang === 'te'
-                      ? 'EV వెహికల్ రెంట్ కోసం WhatsApp ఓపెన్ అవుతోంది...'
-                      : 'Opening WhatsApp for EV Vehicle Rental...'
-                  )
-                }
-                className="group text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-emerald-400/90 flex flex-col justify-end gap-1 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16A34A]"
-              >
-                <div className="h-[68px] w-full sm:h-[76px] rounded-xl bg-white border border-red-200/80 overflow-hidden flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
-                  {!evImgErr ? (
-                    <img
-                      src={EV_SCOOTER_RENTAL_IMAGE_URL}
-                      alt={
-                        lang === 'te'
-                          ? 'EV వెహికల్ రెంటల్'
-                          : 'EV Vehicle Rental'
-                      }
-                      referrerPolicy="no-referrer"
-                      onError={() => setEvImgErr(true)}
-                      className="w-full h-full object-contain p-1"
-                    />
-                  ) : (
-                    <div className="w-full h-full bg-red-50 flex items-center justify-center text-red-600">
-                      <Zap className="w-7 h-7" strokeWidth={2.2} />
-                    </div>
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-emerald-700 transition-colors">
-                    {lang === 'te' ? 'EV వెహికల్ రెంటల్' : 'EV Vehicle Rental'}
-                  </p>
-                  <p className="text-[11px] font-bold text-emerald-700 mt-0.5 inline-flex items-center gap-1">
-                    <MessageCircle className="w-3.5 h-3.5 text-[#16A34A] shrink-0" strokeWidth={2.4} />
-                    <span className="truncate">
-                      {lang === 'te' ? 'WhatsApp · రెంట్' : 'WhatsApp · Rent'}
-                    </span>
-                  </p>
-                </div>
-              </a>
-            </div>
-          </div>
-
-          {/* 2. Hero Brand & Description Matter Moved Below */}
-          <div className="relative z-10">
-            <div className="flex items-center gap-3.5 mb-4">
-              <BrandLogo className="w-12 h-12 sm:w-14 sm:h-14 ring-2 ring-white/85 shadow-lg" />
+        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-center p-5 sm:p-8">
+          <div className="lg:col-span-7 min-w-0 space-y-4">
+            {/* 1. Original S SPOT COURIER logo & company name */}
+            <div className="flex items-center gap-3.5 min-w-0">
+              <BrandLogo className="w-14 h-14 sm:w-16 sm:h-16 ring-2 ring-[#FACC15] shadow-[0_8px_24px_-6px_rgba(43,20,6,0.55)] shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">
-                  S Spot Courier{' '}
-                  <span className="text-slate-400 font-semibold" aria-hidden="true">
-                    ·
-                  </span>{' '}
-                  <span className="text-sky-300">sspartcourier.online</span>
+                <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white uppercase leading-tight drop-shadow-sm truncate">
+                  S Spot Courier
+                </h1>
+                {/* 2. Fast • Safe • Reliable tagline */}
+                <p className="text-xs sm:text-sm font-extrabold tracking-wide text-[#2B1406] bg-[#FACC15] inline-block px-2.5 py-0.5 rounded-lg mt-1 shadow-xs">
+                  {lang === 'te'
+                    ? 'వేగం • భద్రత • నమ్మకం  ·  Fast • Safe • Reliable'
+                    : 'Fast • Safe • Reliable'}
                 </p>
-                <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-medium text-slate-300 mt-0.5">
-                  <MapPin className="w-3.5 h-3.5 shrink-0 text-emerald-400" strokeWidth={2.2} />
-                  <span className="truncate">{t.cityTag}</span>
-                </div>
               </div>
             </div>
 
-            <h1 className="text-2xl sm:text-3xl lg:text-[2.25rem] font-extrabold tracking-tight text-white text-balance leading-[1.15]">
-              {t.heroTitle}
-            </h1>
-            <p className="mt-2.5 text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-              {t.heroDesc}
-            </p>
-            <p className="mt-2.5 text-xs sm:text-sm font-semibold text-sky-300">
-              {lang === 'te'
-                ? 'కొరియర్ రేటు: ₹30 (3 కి.మీ వరకు) + ₹8/అదనపు కి.మీ · హోమ్ టెక్నీషియన్ విజిట్: ₹199'
-                : 'Courier: ₹30 up to 3 km + ₹8/extra km · Technician Visit: ₹199'}
-            </p>
-            <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-semibold">
-              <span className="inline-flex items-center gap-1.5 text-emerald-300">
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
+            {/* 3. Delivering Happiness banner */}
+            <div className="space-y-2 pt-1">
+              <p className="text-3xl sm:text-4xl lg:text-[2.6rem] font-black tracking-tight text-white leading-[1.08] drop-shadow-[0_2px_10px_rgba(43,20,6,0.35)]">
+                Delivering{' '}
+                <span className="text-[#FDE047]">Happiness</span>
+              </p>
+              <p className="text-sm sm:text-base font-medium text-orange-50 leading-relaxed max-w-xl">
+                {lang === 'te'
+                  ? 'హైదరాబాద్ అంతటా సేమ్-డే పార్సల్ డెలివరీ, ఆటో ట్రాలీ & వెరిఫైడ్ హోమ్ టెక్నీషియన్ సేవలు.'
+                  : t.heroDesc}
+              </p>
+            </div>
+
+            {/* Location & transparent starting rate line */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-[13px] font-bold text-[#FFF7ED]">
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="w-4 h-4 text-[#FDE047] shrink-0" strokeWidth={2.4} />
+                <span>{t.cityTag}</span>
+              </span>
+              <span className="text-[#FDE047]/70" aria-hidden="true">
+                ·
+              </span>
+              <span className="font-mono tabular-nums text-[#FEF08A]">
+                {lang === 'te'
+                  ? '₹30 / 3 కి.మీ + ₹8/కి.మీ · టెక్నీషియన్ ₹199'
+                  : '₹30 / 3 km + ₹8/km · Tech ₹199'}
+              </span>
+            </div>
+
+            {/* Trust metadata (unboxed) */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-extrabold text-[#2B1406]">
+              <span className="inline-flex items-center gap-1.5 text-white">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#FDE047] shrink-0" strokeWidth={2.4} />
                 <span>{lang === 'te' ? 'వెరిఫైడ్ పార్టనర్' : 'Verified Partner'}</span>
               </span>
-              <span className="text-slate-500" aria-hidden="true">
-                ·
+              <span className="text-[#FDE047]/80" aria-hidden="true">
+                •
               </span>
-              <span className="inline-flex items-center gap-1.5 text-sky-300">
-                <Zap className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
+              <span className="inline-flex items-center gap-1.5 text-white">
+                <Zap className="w-3.5 h-3.5 text-[#FDE047] shrink-0" strokeWidth={2.4} />
                 <span>{lang === 'te' ? 'ఇన్‌స్టంట్ బుకింగ్' : 'Instant Booking'}</span>
               </span>
-              <span className="text-slate-500" aria-hidden="true">
-                ·
+              <span className="text-[#FDE047]/80" aria-hidden="true">
+                •
               </span>
-              <span className="inline-flex items-center gap-1.5 text-amber-300">
-                <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
-                  <span className="live-pulse-ring absolute inline-flex h-full w-full rounded-full bg-amber-300" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-300" />
-                </span>
+              <span className="inline-flex items-center gap-1.5 text-white">
+                <Navigation className="w-3.5 h-3.5 text-[#FDE047] shrink-0" strokeWidth={2.4} />
                 <span>{lang === 'te' ? 'లైవ్ ట్రాకింగ్' : 'Live Tracking'}</span>
               </span>
             </div>
           </div>
-        </div>
 
-        <div className="lg:col-span-5 w-full min-w-0 relative rounded-3xl overflow-clip border border-white/15 bg-slate-900 min-h-[250px] sm:min-h-[300px] lg:min-h-full shadow-[0_24px_54px_-18px_rgba(2,6,23,0.75)]">
-          {heroImgErr ? (
-            <div className="w-full h-full min-h-[260px] bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 flex items-center justify-center p-6">
-              <div className="text-center text-white">
-                <BrandLogo className="w-20 h-20 mx-auto mb-3 ring-2 ring-white/80 shadow-lg" />
-                <p className="text-sm font-bold">S Spot Courier - sspartcourier.online</p>
-                <p className="text-xs text-sky-200 mt-1">{t.cityTag}</p>
+          {/* 4. Courier delivery person illustration */}
+          <div className="lg:col-span-5 w-full min-w-0">
+            <div className="relative rounded-2xl overflow-clip border-2 border-[#FACC15]/70 bg-[#C2410C] shadow-[0_18px_38px_-14px_rgba(43,20,6,0.7)] aspect-[4/3] w-full">
+              {heroImgErr ? (
+                <div className="w-full h-full bg-gradient-to-br from-[#FF6B00] via-[#EA580C] to-[#2B1406] flex flex-col items-center justify-center p-6 text-center text-white">
+                  <BrandLogo className="w-20 h-20 mx-auto mb-3 ring-2 ring-[#FACC15] shadow-lg" />
+                  <p className="text-sm font-black">S Spot Courier</p>
+                  <p className="text-xs text-[#FDE047] mt-1">Fast • Safe • Reliable</p>
+                </div>
+              ) : (
+                <img
+                  src={orangeMagicCourierImg}
+                  alt="S Spot Courier delivery rider holding a parcel beside an orange delivery scooter"
+                  referrerPolicy="no-referrer"
+                  onError={() => setHeroImgErr(true)}
+                  className="w-full h-full object-cover object-center"
+                />
+              )}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#2B1406]/65 to-transparent"
+              />
+              <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2 text-xs font-extrabold text-white drop-shadow">
+                <span className="truncate">
+                  {lang === 'te' ? 'సేమ్-డే & ఇన్‌స్టంట్ కొరియర్' : 'Instant & Same-Day Delivery'}
+                </span>
+                <span className="text-[#FDE047] whitespace-nowrap shrink-0">sspartcourier.online</span>
               </div>
             </div>
-          ) : (
-            <img
-              src={HERO_BANNER_IMAGE_URL}
-              alt="S Spot Courier delivery partner and home service technician with scooter in Hyderabad"
-              referrerPolicy="no-referrer"
-              onError={() => setHeroImgErr(true)}
-              className="w-full h-full object-cover object-[55%_center] lg:absolute lg:inset-0"
-            />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/25 to-transparent pointer-events-none" />
-          <div className="absolute bottom-3.5 left-3.5 right-3.5 rounded-2xl bg-slate-950/65 backdrop-blur-md border border-white/15 px-4 py-3 text-white">
-            <p className="text-[11px] font-semibold text-sky-300">{t.cityTag}</p>
-            <p className="text-sm font-bold mt-0.5">
-              {lang === 'te'
-                ? 'సేమ్-డే పార్సల్ డెలివరీ · వెరిఫైడ్ టెక్నీషియన్లు'
-                : 'Same-Day Parcel Delivery · Verified Technicians'}
-            </p>
           </div>
         </div>
       </section>
 
+      {/* 5–10: Quick Booking Section */}
+      <section className="space-y-4 w-full min-w-0">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#2B1406] border border-[#FACC15]/55 text-[#FACC15] flex items-center justify-center shrink-0 shadow-sm">
+              <LayoutGrid className="w-[18px] h-[18px]" strokeWidth={2.3} />
+            </div>
+            <div>
+              <h2 className="text-lg sm:text-xl font-black tracking-tight text-white drop-shadow-xs">
+                {lang === 'te' ? 'త్వరిత బుకింగ్' : 'Quick Booking'}
+              </h2>
+              <p className="text-[11px] sm:text-xs font-medium text-orange-100">
+                {lang === 'te'
+                  ? 'మీకు కావాల్సిన సేవను వెంటనే ఎంచుకోండి'
+                  : 'Choose your service for fast doorstep pickup'}
+              </p>
+            </div>
+          </div>
+          {onOpenMenuModal && (
+            <button
+              type="button"
+              onClick={onOpenMenuModal}
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#2B1406]/90 hover:bg-[#2B1406] border border-[#FACC15]/50 text-xs font-extrabold text-[#FDE047] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer tap-spring shadow-sm"
+            >
+              <span>{lang === 'te' ? 'అన్నీ చూడండి' : 'View All'}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        {spotBikeRideEnabled ? (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={handleToggleHeroSpotBike}
+              aria-expanded={heroSpotBikeOpen}
+              className="min-h-[42px] px-4 py-1.5 rounded-full bg-white hover:bg-orange-50 text-[#2B1406] border-2 border-[#FACC15] font-extrabold text-xs leading-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-sm cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
+            >
+              <Bike className="w-[16px] h-[16px] text-[#EA580C] shrink-0" strokeWidth={2.3} />
+              <span>{lang === 'te' ? 'స్పాట్ బైక్ రైడ్' : 'Spot Bike Ride'}</span>
+            </button>
+          </div>
+        ) : null}
+
+        {spotBikeRideEnabled && heroSpotBikeOpen && (
+          <SpotBikeRideBookingPanel
+            compact
+            lang={lang}
+            defaultPhone={loggedInPhone ?? ''}
+            panelRef={heroSpotBikeRef}
+            triggerLocationNonce={heroSpotBikeTriggerNonce}
+            onNotify={onNotify}
+            onSubmitDirectBikeRide={onSubmitDirectBikeRide}
+            onCancelBikeRide={onCancelBikeRide}
+            liveBikeRides={liveBikeRides}
+            onTrackBooking={onTrackBooking}
+            onClose={() => setHeroSpotBikeOpen(false)}
+          />
+        )}
+
+        {/* Quick Booking Grid: 6. Courier, Parcel & Delivery | 7. Technician Booking | 8. Auto Trolley & Truck | 9. App Installed | EV Vehicle Rental */}
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-3.5 w-full min-w-0">
+          {/* 6. Courier, Parcel & Delivery Card */}
+          <button
+            type="button"
+            onClick={() => handleAction('Courier')}
+            className="group text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-[#FACC15] flex flex-col justify-end gap-1.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
+          >
+            <div className="h-[72px] w-full sm:h-[82px] rounded-xl bg-gradient-to-b from-orange-50/80 to-white border border-orange-200/80 overflow-hidden flex items-end justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+              <img
+                src="/assets/aistudio/file_00000000bc988211a70b1309333298b1_3fc2ab53.png"
+                alt="Courier and Delivery"
+                className="w-full h-full object-contain object-bottom"
+              />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-extrabold text-[#2B1406] leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
+                {lang === 'te' ? 'కొరియర్, పార్సెల్ & Delivery' : 'Courier, Parcel & Delivery'}
+              </p>
+              <p className="text-[11px] font-mono font-bold tabular-nums text-[#C2410C] mt-0.5">
+                {lang === 'te' ? '₹30 / 3 కి.మీ' : '₹30 / 3 km'}
+              </p>
+            </div>
+          </button>
+
+          {/* 7. Technician Booking Card */}
+          <button
+            type="button"
+            onClick={() => handleAction('AllTechnicians')}
+            className="group text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-[#FACC15] flex flex-col justify-end gap-1.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
+          >
+            <div className="h-[72px] w-full sm:h-[82px] rounded-xl bg-gradient-to-b from-amber-50/80 to-white border border-orange-200/80 overflow-hidden flex items-end justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+              <img
+                src="/assets/aistudio/file_000000007bfc82118815f6d571ca0320_c4a33f76.png"
+                alt="Technician Booking"
+                className="w-full h-full object-contain object-bottom"
+              />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-extrabold text-[#2B1406] leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
+                {lang === 'te' ? 'టెక్నీషియన్ బుకింగ్' : 'Technician Booking'}
+              </p>
+              <p className="text-[11px] font-mono font-bold tabular-nums text-[#C2410C] mt-0.5">
+                ₹199 {lang === 'te' ? 'విజిట్' : 'visit'}
+              </p>
+            </div>
+          </button>
+
+          {/* 8. Auto Trolley & Truck Card */}
+          <AutoTrolleyBookingButton
+            lang={lang}
+            onSelectService={handleAutoTrolleyServiceSelect}
+          />
+
+          {/* 9. App Installed Card */}
+          <InstallAppCard lang={lang} onNotify={onNotify} />
+
+          {/* Preserved EV Vehicle Rental WhatsApp Card */}
+          <a
+            href={evRentalWhatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() =>
+              onNotify?.(
+                lang === 'te'
+                  ? 'EV వెహికల్ రెంట్ కోసం WhatsApp ఓపెన్ అవుతోంది...'
+                  : 'Opening WhatsApp for EV Vehicle Rental...'
+              )
+            }
+            className="col-span-2 lg:col-span-1 group text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-[#FACC15] flex flex-row lg:flex-col items-center lg:items-stretch justify-between lg:justify-end gap-3 lg:gap-1.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16A34A]"
+          >
+            <div className="h-[68px] w-[104px] lg:w-full sm:h-[78px] rounded-xl bg-gradient-to-b from-orange-50/70 to-white border border-orange-200/80 overflow-hidden flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+              {!evImgErr ? (
+                <img
+                  src={EV_SCOOTER_RENTAL_IMAGE_URL}
+                  alt={
+                    lang === 'te'
+                      ? 'EV వెహికల్ రెంటల్'
+                      : 'EV Vehicle Rental'
+                  }
+                  referrerPolicy="no-referrer"
+                  onError={() => setEvImgErr(true)}
+                  className="w-full h-full object-contain p-1"
+                />
+              ) : (
+                <div className="w-full h-full bg-orange-50 flex items-center justify-center text-[#EA580C]">
+                  <Zap className="w-7 h-7" strokeWidth={2.2} />
+                </div>
+              )}
+            </div>
+            <div className="min-w-0 flex-1 lg:flex-none">
+              <p className="text-xs sm:text-sm font-extrabold text-[#2B1406] leading-snug line-clamp-2 group-hover:text-emerald-700 transition-colors">
+                {lang === 'te' ? 'EV వెహికల్ రెంటల్' : 'EV Vehicle Rental'}
+              </p>
+              <p className="text-[11px] font-bold text-emerald-700 mt-0.5 inline-flex items-center gap-1">
+                <MessageCircle className="w-3.5 h-3.5 text-[#16A34A] shrink-0" strokeWidth={2.4} />
+                <span className="truncate">
+                  {lang === 'te' ? 'WhatsApp · రెంట్' : 'WhatsApp · Rent'}
+                </span>
+              </p>
+            </div>
+          </a>
+        </div>
+
+        {/* 10. All Services Banner */}
+        {onOpenMenuModal && (
+          <button
+            type="button"
+            onClick={onOpenMenuModal}
+            className="group w-full text-left rounded-3xl bg-[#2B1406] hover:bg-[#3A1B08] border-2 border-[#FACC15]/75 p-4 sm:p-5 text-white shadow-[0_18px_40px_-14px_rgba(24,9,2,0.72)] flex items-center justify-between gap-4 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#FF6B00] to-[#F97316] text-white shadow-md flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+                <LayoutGrid className="w-5 h-5" strokeWidth={2.3} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-base sm:text-lg font-black tracking-tight text-white leading-tight">
+                  {lang === 'te' ? 'అన్ని సేవలు' : 'All Services'}
+                </p>
+                <p className="text-xs sm:text-[13px] font-medium text-[#FDE68A] mt-0.5 truncate">
+                  {lang === 'te'
+                    ? 'కొరియర్ · పార్సెల్ · ఆటో ట్రాలీ · ట్రక్ · టెక్నీషియన్లు · అన్నీ చూడండి'
+                    : 'Courier · Parcel · Auto Trolley · Truck · Technicians & More'}
+                </p>
+              </div>
+            </div>
+            <span className="min-h-[40px] px-4 py-2 rounded-xl bg-[#FACC15] group-hover:bg-[#FDE047] text-[#2B1406] text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors">
+              <span>{lang === 'te' ? 'తెరవండి' : 'Explore'}</span>
+              <ArrowRight className="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
+            </span>
+          </button>
+        )}
+      </section>
+
       <section aria-label="S Spot Courier Hero Banner" className="bento-card overflow-hidden">
-        <div className="relative w-full bg-gradient-to-b from-[#d9ecff] via-[#ecf6ff] to-white overflow-hidden">
+        <div className="relative w-full bg-gradient-to-b from-[#FFF1DB] via-[#FFF7ED] to-white overflow-hidden">
           <img
             src={SCOOTERS_BANNER_IMAGE_URL}
-            alt="S Spot Courier blue and orange delivery scooters with parcel boxes"
+            alt="S Spot Courier delivery scooters with parcel boxes"
             referrerPolicy="no-referrer"
             className="w-full h-[185px] sm:h-[245px] md:h-[285px] object-contain object-center mx-auto block"
           />
         </div>
-        <div className="px-5 pb-5 pt-2 sm:px-7 sm:pb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border-t border-slate-100">
+        <div className="px-5 pb-5 pt-3 sm:px-7 sm:pb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border-t border-orange-100">
           <div className="flex items-center gap-3.5 min-w-0">
-            <BrandLogo className="w-12 h-12 sm:w-13 sm:h-13 ring-1 ring-slate-200 shadow-xs" />
+            <BrandLogo className="w-12 h-12 sm:w-13 sm:h-13 ring-1 ring-orange-200 shadow-xs" />
             <div className="min-w-0">
-              <p className="text-[11px] sm:text-xs font-bold tracking-tight text-[#2563EB] truncate">
+              <p className="text-[11px] sm:text-xs font-extrabold tracking-tight text-[#EA580C] truncate">
                 S Spot Courier · sspartcourier.online
               </p>
-              <h2 className="text-base sm:text-xl font-extrabold tracking-tight text-slate-900 mt-0.5">
+              <h2 className="text-base sm:text-xl font-black tracking-tight text-[#2B1406] mt-0.5">
                 {lang === 'te'
                   ? 'తక్షణ స్పాట్ కొరియర్ & పార్సల్ డెలివరీ (₹30 up to 3 km + ₹8/extra km)'
                   : 'Instant Spot Courier & Parcel Delivery (₹30 up to 3 km + ₹8/extra km)'}
@@ -481,10 +520,10 @@ export function HomeView({
           <button
             type="button"
             onClick={() => handleAction('SpotDelivery')}
-            className="group min-h-[52px] px-5 py-3 rounded-2xl bg-gradient-to-r from-[#1D4ED8] via-[#2563EB] to-[#1E40AF] hover:brightness-110 border-2 border-[#FACC15]/80 text-white text-sm font-extrabold inline-flex items-center justify-center gap-2.5 whitespace-nowrap shrink-0 shadow-[0_10px_24px_-8px_rgba(37,99,235,0.6)] cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
+            className="group min-h-[52px] px-5 py-3 rounded-2xl bg-gradient-to-r from-[#FF6B00] via-[#F97316] to-[#EA580C] hover:brightness-110 border-2 border-[#FACC15]/85 text-white text-sm font-extrabold inline-flex items-center justify-center gap-2.5 whitespace-nowrap shrink-0 shadow-[0_10px_24px_-8px_rgba(234,88,12,0.65)] cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
           >
-            <Package className="w-[18px] h-[18px] text-[#FACC15] shrink-0" strokeWidth={2.2} />
-            <span>{lang === 'te' ? 'S Spot Courier బుక్ చేయండి' : 'S Spot Courier'}</span>
+            <Package className="w-[18px] h-[18px] text-[#FEF08A] shrink-0" strokeWidth={2.3} />
+            <span>{lang === 'te' ? 'S Spot Courier బుక్ చేయండి' : 'Book S Spot Courier'}</span>
             <ArrowRight className="w-[18px] h-[18px] shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" />
           </button>
         </div>
@@ -493,10 +532,10 @@ export function HomeView({
       <section aria-labelledby="sspart-hub-heading" className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div>
-            <h2 id="sspart-hub-heading" className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+            <h2 id="sspart-hub-heading" className="text-xl sm:text-2xl font-black tracking-tight text-white drop-shadow-xs">
               {t.sspartCourierServicesTitle}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+            <p className="text-xs sm:text-sm text-orange-100 mt-0.5">
               {lang === 'te'
                 ? 'హైదరాబాద్ అంతటా తక్షణ పికప్ · స్పష్టమైన ధరలు'
                 : 'Rapid point-to-point pickup across Hyderabad · Transparent pricing'}
@@ -505,8 +544,8 @@ export function HomeView({
         </div>
 
         <div id="delivery-courier-services" className="space-y-5 scroll-mt-20">
-          <div className="flex items-center gap-2.5 text-base sm:text-lg font-bold text-white">
-            <div className="w-9 h-9 rounded-xl bg-amber-400/15 border border-[#FACC15]/45 text-[#FACC15] flex items-center justify-center shrink-0">
+          <div className="flex items-center gap-2.5 text-base sm:text-lg font-extrabold text-white">
+            <div className="w-9 h-9 rounded-xl bg-[#2B1406] border border-[#FACC15]/55 text-[#FACC15] flex items-center justify-center shrink-0">
               <Truck className="w-4.5 h-4.5" strokeWidth={2.2} />
             </div>
             <h3>{t.deliveryCourierSectionTitle}</h3>
@@ -526,19 +565,19 @@ export function HomeView({
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => onNotify?.('Instant Spot Delivery & RideGo Mobility')}
-              className="group block text-left rounded-2xl bg-gradient-to-br from-[#FFFBEB] via-[#FEF9C3]/40 to-white border-2 border-[#facc15] p-4 sm:p-5 shadow-[0_8px_26px_-8px_rgba(234,179,8,0.22)] hover:shadow-[0_18px_36px_-12px_rgba(234,179,8,0.34)] hover:-translate-y-0.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#facc15]"
+              className="group block text-left rounded-2xl bg-gradient-to-br from-[#FFFBEB] via-[#FEF9C3]/65 to-white border-2 border-[#FACC15] p-4 sm:p-5 shadow-[0_12px_28px_-10px_rgba(43,20,6,0.4)] hover:shadow-[0_18px_36px_-12px_rgba(43,20,6,0.52)] hover:-translate-y-0.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
             >
-              <div className="w-11 h-11 bg-white border-2 border-[#facc15] rounded-2xl flex items-center justify-center mb-3.5 shadow-2xs transition-transform duration-150 group-hover:scale-105">
-                <span className="font-black text-[10px] text-slate-900 leading-none">
-                  Ride<span className="text-[#eab308]">Go</span>
+              <div className="w-11 h-11 bg-white border-2 border-[#FACC15] rounded-2xl flex items-center justify-center mb-3.5 shadow-2xs transition-transform duration-150 group-hover:scale-105">
+                <span className="font-black text-[10px] text-[#2B1406] leading-none">
+                  Ride<span className="text-[#EA580C]">Go</span>
                 </span>
               </div>
-              <div className="font-extrabold text-[13px] sm:text-base text-slate-900 leading-tight">
+              <div className="font-black text-[13px] sm:text-base text-[#2B1406] leading-tight">
                 Instant Spot Delivery
                 <br />
                 &amp; RideGo Mobility
               </div>
-              <div className="text-[11px] sm:text-xs text-amber-900/80 font-medium mt-1">
+              <div className="text-[11px] sm:text-xs text-[#9A3412] font-bold mt-1">
                 {lang === 'te' ? 'యాప్ ఓపెన్ చేయండి ↗' : 'Tap to open app ↗'}
               </div>
             </a>
@@ -560,41 +599,41 @@ export function HomeView({
           <div className="bento-card p-5 sm:p-7 space-y-5">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3.5 min-w-0">
-                <div className="w-12 h-12 bg-blue-50 text-[#2563EB] border border-blue-200/80 rounded-2xl flex items-center justify-center shrink-0">
-                  <Package className="h-6 w-6" strokeWidth={2.1} />
+                <div className="w-12 h-12 bg-orange-50 text-[#EA580C] border border-orange-200 rounded-2xl flex items-center justify-center shrink-0">
+                  <Package className="h-6 w-6" strokeWidth={2.2} />
                 </div>
                 <div className="min-w-0">
-                  <h4 className="text-base sm:text-lg font-bold text-slate-900">
+                  <h4 className="text-base sm:text-lg font-black text-[#2B1406]">
                     {t.courierBookingCardTitle}
                   </h4>
-                  <p className="text-xs sm:text-sm text-slate-600 mt-0.5 leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[#6B3A1F] mt-0.5 leading-relaxed">
                     {t.courierBookingCardDesc}
                   </p>
                 </div>
               </div>
-              <span className="text-xs font-semibold text-[#2563EB] whitespace-nowrap shrink-0">
+              <span className="text-xs font-extrabold text-[#C2410C] whitespace-nowrap shrink-0">
                 {lang === 'te' ? 'బుకింగ్' : 'Same Day'}
               </span>
             </div>
 
-            <div className="p-4 sm:p-5 bg-slate-50/90 rounded-2xl border border-slate-200/75">
+            <div className="p-4 sm:p-5 bg-[#FFF7ED] rounded-2xl border border-orange-200/80">
               <div className="flex justify-between items-center gap-2 mb-1.5">
-                <span className="font-bold text-slate-900 text-sm sm:text-base">
+                <span className="font-extrabold text-[#2B1406] text-sm sm:text-base">
                   {t.sameDayCardTitle}
                 </span>
-                <span className="text-sm font-mono font-extrabold tabular-nums text-emerald-700 shrink-0">
+                <span className="text-sm font-mono font-black tabular-nums text-[#C2410C] shrink-0">
                   ₹30+
                 </span>
               </div>
-              <p className="text-xs text-slate-600 mb-3 leading-relaxed">{t.sameDayCardDesc}</p>
-              <div className="space-y-2 text-xs text-slate-700 border-t border-slate-200/80 pt-3">
+              <p className="text-xs text-[#6B3A1F] mb-3 leading-relaxed">{t.sameDayCardDesc}</p>
+              <div className="space-y-2 text-xs text-[#4A2511] border-t border-orange-200/80 pt-3">
                 <div className="flex justify-between items-center gap-2">
                   <span>{t.sameDayMinChargeLabel}</span>
-                  <span className="font-mono font-bold tabular-nums text-slate-900">₹30</span>
+                  <span className="font-mono font-bold tabular-nums text-[#2B1406]">₹30</span>
                 </div>
                 <div className="flex justify-between items-center gap-2">
                   <span>{t.sameDayExtraChargeLabel}</span>
-                  <span className="font-mono font-bold tabular-nums text-slate-900">
+                  <span className="font-mono font-bold tabular-nums text-[#2B1406]">
                     {t.sameDayExtraRateValue}
                   </span>
                 </div>
@@ -602,8 +641,8 @@ export function HomeView({
             </div>
 
             <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs font-medium text-slate-600 flex items-center gap-1.5">
-                <CreditCard className="h-4 w-4 text-emerald-600 shrink-0" strokeWidth={2.1} />
+              <div className="text-xs font-semibold text-[#6B3A1F] flex items-center gap-1.5">
+                <CreditCard className="h-4 w-4 text-[#EA580C] shrink-0" strokeWidth={2.1} />
                 <span>{t.sameDayPaymentSupported}</span>
               </div>
               <button
@@ -612,10 +651,10 @@ export function HomeView({
                   onNotify?.(`${t.sameDayCardTitle} ${t.serviceSelectedToastSuffix}`);
                   onSelectService(courierService, undefined, {courierMode: 'SameDayDelivery'});
                 }}
-                className="group w-full sm:w-auto min-h-[52px] px-6 py-3 bg-gradient-to-r from-[#1D4ED8] via-[#2563EB] to-[#1E40AF] hover:brightness-110 border-2 border-[#FACC15]/80 text-white font-extrabold text-sm rounded-2xl shadow-[0_10px_24px_-8px_rgba(37,99,235,0.6)] inline-flex items-center justify-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
+                className="group w-full sm:w-auto min-h-[52px] px-6 py-3 bg-gradient-to-r from-[#FF6B00] via-[#F97316] to-[#EA580C] hover:brightness-110 border-2 border-[#FACC15]/85 text-white font-extrabold text-sm rounded-2xl shadow-[0_10px_24px_-8px_rgba(234,88,12,0.65)] inline-flex items-center justify-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
               >
                 <span>{lang === 'te' ? 'సేమ్ డే డెలివరీ బుక్ చేయండి' : 'Book Same Day Delivery'}</span>
-                <ArrowRight className="w-[18px] h-[18px] text-[#FACC15] transition-transform duration-150 group-hover:translate-x-0.5" />
+                <ArrowRight className="w-[18px] h-[18px] text-[#FEF08A] transition-transform duration-150 group-hover:translate-x-0.5" />
               </button>
             </div>
           </div>
@@ -623,77 +662,77 @@ export function HomeView({
           <button
             type="button"
             onClick={() => handleAction('DeliveryBoy')}
-            className="group w-full text-left rounded-3xl bg-gradient-to-r from-[#0B1120] via-[#172554] to-[#1E293B] border border-[#FACC15]/35 hover:border-[#FACC15]/75 text-white p-5 sm:p-6 shadow-[0_20px_44px_-16px_rgba(2,6,23,0.75)] hover:-translate-y-0.5 transition-all duration-150 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15] flex items-center justify-between gap-4"
+            className="group w-full text-left rounded-3xl bg-gradient-to-r from-[#231107] via-[#34190A] to-[#231107] border-2 border-[#FACC15]/50 hover:border-[#FACC15] text-white p-5 sm:p-6 shadow-[0_20px_44px_-16px_rgba(24,9,2,0.75)] hover:-translate-y-0.5 transition-all duration-150 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15] flex items-center justify-between gap-4"
           >
             <div className="flex items-start gap-4 min-w-0">
-              <div className="w-12 h-12 rounded-2xl bg-blue-500/20 border border-blue-400/30 text-sky-300 flex items-center justify-center shrink-0">
+              <div className="w-12 h-12 rounded-2xl bg-[#FF6B00]/25 border border-[#FB923C]/50 text-[#FACC15] flex items-center justify-center shrink-0">
                 <Navigation className="w-5 h-5" strokeWidth={2.2} />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h4 className="text-base font-bold text-white group-hover:text-sky-300 transition-colors">
+                  <h4 className="text-base font-black text-white group-hover:text-[#FDE047] transition-colors">
                     {t.deliveryTrackingCardTitle}
                   </h4>
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-300">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#FACC15]">
                     <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
-                      <span className="live-pulse-ring absolute inline-flex h-full w-full rounded-full bg-emerald-400" />
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+                      <span className="live-pulse-ring absolute inline-flex h-full w-full rounded-full bg-[#FACC15]" />
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-[#FACC15]" />
                     </span>
                     <span>{lang === 'te' ? 'లైవ్' : 'Live'}</span>
                   </span>
                 </div>
-                <p className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
+                <p className="text-xs sm:text-sm text-orange-100/85 mt-1 leading-relaxed">
                   {t.deliveryTrackingCardDesc}
                 </p>
               </div>
             </div>
-            <ArrowRight className="w-5 h-5 text-sky-300 shrink-0 group-hover:translate-x-1 transition-transform" />
+            <ArrowRight className="w-5 h-5 text-[#FACC15] shrink-0 group-hover:translate-x-1 transition-transform" />
           </button>
         </div>
 
         <button
           type="button"
           onClick={onOpenAppInfoRates}
-          className="group w-full text-left bento-card bento-card-interactive p-4 sm:p-5 flex items-center justify-between gap-4 hover:border-blue-300 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+          className="group w-full text-left bento-card bento-card-interactive p-4 sm:p-5 flex items-center justify-between gap-4 hover:border-[#FACC15] cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
         >
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-blue-50 text-[#2563EB] border border-blue-200/80 flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-orange-50 text-[#EA580C] border border-orange-200 flex items-center justify-center shrink-0">
               <Info className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <p className="text-sm sm:text-base font-extrabold text-slate-900 group-hover:text-[#2563EB] transition-colors leading-tight">
+              <p className="text-sm sm:text-base font-black text-[#2B1406] group-hover:text-[#EA580C] transition-colors leading-tight">
                 {lang === 'te' ? 'యాప్ సమాచారం & రేట్లు · App Info & Rates' : 'App Info & Rates'}
               </p>
-              <p className="text-xs text-slate-500 mt-0.5 truncate">
+              <p className="text-xs text-[#6B3A1F] mt-0.5 truncate">
                 {lang === 'te'
                   ? 'కొరియర్ రేట్లు · ₹199 రిజిస్ట్రేషన్ · టెక్నీషియన్ నిబంధనలు & సేఫ్టీ పాలసీ'
                   : 'Courier Rates · Home Service Registration · Terms & Safety Policy'}
               </p>
             </div>
           </div>
-          <span className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-blue-50 group-hover:bg-[#2563EB] text-[#2563EB] group-hover:text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors">
+          <span className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-orange-50 group-hover:bg-[#EA580C] text-[#C2410C] group-hover:text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors">
             <span>{lang === 'te' ? 'చూడండి' : 'View'}</span>
             <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </span>
         </button>
       </section>
 
-      <section className="bento-card border-2 border-[#FACC15]/55 p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section className="bento-card border-2 border-[#FACC15]/80 p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
-          <BrandLogo className="w-11 h-11 ring-1 ring-slate-200 hidden sm:block" />
+          <BrandLogo className="w-11 h-11 ring-1 ring-orange-200 hidden sm:block" />
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-slate-600">{t.careDirectHelpLabel}</p>
-            <p className="text-base sm:text-lg font-extrabold text-slate-900 mt-0.5">
+            <p className="text-xs font-bold text-[#6B3A1F]">{t.careDirectHelpLabel}</p>
+            <p className="text-base sm:text-lg font-black text-[#2B1406] mt-0.5">
               {t.careCallLabel}:{' '}
-              <span className="font-mono tabular-nums text-[#1D4ED8]">{CARE_PHONE}</span>
+              <span className="font-mono tabular-nums text-[#C2410C]">{CARE_PHONE}</span>
             </p>
           </div>
         </div>
         <a
           href={`tel:${CARE_PHONE}`}
-          className="w-full sm:w-auto min-h-[52px] px-6 py-3 rounded-2xl bg-gradient-to-r from-[#059669] via-[#10B981] to-[#047857] hover:brightness-110 border-2 border-[#FACC15]/75 text-white text-sm font-extrabold inline-flex items-center justify-center gap-2.5 shadow-[0_10px_24px_-8px_rgba(16,185,129,0.58)] whitespace-nowrap shrink-0 tap-spring"
+          className="w-full sm:w-auto min-h-[52px] px-6 py-3 rounded-2xl bg-[#2B1406] hover:bg-[#3A1B08] border-2 border-[#FACC15] text-white text-sm font-extrabold inline-flex items-center justify-center gap-2.5 shadow-[0_10px_24px_-8px_rgba(43,20,6,0.58)] whitespace-nowrap shrink-0 tap-spring"
         >
-          <Phone className="w-[18px] h-[18px] text-[#FDE047] shrink-0" strokeWidth={2.2} />
+          <Phone className="w-[18px] h-[18px] text-[#FACC15] shrink-0" strokeWidth={2.2} />
           <span>
             {t.careCallLabel}: {CARE_PHONE}
           </span>

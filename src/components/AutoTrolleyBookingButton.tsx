@@ -128,9 +128,9 @@ export const AutoTrolleyBookingButton: React.FC<AutoTrolleyBookingButtonProps> =
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="group w-full h-full text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-orange-300/90 flex flex-col justify-end gap-1 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+        className="group w-full h-full text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-[#FACC15] flex flex-col justify-end gap-1.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
       >
-        <div className="h-[68px] w-full sm:h-[76px] rounded-xl bg-white border border-orange-200/70 overflow-hidden flex items-end justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+        <div className="h-[72px] w-full sm:h-[82px] rounded-xl bg-gradient-to-b from-orange-50/80 to-white border border-orange-200/80 overflow-hidden flex items-end justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
           <img
             src="/assets/aistudio/Screenshot_20261220_161320_ChatGPT_e2d9dec5.jpg"
             alt="S Spot Courier Auto Trolley and Truck"
@@ -138,10 +138,10 @@ export const AutoTrolleyBookingButton: React.FC<AutoTrolleyBookingButtonProps> =
           />
         </div>
         <div className="min-w-0">
-          <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
+          <p className="text-xs sm:text-sm font-extrabold text-[#2B1406] leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
             {lang === 'te' ? 'ఆటో ట్రాలీ & ట్రక్' : 'Auto Trolley & Truck'}
           </p>
-          <p className="text-[11px] font-mono font-bold text-emerald-700 mt-0.5">
+          <p className="text-[11px] font-bold text-[#C2410C] mt-0.5">
             {lang === 'te' ? 'గూడ్స్ / బిగ్ ట్రక్' : 'Goods & Big Truck'}
           </p>
         </div>
@@ -150,23 +150,23 @@ export const AutoTrolleyBookingButton: React.FC<AutoTrolleyBookingButtonProps> =
       {open && (
         <div
           role="menu"
-          className="absolute left-0 z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-slate-600/80 bg-slate-900/95 p-2 shadow-2xl backdrop-blur-md space-y-1"
+          className="absolute left-0 z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-[#FACC15]/45 bg-[#231107] p-2 shadow-[0_24px_48px_-12px_rgba(24,9,2,0.85)] space-y-1"
         >
           <button
             type="button"
             role="menuitem"
             onClick={() => choose('auto_delivery')}
-            className="flex w-full min-h-[52px] items-center gap-3 rounded-xl px-3 py-2.5 text-left text-white transition hover:bg-slate-800 cursor-pointer"
+            className="flex w-full min-h-[52px] items-center gap-3 rounded-xl px-3 py-2.5 text-left text-white transition hover:bg-[#3A1D0D] cursor-pointer"
           >
-            <div className="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg bg-amber-500/15">
+            <div className="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg bg-amber-400/20">
               <TrolleyAutoThumb />
             </div>
             <div className="min-w-0 leading-snug">
               <div className="text-sm font-semibold">గూడ్స్ ఆటో ట్రాలీ బుకింగ్</div>
-              <div className="text-[11px] font-bold text-amber-400">
+              <div className="text-[11px] font-bold text-[#FACC15]">
                 Goods Auto Trolley Booking
               </div>
-              <div className="text-[11px] text-slate-300">ఆటో డెలివరీ • లగేజీ / సరుకులు</div>
+              <div className="text-[11px] text-orange-100/80">ఆటో డెలివరీ • లగేజీ / సరుకులు</div>
             </div>
           </button>
 
@@ -174,15 +174,15 @@ export const AutoTrolleyBookingButton: React.FC<AutoTrolleyBookingButtonProps> =
             type="button"
             role="menuitem"
             onClick={() => choose('big_truck_delivery')}
-            className="flex w-full min-h-[52px] items-center gap-3 rounded-xl px-3 py-2.5 text-left text-white transition hover:bg-slate-800 cursor-pointer"
+            className="flex w-full min-h-[52px] items-center gap-3 rounded-xl px-3 py-2.5 text-left text-white transition hover:bg-[#3A1D0D] cursor-pointer"
           >
-            <div className="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15">
+            <div className="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20">
               <BigTruckThumb />
             </div>
             <div className="min-w-0 leading-snug">
               <div className="text-sm font-semibold">బిగ్ ట్రక్ బుకింగ్</div>
-              <div className="text-[11px] font-bold text-amber-400">Big Truck Booking</div>
-              <div className="text-[11px] text-slate-300">పెద్ద ట్రక్ డెలివరీ • భారీ సరుకులు</div>
+              <div className="text-[11px] font-bold text-[#FACC15]">Big Truck Booking</div>
+              <div className="text-[11px] text-orange-100/80">పెద్ద ట్రక్ డెలివరీ • భారీ సరుకులు</div>
             </div>
           </button>
 
@@ -190,15 +190,15 @@ export const AutoTrolleyBookingButton: React.FC<AutoTrolleyBookingButtonProps> =
             type="button"
             role="menuitem"
             onClick={() => choose('bike_delivery')}
-            className="flex w-full min-h-[52px] items-center gap-3 rounded-xl px-3 py-2.5 text-left text-white transition hover:bg-slate-800 cursor-pointer"
+            className="flex w-full min-h-[52px] items-center gap-3 rounded-xl px-3 py-2.5 text-left text-white transition hover:bg-[#3A1D0D] cursor-pointer"
           >
-            <div className="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg bg-sky-500/15">
+            <div className="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg bg-orange-500/25">
               <BikeDeliveryThumb />
             </div>
             <div className="min-w-0 leading-snug">
               <div className="text-sm font-semibold">బైక్ డెలివరీ</div>
-              <div className="text-[11px] font-bold text-amber-400">Bike Delivery</div>
-              <div className="text-[11px] text-slate-300">పార్సెల్ &amp; కొరియర్ డెలివరీ</div>
+              <div className="text-[11px] font-bold text-[#FACC15]">Bike Delivery</div>
+              <div className="text-[11px] text-orange-100/80">పార్సెల్ &amp; కొరియర్ డెలివరీ</div>
             </div>
           </button>
         </div>

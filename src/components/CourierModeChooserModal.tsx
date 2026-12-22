@@ -80,7 +80,7 @@ export function CourierModeChooserModal({
         </div>
 
         <div className="p-4 sm:p-5 space-y-3 bg-[#F8FAFC]">
-          {/* Option 1: Instant Courier */}
+          {/* Option 1: Instant */}
           <button
             type="button"
             onClick={onSelectInstant}
@@ -93,7 +93,7 @@ export function CourierModeChooserModal({
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-base font-extrabold text-slate-950">
-                    {lang === 'te' ? 'ఇన్‌స్టంట్ కొరియర్' : 'Instant Courier'}
+                    {lang === 'te' ? 'ఇన్‌స్టంట్' : 'Instant'}
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-slate-950 text-white text-[10px] font-bold">
                     {lang === 'te' ? 'ఫాస్ట్' : 'EXPRESS'}

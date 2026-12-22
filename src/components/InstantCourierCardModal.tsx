@@ -58,33 +58,58 @@ export function InstantCourierCardModal({
   onNotify,
   onConfirmInstantRoute,
 }: InstantCourierCardModalProps) {
-  const [pickupLabel, setPickupLabel] = useState(
-    lang === 'te' ? 'వనస్థలీపురం, Hyderabad' : 'Vanasthalipuram, Hyderabad'
-  );
-  const [dropLabel, setDropLabel] = useState(
-    lang === 'te' ? 'ఎల్బీ నగర్, Hyderabad' : 'LB Nagar, Hyderabad'
-  );
+  const [pickupLabel, setPickupLabel] = useState('');
+  const [dropLabel, setDropLabel] = useState('');
   const [pickupCoord, setPickupCoord] = useState<Coord>(SPOT_MAP_DEFAULT_COORD);
   const [dropCoord, setDropCoord] = useState<Coord>(LOCALITY_COORDS['LB Nagar']);
+  const [pickupSet, setPickupSet] = useState(false);
+  const [dropSet, setDropSet] = useState(false);
+
   const [editingPin, setEditingPin] = useState<'pickup' | 'drop' | null>(null);
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [searchingPlaces, setSearchingPlaces] = useState(false);
 
-  const [gpsLoading, setGpsLoading] = useState(false);
-  const [gpsLocked, setGpsLocked] = useState(false);
+  const [gpsLoadingPin, setGpsLoadingPin] = useState<'pickup' | 'drop' | null>(null);
+  const [gpsLockedPin, setGpsLockedPin] = useState<'pickup' | 'drop' | null>(null);
+  const [gpsLockedCoord, setGpsLockedCoord] = useState<Coord | null>(null);
   const [gpsAccuracyM, setGpsAccuracyM] = useState<number | null>(null);
   const [gpsStatusMsg, setGpsStatusMsg] = useState('');
+  const [formError, setFormError] = useState('');
 
   const [roadDistanceKm, setRoadDistanceKm] = useState<number | null>(null);
   const [roadDurationMin, setRoadDurationMin] = useState<number | null>(null);
   const [loadingRoute, setLoadingRoute] = useState(false);
 
   const userEditedPickupRef = useRef(false);
+  const userEditedDropRef = useRef(false);
+  const pickupGeoSeqRef = useRef(0);
+  const dropGeoSeqRef = useRef(0);
+  const watchIdRef = useRef<number | null>(null);
+  const lastGeoTimeRef = useRef(0);
   const searchSeqRef = useRef(0);
   const searchDebounceRef = useRef<number | null>(null);
 
+  const stopGpsWatch = useCallback(() => {
+    if (
+      watchIdRef.current !== null &&
+      typeof navigator !== 'undefined' &&
+      navigator.geolocation
+    ) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+  }, []);
+
   const applyGpsPosition = useCallback(
-    async (pos: GeolocationPosition, pin: 'pickup' | 'drop', silentToast = false) => {
+    async (
+      pos: GeolocationPosition,
+      pin: 'pickup' | 'drop',
+      forceGeocode = false,
+      silentToast = false
+    ) => {
+      if (pin === 'pickup' && !forceGeocode && userEditedPickupRef.current) return;
+      if (pin === 'drop' && !forceGeocode && userEditedDropRef.current) return;
+
       const next: Coord = {
         lat: Number(pos.coords.latitude.toFixed(6)),
         lng: Number(pos.coords.longitude.toFixed(6)),
@@ -96,30 +121,55 @@ export function InstantCourierCardModal({
 
       if (pin === 'pickup') {
         setPickupCoord(next);
-        setPickupLabel(lang === 'te' ? 'లొకేషన్ పేరు తీసుకుంటోంది...' : 'Resolving street address...');
+        setPickupSet(true);
+        setPickupLabel((prev) =>
+          prev && !forceGeocode
+            ? prev
+            : lang === 'te'
+              ? 'అడ్రస్ తీసుకుంటోంది...'
+              : 'Resolving street address...'
+        );
       } else {
         setDropCoord(next);
-        setDropLabel(lang === 'te' ? 'లొకేషన్ పేరు తీసుకుంటోంది...' : 'Resolving street address...');
+        setDropSet(true);
+        setDropLabel((prev) =>
+          prev && !forceGeocode
+            ? prev
+            : lang === 'te'
+              ? 'అడ్రస్ తీసుకుంటోంది...'
+              : 'Resolving street address...'
+        );
       }
 
-      setGpsLocked(true);
+      setGpsLockedPin(pin);
+      setGpsLockedCoord(next);
       setGpsAccuracyM(acc);
-      setGpsLoading(false);
+      setGpsLoadingPin(null);
+      setFormError('');
       setGpsStatusMsg(
         lang === 'te'
-          ? `లైవ్ GPS సెట్ అయింది${acc ? ` (±${acc}m)` : ''}`
-          : `Live GPS active${acc ? ` (±${acc}m)` : ''}`
+          ? `${pin === 'pickup' ? 'పికప్' : 'డ్రాప్'} లైవ్ GPS సెట్ అయింది${acc ? ` (±${acc}m)` : ''} · ${next.lat.toFixed(4)}, ${next.lng.toFixed(4)}`
+          : `${pin === 'pickup' ? 'Pickup' : 'Drop'} live GPS locked${acc ? ` (±${acc}m)` : ''} · ${next.lat.toFixed(4)}, ${next.lng.toFixed(4)}`
       );
 
+      const now = Date.now();
+      if (!forceGeocode && now - lastGeoTimeRef.current < 8000) return;
+      lastGeoTimeRef.current = now;
+
+      const seq = pin === 'pickup' ? ++pickupGeoSeqRef.current : ++dropGeoSeqRef.current;
       const address = await reverseGeocodeSpotCoord(next, lang);
       if (pin === 'pickup') {
+        if (seq !== pickupGeoSeqRef.current) return;
         setPickupLabel(address);
       } else {
+        if (seq !== dropGeoSeqRef.current) return;
         setDropLabel(address);
       }
       if (!silentToast) {
         onNotify?.(
-          lang === 'te' ? `లైవ్ లొకేషన్ సెట్ అయింది: ${address}` : `Live location set: ${address}`
+          lang === 'te'
+            ? `లైవ్ ${pin === 'pickup' ? 'పికప్' : 'డ్రాప్'} లొకేషన్ సెట్ అయింది: ${address}`
+            : `Live ${pin} location set: ${address}`
         );
       }
     },
@@ -129,12 +179,12 @@ export function InstantCourierCardModal({
   const captureLiveGps = useCallback(
     (pin: 'pickup' | 'drop' = 'pickup', silent = false) => {
       if (typeof navigator === 'undefined' || !navigator.geolocation) {
-        setGpsLoading(false);
-        setGpsLocked(false);
+        setGpsLoadingPin(null);
+        setGpsLockedPin(null);
         setGpsStatusMsg(
           lang === 'te'
-            ? 'GPS అందుబాటులో లేదు — పికప్ టైప్ చేయండి'
-            : 'GPS unavailable — search pickup area'
+            ? 'GPS అందుబాటులో లేదు — ఏరియా టైప్ చేయండి'
+            : 'GPS unavailable — search area manually'
         );
         if (!silent) {
           onNotify?.(
@@ -146,44 +196,49 @@ export function InstantCourierCardModal({
         return;
       }
 
-      setGpsLoading(true);
+      stopGpsWatch();
+      setGpsLoadingPin(pin);
       setEditingPin(null);
       setSuggestions([]);
       setGpsStatusMsg(
         lang === 'te'
-          ? 'మీ లైవ్ Google / GPS లొకేషన్ తీసుకుంటోంది...'
-          : 'Fetching your live Google / GPS location...'
+          ? `${pin === 'pickup' ? 'పికప్' : 'డ్రాప్'} కోసం లైవ్ Google / GPS లొకేషన్ తీసుకుంటోంది...`
+          : `Detecting your live Google / GPS location for ${pin}...`
       );
 
+      let lockedOnce = false;
+
       const onFinalError = (err: GeolocationPositionError) => {
-        setGpsLoading(false);
-        setGpsLocked(false);
+        setGpsLoadingPin(null);
+        setGpsLockedPin(null);
         setGpsAccuracyM(null);
         const msg =
           err.code === err.PERMISSION_DENIED
             ? lang === 'te'
-              ? 'లొకేషన్ పర్మిషన్ Allow చేయండి లేదా పికప్ టైప్ చేయండి'
-              : 'Allow location permission or search pickup area'
+              ? 'బ్రౌజర్ లొకేషన్ పర్మిషన్ Allow చేయండి లేదా ఏరియా టైప్ చేయండి'
+              : 'Allow browser location permission or search area manually'
             : lang === 'te'
               ? 'GPS దొరకలేదు — మళ్ళీ GPS నొక్కండి లేదా టైప్ చేయండి'
-              : 'Could not lock GPS — tap GPS again or search area';
+              : 'Could not lock GPS — tap Retry GPS or search area';
         setGpsStatusMsg(msg);
         if (!silent) onNotify?.(msg);
       };
 
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          void applyGpsPosition(pos, pin, silent);
+          lockedOnce = true;
+          void applyGpsPosition(pos, pin, true, silent);
         },
         (err) => {
           if (err.code === err.PERMISSION_DENIED) {
             onFinalError(err);
             return;
           }
-          // Fallback to Wi-Fi / mobile network location for indoor reliability
+          // Fallback to Wi-Fi / cell location (reliable indoors)
           navigator.geolocation.getCurrentPosition(
             (fallbackPos) => {
-              void applyGpsPosition(fallbackPos, pin, silent);
+              lockedOnce = true;
+              void applyGpsPosition(fallbackPos, pin, true, silent);
             },
             (fallbackErr) => onFinalError(fallbackErr),
             {enableHighAccuracy: false, timeout: 12000, maximumAge: 60000}
@@ -191,13 +246,47 @@ export function InstantCourierCardModal({
         },
         {enableHighAccuracy: true, timeout: 9000, maximumAge: 10000}
       );
+
+      watchIdRef.current = navigator.geolocation.watchPosition(
+        (pos) => {
+          const isInitial = !lockedOnce;
+          lockedOnce = true;
+          void applyGpsPosition(pos, pin, isInitial, true);
+        },
+        () => {
+          // Keep initial error handling from getCurrentPosition
+        },
+        {enableHighAccuracy: true, timeout: 15000, maximumAge: 10000}
+      );
     },
-    [applyGpsPosition, lang, onNotify]
+    [applyGpsPosition, lang, onNotify, stopGpsWatch]
   );
 
-  // Lock body scroll & Escape handler
+  // Reset cleanly on every open, lock body scroll, and auto-capture customer's live GPS
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      stopGpsWatch();
+      return;
+    }
+
+    userEditedPickupRef.current = false;
+    userEditedDropRef.current = false;
+    pickupGeoSeqRef.current++;
+    dropGeoSeqRef.current++;
+    setPickupLabel('');
+    setDropLabel('');
+    setPickupSet(false);
+    setDropSet(false);
+    setRoadDistanceKm(null);
+    setRoadDurationMin(null);
+    setEditingPin(null);
+    setSuggestions([]);
+    setFormError('');
+    setGpsLockedPin(null);
+    setGpsLockedCoord(null);
+    setGpsAccuracyM(null);
+    captureLiveGps('pickup', true);
+
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
@@ -205,24 +294,17 @@ export function InstantCourierCardModal({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
+      stopGpsWatch();
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
       if (searchDebounceRef.current !== null) window.clearTimeout(searchDebounceRef.current);
     };
-  }, [isOpen, onClose]);
-
-  // Automatically fetch customer's live GPS location when Instant card opens
-  useEffect(() => {
-    if (!isOpen) return;
-    if (!userEditedPickupRef.current) {
-      captureLiveGps('pickup', true);
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
-  // Recalculate live road distance & ETA whenever pickup/drop changes
+  // Recalculate live road distance & ETA only once both pickup & drop are selected
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !pickupSet || !dropSet) return;
     let cancelled = false;
     setLoadingRoute(true);
     const calcFallback = () =>
@@ -259,9 +341,10 @@ export function InstantCourierCardModal({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, pickupCoord, dropCoord]);
+  }, [isOpen, pickupSet, dropSet, pickupCoord, dropCoord]);
 
   const distanceKm = useMemo(() => {
+    if (!pickupSet || !dropSet) return 0;
     if (roadDistanceKm && roadDistanceKm > 0) return roadDistanceKm;
     return Math.max(
       1,
@@ -271,14 +354,18 @@ export function InstantCourierCardModal({
         ).toFixed(1)
       )
     );
-  }, [roadDistanceKm, pickupCoord, dropCoord]);
+  }, [pickupSet, dropSet, roadDistanceKm, pickupCoord, dropCoord]);
 
   const durationMins = useMemo(() => {
+    if (!pickupSet || !dropSet) return 0;
     if (roadDurationMin && roadDurationMin > 0) return roadDurationMin;
     return Math.max(5, Math.round(distanceKm * 3.5));
-  }, [roadDurationMin, distanceKm]);
+  }, [pickupSet, dropSet, roadDurationMin, distanceKm]);
 
-  const fareInr = useMemo(() => calculateCourierFare(distanceKm, 'SpotDelivery'), [distanceKm]);
+  const fareInr = useMemo(
+    () => (pickupSet && dropSet ? calculateCourierFare(distanceKm, 'SpotDelivery') : 30),
+    [pickupSet, dropSet, distanceKm]
+  );
 
   const runPlaceSearch = (pin: 'pickup' | 'drop', query: string) => {
     if (searchDebounceRef.current !== null) window.clearTimeout(searchDebounceRef.current);
@@ -293,8 +380,9 @@ export function InstantCourierCardModal({
     searchDebounceRef.current = window.setTimeout(() => {
       void searchOsmNominatim(trimmed, lang)
         .then((items) => {
-          if (seq === searchSeqRef.current && editingPin === pin) {
+          if (seq === searchSeqRef.current) {
             setSuggestions(items);
+            setEditingPin(pin);
           }
         })
         .finally(() => {
@@ -305,30 +393,47 @@ export function InstantCourierCardModal({
 
   const handleSwap = () => {
     userEditedPickupRef.current = true;
+    userEditedDropRef.current = true;
+    pickupGeoSeqRef.current++;
+    dropGeoSeqRef.current++;
+    stopGpsWatch();
+    setGpsLoadingPin(null);
     setPickupCoord(dropCoord);
     setDropCoord(pickupCoord);
     setPickupLabel(dropLabel);
     setDropLabel(pickupLabel);
+    setPickupSet(dropSet);
+    setDropSet(pickupSet);
     setSuggestions([]);
     setEditingPin(null);
   };
 
   const handleConfirm = () => {
-    if (!pickupLabel.trim() || !dropLabel.trim()) {
-      onNotify?.(
+    const cleanPickup = pickupLabel.trim();
+    const cleanDrop = dropLabel.trim();
+    if (
+      !cleanPickup ||
+      !cleanDrop ||
+      cleanPickup.includes('Resolving street address') ||
+      cleanPickup.includes('అడ్రస్ తీసుకుంటోంది') ||
+      cleanDrop.includes('Resolving street address') ||
+      cleanDrop.includes('అడ్రస్ తీసుకుంటోంది')
+    ) {
+      setFormError(
         lang === 'te'
-          ? 'దయచేసి పికప్ & డ్రాప్ లొకేషన్లు ఎంచుకోండి.'
-          : 'Please enter both pickup and drop locations.'
+          ? 'దయచేసి పికప్ & డ్రాప్ లొకేషన్లు రెండూ ఎంచుకోండి.'
+          : 'Please enter or pick both pickup and drop locations.'
       );
       return;
     }
+    setFormError('');
     onConfirmInstantRoute({
-      pickupLabel: pickupLabel.trim(),
-      dropLabel: dropLabel.trim(),
+      pickupLabel: cleanPickup,
+      dropLabel: cleanDrop,
       pickupCoord,
       dropCoord,
-      distanceKm,
-      durationMins,
+      distanceKm: Math.max(1, distanceKm),
+      durationMins: durationMins || null,
       fareInr,
       courierMode: 'SpotDelivery',
     });
@@ -336,35 +441,32 @@ export function InstantCourierCardModal({
 
   if (!isOpen) return null;
 
-  const isLongTrip = distanceKm >= 15;
+  const isLongTrip = pickupSet && dropSet && distanceKm >= 15;
   const durationDisplay =
     durationMins >= 60
       ? `${Math.floor(durationMins / 60)} hr ${durationMins % 60} min`
       : `${durationMins} min`;
 
-  const googleMapsPickupUrl = `https://www.google.com/maps?q=${pickupCoord.lat},${pickupCoord.lng}`;
+  const verifyCoord = gpsLockedCoord ?? pickupCoord;
+  const googleMapsVerifyUrl = `https://www.google.com/maps?q=${verifyCoord.lat},${verifyCoord.lng}`;
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={lang === 'te' ? 'ఇన్‌స్టంట్ కొరియర్' : 'Instant Courier'}
+      aria-label={lang === 'te' ? 'ఇన్‌స్టంట్' : 'Instant'}
       onClick={onClose}
       className="fixed inset-0 z-[88] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
     >
       <div
-        onClick={(e) => {
-          e.stopPropagation();
-          setEditingPin(null);
-          setSuggestions([]);
-        }}
+        onClick={(e) => e.stopPropagation()}
         className="w-full max-w-[400px] bg-white rounded-[28px] shadow-[0_32px_80px_-16px_rgba(2,6,23,0.85)] border-2 border-slate-900/15 p-5 space-y-4 text-slate-950 animate-[slideUpModal_0.2s_cubic-bezier(0.16,1,0.3,1)] max-h-[92vh] overflow-y-auto"
       >
-        {/* Top Row: Black Badge + Close Button */}
+        {/* Top Row: Instant Badge + Close Button */}
         <div className="flex items-center justify-between gap-3">
           <div className="inline-flex items-center gap-2 rounded-xl bg-slate-950 text-white px-3.5 py-2 text-sm font-extrabold tracking-tight shadow-sm">
             <Zap className="w-4 h-4 text-[#FACC15]" strokeWidth={2.4} />
-            <span>{lang === 'te' ? 'ఇన్‌స్టంట్ కొరియర్' : 'Instant Courier'}</span>
+            <span>{lang === 'te' ? 'ఇన్‌స్టంట్' : 'Instant'}</span>
           </div>
           <button
             type="button"
@@ -379,7 +481,7 @@ export function InstantCourierCardModal({
         {/* Big Bold Fare */}
         <div className="space-y-2.5">
           <p className="text-[44px] sm:text-5xl font-black tracking-tight text-slate-950 font-mono tabular-nums leading-none">
-            {loadingRoute ? '₹...' : `₹${fareInr}`}
+            {!pickupSet || !dropSet ? '₹30+' : loadingRoute ? '₹...' : `₹${fareInr}`}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-extrabold text-slate-900">
@@ -392,38 +494,49 @@ export function InstantCourierCardModal({
           </div>
         </div>
 
-        {/* Live GPS status strip */}
+        {/* Live GPS status strip — prominently visible with Google Maps check & Retry */}
         <div
           className={`rounded-xl px-3 py-2 text-[11px] font-bold flex items-center justify-between gap-2 border ${
-            gpsLocked
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : gpsLoading
-                ? 'bg-sky-50 border-sky-200 text-sky-800'
-                : 'bg-amber-50 border-amber-200 text-amber-900'
+            gpsLockedPin
+              ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+              : gpsLoadingPin
+                ? 'bg-sky-50 border-sky-200 text-sky-900'
+                : 'bg-amber-50 border-amber-300 text-amber-900'
           }`}
         >
           <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
-            {gpsLoading ? (
-              <LoaderCircle className="w-3.5 h-3.5 animate-spin shrink-0" />
+            {gpsLoadingPin ? (
+              <LoaderCircle className="w-3.5 h-3.5 animate-spin shrink-0 text-[#2563EB]" />
             ) : (
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <CheckCircle2
+                className={`w-3.5 h-3.5 shrink-0 ${gpsLockedPin ? 'text-emerald-600' : 'text-amber-600'}`}
+              />
             )}
             <span className="truncate">
               {gpsStatusMsg || (lang === 'te' ? 'లైవ్ GPS సిద్ధం' : 'Live GPS ready')}
             </span>
           </span>
-          {gpsLocked && (
+          <div className="flex items-center gap-2 shrink-0">
             <a
-              href={googleMapsPickupUrl}
+              href={googleMapsVerifyUrl}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              className="inline-flex items-center gap-1 text-emerald-900 underline shrink-0"
+              className="inline-flex items-center gap-0.5 text-[#2563EB] underline whitespace-nowrap"
             >
               <span>Maps</span>
               <ExternalLink className="w-3 h-3" />
             </a>
-          )}
+            <button
+              type="button"
+              onClick={() => {
+                userEditedPickupRef.current = false;
+                captureLiveGps('pickup', false);
+              }}
+              className="px-2 py-0.5 rounded-md bg-white border border-current/25 text-[10px] font-extrabold cursor-pointer"
+            >
+              {lang === 'te' ? 'రీట్రై' : 'Retry'}
+            </button>
+          </div>
         </div>
         {gpsAccuracyM !== null && (
           <span className="sr-only">Live GPS accuracy {gpsAccuracyM} meters</span>
@@ -433,15 +546,13 @@ export function InstantCourierCardModal({
 
         {/* Vertical Route Timeline */}
         <div className="relative flex gap-3 items-stretch">
-          {/* Timeline graphic */}
           <div className="flex flex-col items-center pt-2 pb-2 shrink-0" aria-hidden="true">
-            <span className="w-3 h-3 rounded-full border-[2.5px] border-slate-950 bg-white shrink-0" />
+            <span className="w-3 h-3 rounded-full border-[2.5px] border-[#2563EB] bg-white shrink-0" />
             <span className="w-[2.5px] flex-1 bg-slate-950 my-1 min-h-[48px]" />
-            <span className="w-3 h-3 rounded-[2px] border-[2.5px] border-slate-950 bg-white shrink-0" />
+            <span className="w-3 h-3 rounded-[2px] border-[2.5px] border-rose-600 bg-white shrink-0" />
           </div>
 
-          {/* Pickup & Drop Controls */}
-          <div className="flex-1 min-w-0 space-y-3" onClick={(e) => e.stopPropagation()}>
+          <div className="flex-1 min-w-0 space-y-3">
             {/* Pickup */}
             <div className="relative space-y-1">
               <div className="flex items-center justify-between gap-2">
@@ -463,10 +574,10 @@ export function InstantCourierCardModal({
                       userEditedPickupRef.current = false;
                       captureLiveGps('pickup', false);
                     }}
-                    disabled={gpsLoading}
+                    disabled={gpsLoadingPin === 'pickup'}
                     className="inline-flex items-center gap-1 text-[11px] font-bold text-[#2563EB] hover:underline cursor-pointer disabled:opacity-60"
                   >
-                    {gpsLoading ? (
+                    {gpsLoadingPin === 'pickup' ? (
                       <LoaderCircle className="w-3 h-3 animate-spin" />
                     ) : (
                       <Crosshair className="w-3 h-3" />
@@ -478,18 +589,33 @@ export function InstantCourierCardModal({
               <input
                 type="text"
                 value={pickupLabel}
-                onFocus={() => {
-                  setEditingPin('pickup');
-                  runPlaceSearch('pickup', pickupLabel);
+                onFocus={() => setEditingPin('pickup')}
+                onBlur={() => {
+                  window.setTimeout(() => {
+                    setEditingPin((cur) => (cur === 'pickup' ? null : cur));
+                  }, 180);
                 }}
                 onChange={(e) => {
                   userEditedPickupRef.current = true;
+                  pickupGeoSeqRef.current++;
+                  stopGpsWatch();
+                  setGpsLoadingPin(null);
                   setPickupLabel(e.target.value);
+                  setPickupSet(Boolean(e.target.value.trim()));
+                  setFormError('');
                   setEditingPin('pickup');
                   runPlaceSearch('pickup', e.target.value);
                 }}
-                placeholder={lang === 'te' ? 'పికప్ ఏరియా టైప్ చేయండి' : 'Search pickup area'}
-                className="w-full rounded-xl bg-slate-50 hover:bg-slate-100 focus:bg-white border border-slate-200 focus:border-slate-900 px-3 py-2 text-sm font-semibold text-slate-800 focus:outline-none transition-colors"
+                placeholder={
+                  gpsLoadingPin === 'pickup'
+                    ? lang === 'te'
+                      ? 'మీ లైవ్ పికప్ లొకేషన్ తీసుకుంటోంది...'
+                      : 'Detecting your live pickup location...'
+                    : lang === 'te'
+                      ? 'పికప్ ఏరియా టైప్ చేయండి'
+                      : 'Search pickup area'
+                }
+                className="w-full rounded-xl bg-slate-50 hover:bg-slate-100 focus:bg-white border border-slate-200 focus:border-[#2563EB] px-3 py-2 text-sm font-semibold text-slate-800 focus:outline-none transition-colors"
               />
               {editingPin === 'pickup' && (suggestions.length > 0 || searchingPlaces) && (
                 <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-xl shadow-xl max-h-44 overflow-y-auto">
@@ -503,15 +629,21 @@ export function InstantCourierCardModal({
                     <button
                       key={`${item.label}-${item.coord.lat}`}
                       type="button"
-                      onClick={() => {
+                      onMouseDown={(e) => {
+                        e.preventDefault();
                         userEditedPickupRef.current = true;
+                        pickupGeoSeqRef.current++;
+                        stopGpsWatch();
+                        setGpsLoadingPin(null);
                         setPickupLabel(item.label);
                         setPickupCoord(item.coord);
-                        setGpsLocked(false);
+                        setPickupSet(true);
+                        setGpsLockedPin(null);
                         setSuggestions([]);
                         setEditingPin(null);
+                        setFormError('');
                       }}
-                      className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 flex items-center gap-2 border-b border-slate-100 last:border-none cursor-pointer"
+                      className="w-full text-left px-3 py-2.5 text-xs font-semibold text-slate-800 hover:bg-blue-50 flex items-center gap-2 border-b border-slate-100 last:border-none cursor-pointer"
                     >
                       <MapPin className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
                       <span className="truncate">{item.label}</span>
@@ -525,32 +657,59 @@ export function InstantCourierCardModal({
             <div className="relative space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-extrabold text-slate-950 font-mono tabular-nums">
-                  {loadingRoute ? '...' : `${durationDisplay} (${distanceKm} km)`}
+                  {!pickupSet || !dropSet
+                    ? lang === 'te'
+                      ? 'డ్రాప్ పాయింట్'
+                      : 'Drop point'
+                    : loadingRoute
+                      ? '...'
+                      : `${durationDisplay} (${distanceKm} km)`}
                 </p>
                 <button
                   type="button"
-                  onClick={() => captureLiveGps('drop', false)}
-                  disabled={gpsLoading}
+                  onClick={() => {
+                    userEditedDropRef.current = false;
+                    captureLiveGps('drop', false);
+                  }}
+                  disabled={gpsLoadingPin === 'drop'}
                   className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline cursor-pointer disabled:opacity-60"
                 >
-                  <Crosshair className="w-3 h-3" />
+                  {gpsLoadingPin === 'drop' ? (
+                    <LoaderCircle className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Crosshair className="w-3 h-3" />
+                  )}
                   <span>{lang === 'te' ? 'డ్రాప్ GPS' : 'Drop GPS'}</span>
                 </button>
               </div>
               <input
                 type="text"
                 value={dropLabel}
-                onFocus={() => {
-                  setEditingPin('drop');
-                  runPlaceSearch('drop', dropLabel);
+                onFocus={() => setEditingPin('drop')}
+                onBlur={() => {
+                  window.setTimeout(() => {
+                    setEditingPin((cur) => (cur === 'drop' ? null : cur));
+                  }, 180);
                 }}
                 onChange={(e) => {
+                  userEditedDropRef.current = true;
+                  dropGeoSeqRef.current++;
                   setDropLabel(e.target.value);
+                  setDropSet(Boolean(e.target.value.trim()));
+                  setFormError('');
                   setEditingPin('drop');
                   runPlaceSearch('drop', e.target.value);
                 }}
-                placeholder={lang === 'te' ? 'డ్రాప్ ఏరియా టైప్ చేయండి' : 'Search drop area'}
-                className="w-full rounded-xl bg-slate-50 hover:bg-slate-100 focus:bg-white border border-slate-200 focus:border-slate-900 px-3 py-2 text-sm font-semibold text-slate-800 focus:outline-none transition-colors"
+                placeholder={
+                  gpsLoadingPin === 'drop'
+                    ? lang === 'te'
+                      ? 'డ్రాప్ లొకేషన్ తీసుకుంటోంది...'
+                      : 'Detecting live drop location...'
+                    : lang === 'te'
+                      ? 'డ్రాప్ ఏరియా టైప్ చేయండి'
+                      : 'Search drop area'
+                }
+                className="w-full rounded-xl bg-slate-50 hover:bg-slate-100 focus:bg-white border border-slate-200 focus:border-rose-500 px-3 py-2 text-sm font-semibold text-slate-800 focus:outline-none transition-colors"
               />
               {editingPin === 'drop' && (suggestions.length > 0 || searchingPlaces) && (
                 <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-xl shadow-xl max-h-44 overflow-y-auto">
@@ -564,13 +723,18 @@ export function InstantCourierCardModal({
                     <button
                       key={`${item.label}-${item.coord.lat}`}
                       type="button"
-                      onClick={() => {
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        userEditedDropRef.current = true;
+                        dropGeoSeqRef.current++;
                         setDropLabel(item.label);
                         setDropCoord(item.coord);
+                        setDropSet(true);
                         setSuggestions([]);
                         setEditingPin(null);
+                        setFormError('');
                       }}
-                      className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 flex items-center gap-2 border-b border-slate-100 last:border-none cursor-pointer"
+                      className="w-full text-left px-3 py-2.5 text-xs font-semibold text-slate-800 hover:bg-rose-50 flex items-center gap-2 border-b border-slate-100 last:border-none cursor-pointer"
                     >
                       <MapPin className="w-3.5 h-3.5 text-rose-600 shrink-0" />
                       <span className="truncate">{item.label}</span>
@@ -581,6 +745,12 @@ export function InstantCourierCardModal({
             </div>
           </div>
         </div>
+
+        {formError && (
+          <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+            {formError}
+          </div>
+        )}
 
         {/* Trip Badge Pill */}
         <div>
