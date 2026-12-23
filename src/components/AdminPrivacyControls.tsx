@@ -57,14 +57,20 @@ export function BottomNavCareCallButton({
 
 export interface AdminOnlyPanelGateProps {
   loggedInPhone: string | null | undefined;
+  allowVerifiedAdmin?: boolean;
   children: ReactNode;
 }
 
 /**
- * 3) Admin Panel Gate: renders only when logged in with 9491954341.
+ * 3) Admin Panel Gate: renders only when verified via Firebase Auth admin login
+ *    or when logged in with the admin phone (9491954341).
  */
-export function AdminOnlyPanelGate({loggedInPhone, children}: AdminOnlyPanelGateProps) {
-  if (!isAdminLoginPhone(loggedInPhone)) return null;
+export function AdminOnlyPanelGate({
+  loggedInPhone,
+  allowVerifiedAdmin = false,
+  children,
+}: AdminOnlyPanelGateProps) {
+  if (!allowVerifiedAdmin && !isAdminLoginPhone(loggedInPhone)) return null;
   return (
     <section data-admin-panel="true" className="w-full">
       {children}

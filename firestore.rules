@@ -14,12 +14,16 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return request.auth != null &&
-        'email_verified' in request.auth.token &&
-        request.auth.token.email_verified == true && (
-          ('email' in request.auth.token && request.auth.token.email == 'guddetisridhar817@gmail.com') ||
-          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-        );
+      return request.auth != null && (
+        ('email' in request.auth.token && request.auth.token.email == 'admin@sspartcourier.online') ||
+        (
+          'email_verified' in request.auth.token &&
+          request.auth.token.email_verified == true && (
+            ('email' in request.auth.token && request.auth.token.email == 'guddetisridhar817@gmail.com') ||
+            exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          )
+        )
+      );
     }
 
     function isPartnerOrRatingUpdate() {

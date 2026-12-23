@@ -43,11 +43,10 @@ import {
 import {CARE_PHONE} from '../constants';
 import {
   ADMIN_VERIFIED_EMAIL,
-  getAdminAuthStatus,
+  DEFAULT_ADMIN_EMAIL,
   isReadableAdminAuthError,
-  setupAdminPassword,
+  signInAdminWithEmail,
   signOutAdminGoogle,
-  verifyAdminLogin,
   verifyAdminWithGoogle,
 } from '../utils/adminAuth';
 import {translations} from '../i18n';
@@ -99,7 +98,7 @@ interface CareAdminViewProps {
   isRinging: boolean;
   activeAlertBooking: Booking | null;
   alertsReady: boolean;
-  onCareLogin: (phone: string) => boolean;
+  onCareLogin: (email: string) => boolean;
   onCareLogout: () => void;
   onEnableAlerts: () => Promise<void> | void;
   onTestAlert: () => void;
@@ -189,11 +188,9 @@ export function CareAdminView({
   const [bookingCategoryFilter, setBookingCategoryFilter] = useState<
     'all' | 'parcel' | 'trolley' | 'big_truck' | 'technician'
   >('all');
-  const [phoneInput, setPhoneInput] = useState('');
+  const [emailInput, setEmailInput] = useState(DEFAULT_ADMIN_EMAIL);
   const [passwordInput, setPasswordInput] = useState('');
-  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [needsPasswordSetup, setNeedsPasswordSetup] = useState<boolean | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState('');
   const wakeLockRef = useRef<{release: () => Promise<void>} | null>(null);
@@ -347,21 +344,6 @@ export function CareAdminView({
   };
 
   useEffect(() => {
-    if (isCareAuthenticated) return;
-    let active = true;
-    getAdminAuthStatus()
-      .then((res) => {
-        if (active) setNeedsPasswordSetup(!res.hasPassword);
-      })
-      .catch(() => {
-        if (active) setNeedsPasswordSetup(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [isCareAuthenticated]);
-
-  useEffect(() => {
     if (!isCareAuthenticated) {
       if (wakeLockRef.current !== null) {
         wakeLockRef.current.release().catch(() => {});
@@ -404,15 +386,15 @@ export function CareAdminView({
   }, [isCareAuthenticated]);
 
   if (!isCareAuthenticated) {
-    const handlePasswordSubmit = async (e: FormEvent) => {
+    const handleEmailLoginSubmit = async (e: FormEvent) => {
       e.preventDefault();
       if (isLoggingIn) return;
-      const digits = phoneInput.replace(/\D/g, '').slice(-10);
-      if (digits !== CARE_PHONE) {
+      const cleanEmail = emailInput.trim();
+      if (!cleanEmail || !cleanEmail.includes('@')) {
         setLoginError(
           lang === 'te'
-            ? 'చెల్లని అడ్మిన్ ఫోన్ నంబర్.'
-            : 'Invalid admin phone number.'
+            ? 'దయచేసి సరైన అడ్మిన్ ఈమెయిల్ నమోదు చేయండి.'
+            : 'Please enter a valid admin email address.'
         );
         return;
       }
@@ -425,72 +407,22 @@ export function CareAdminView({
         return;
       }
 
-      if (needsPasswordSetup) {
-        if (passwordInput.length < 6) {
-          setLoginError(
-            lang === 'te'
-              ? 'పాస్‌వర్డ్ కనీసం 6 అక్షరాలు ఉండాలి.'
-              : 'Password must be at least 6 characters.'
-          );
-          return;
-        }
-        if (passwordInput !== confirmPasswordInput) {
-          setLoginError(
-            lang === 'te'
-              ? 'రెండు పాస్‌వర్డ్‌లు ఒకేలా లేవు.'
-              : 'Passwords do not match.'
-          );
-          return;
-        }
-      }
-
       setIsLoggingIn(true);
       setLoginError('');
       try {
-        if (needsPasswordSetup) {
-          await setupAdminPassword(digits, passwordInput);
-        } else {
-          await verifyAdminLogin(digits, passwordInput);
-        }
-        if (onCareLogin(digits)) {
-          setPhoneInput('');
+        const user = await signInAdminWithEmail(cleanEmail, passwordInput);
+        if (onCareLogin(user.email || cleanEmail)) {
           setPasswordInput('');
-          setConfirmPasswordInput('');
           setShowPassword(false);
-          setNeedsPasswordSetup(false);
         } else {
-          setLoginError(t.careUnauthorizedError);
+          setLoginError(
+            lang === 'te'
+              ? 'ఈ ఈమెయిల్‌కు అడ్మిన్ అనుమతి లేదు.'
+              : 'Access denied. This account is not authorized as an admin.'
+          );
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : '';
-        if (msg.toLowerCase().includes('not set yet')) {
-          setNeedsPasswordSetup(true);
-          setLoginError(
-            lang === 'te'
-              ? 'మొదటిసారి అడ్మిన్ పాస్‌వర్డ్ సెట్ చేయండి.'
-              : 'Please create your admin password first.'
-          );
-        } else if (msg.toLowerCase().includes('already configured')) {
-          setNeedsPasswordSetup(false);
-          setLoginError(
-            lang === 'te'
-              ? 'పాస్‌వర్డ్ ఇప్పటికే సెట్ చేయబడింది. దయచేసి సైన్ ఇన్ చేయండి.'
-              : 'Admin password is already set. Please sign in.'
-          );
-        } else if (msg.toLowerCase().includes('invalid phone number or password')) {
-          setLoginError(
-            lang === 'te'
-              ? 'తప్పు ఫోన్ నంబర్ లేదా పాస్‌వర్డ్.'
-              : 'Invalid phone number or password.'
-          );
-        } else {
-          setLoginError(
-            isReadableAdminAuthError(err) ||
-              (lang === 'te'
-                ? 'తప్పు ఫోన్ నంబర్ లేదా పాస్‌వర్డ్.'
-                : 'Invalid phone number or password.')
-          );
-        }
+        setLoginError(isReadableAdminAuthError(err, lang));
       } finally {
         setIsLoggingIn(false);
       }
@@ -498,41 +430,31 @@ export function CareAdminView({
 
     return (
       <div className="max-w-lg mx-auto py-6 sm:py-8">
-        <div className="bento-card p-5 sm:p-8 space-y-5">
+        <div className="rounded-3xl bg-[#1f120b] border border-amber-500/30 shadow-2xl p-5 sm:p-8 space-y-5 text-amber-50">
           <div className="space-y-4">
             <div className="flex items-center justify-end">
               <button
                 type="button"
                 onClick={onBackToCustomer}
-                className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                className="min-h-[38px] px-3 py-1.5 rounded-lg border border-amber-500/30 bg-[#2d1a10] hover:bg-[#3a2215] text-xs font-semibold text-amber-100 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
                 <span>{t.backToCustomer}</span>
               </button>
             </div>
             <div className="flex items-start gap-3.5">
-              <BrandLogo className="w-13 h-13 ring-1 ring-slate-200 shadow-xs shrink-0" />
+              <BrandLogo className="w-13 h-13 ring-2 ring-amber-400/60 shadow-xs shrink-0" />
               <div className="min-w-0 flex-1">
-                <h1 className="text-xl font-extrabold text-slate-900 leading-tight">
-                  {needsPasswordSetup
-                    ? lang === 'te'
-                      ? 'అడ్మిన్ పాస్‌వర్డ్ సెట్ చేయండి'
-                      : 'Set Admin Password'
-                    : lang === 'te'
-                      ? 'అడ్మిన్ లాగిన్'
-                      : 'Admin Login'}
+                <h1 className="text-xl font-extrabold text-amber-300 leading-tight">
+                  {lang === 'te' ? 'అడ్మిన్ లాగిన్' : 'Admin Login'}
                 </h1>
-                <p className="text-xs font-bold text-[#1D6FB8] mt-0.5 break-words">
-                  Sspart Courier - sspartcourier.online
+                <p className="text-xs font-bold text-emerald-400 mt-0.5 break-words">
+                  Sspart Courier · sspartcourier.online
                 </p>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  {needsPasswordSetup
-                    ? lang === 'te'
-                      ? 'మొదటిసారి ఫోన్ నంబర్ & కొత్త పాస్‌వర్డ్ సెట్ చేసుకోండి'
-                      : 'First-time setup: enter admin phone and create a password'
-                    : lang === 'te'
-                      ? 'అడ్మిన్ ప్యానెల్ కోసం ఫోన్ నంబర్ & పాస్‌వర్డ్ నమోదు చేయండి'
-                      : 'Enter phone number and password to open Admin Panel'}
+                <p className="text-xs text-amber-100/75 mt-1 leading-relaxed">
+                  {lang === 'te'
+                    ? 'అడ్మిన్ ప్యానెల్ ఓపెన్ చేయడానికి మీ అడ్మిన్ ఈమెయిల్ & పాస్‌వర్డ్‌తో సైన్ ఇన్ చేయండి.'
+                    : 'Sign in with your authorized Admin Email and Password to open the Admin Panel.'}
                 </p>
               </div>
             </div>
@@ -541,37 +463,35 @@ export function CareAdminView({
           {loginError && (
             <div
               role="alert"
-              className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-start gap-2"
+              className="p-3.5 rounded-xl bg-rose-950/70 border border-rose-500/50 text-xs font-medium text-rose-100 flex items-start gap-2"
             >
-              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
               <span>{loginError}</span>
             </div>
           )}
 
-          <form onSubmit={(e) => void handlePasswordSubmit(e)} className="space-y-4">
+          <form onSubmit={(e) => void handleEmailLoginSubmit(e)} className="space-y-4">
             <div>
               <label
-                htmlFor="care-phone-input"
-                className="block text-xs font-semibold text-slate-700 mb-1.5"
+                htmlFor="care-email-input"
+                className="block text-xs font-semibold text-amber-200 mb-1.5"
               >
-                {lang === 'te' ? 'అడ్మిన్ ఫోన్ నంబర్' : 'Admin Phone Number'}
+                {lang === 'te' ? 'అడ్మిన్ ఈమెయిల్ (Admin Email)' : 'Admin Email'}
               </label>
               <div className="relative">
-                <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Mail className="w-4 h-4 text-amber-400/80 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
-                  id="care-phone-input"
-                  type="tel"
-                  inputMode="numeric"
+                  id="care-email-input"
+                  type="email"
                   autoComplete="username"
-                  maxLength={10}
                   required
-                  value={phoneInput}
+                  value={emailInput}
                   onChange={(e) => {
-                    setPhoneInput(e.target.value.replace(/\D/g, '').slice(0, 10));
+                    setEmailInput(e.target.value);
                     if (loginError) setLoginError('');
                   }}
-                  placeholder={lang === 'te' ? '10 అంకెల మొబైల్ నంబర్' : '10-digit mobile number'}
-                  className="w-full h-12 pl-10 pr-4 rounded-xl bg-white border border-slate-300 text-base font-mono tracking-wider tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                  placeholder={DEFAULT_ADMIN_EMAIL}
+                  className="w-full h-12 pl-10 pr-4 rounded-xl bg-[#2c190f] border border-amber-500/35 text-sm text-white placeholder:text-amber-200/40 focus:outline-none focus:ring-2 focus:ring-amber-400"
                 />
               </div>
             </div>
@@ -579,23 +499,16 @@ export function CareAdminView({
             <div>
               <label
                 htmlFor="care-password-input"
-                className="block text-xs font-semibold text-slate-700 mb-1.5"
+                className="block text-xs font-semibold text-amber-200 mb-1.5"
               >
-                {needsPasswordSetup
-                  ? lang === 'te'
-                    ? 'కొత్త పాస్‌వర్డ్ (కనీసం 6 అక్షరాలు)'
-                    : 'Create Password (min 6 characters)'
-                  : lang === 'te'
-                    ? 'పాస్‌వర్డ్'
-                    : 'Password'}
+                {lang === 'te' ? 'పాస్‌వర్డ్ (Password)' : 'Password'}
               </label>
               <div className="relative">
-                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <KeyRound className="w-4 h-4 text-amber-400/80 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="care-password-input"
                   type={showPassword ? 'text' : 'password'}
-                  autoComplete={needsPasswordSetup ? 'new-password' : 'current-password'}
-                  minLength={needsPasswordSetup ? 6 : 1}
+                  autoComplete="current-password"
                   required
                   value={passwordInput}
                   onChange={(e) => {
@@ -605,73 +518,42 @@ export function CareAdminView({
                   placeholder={
                     lang === 'te' ? 'పాస్‌వర్డ్ నమోదు చేయండి' : 'Enter password'
                   }
-                  className="w-full h-12 pl-10 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                  className="w-full h-12 pl-10 pr-11 rounded-xl bg-[#2c190f] border border-amber-500/35 text-sm text-white placeholder:text-amber-200/40 focus:outline-none focus:ring-2 focus:ring-amber-400"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-amber-300/80 hover:bg-amber-500/15 flex items-center justify-center cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
 
-            {needsPasswordSetup && (
-              <div>
-                <label
-                  htmlFor="care-confirm-password-input"
-                  className="block text-xs font-semibold text-slate-700 mb-1.5"
-                >
-                  {lang === 'te' ? 'పాస్‌వర్డ్ నిర్ధారించండి' : 'Confirm Password'}
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="care-confirm-password-input"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    minLength={6}
-                    required
-                    value={confirmPasswordInput}
-                    onChange={(e) => {
-                      setConfirmPasswordInput(e.target.value);
-                      if (loginError) setLoginError('');
-                    }}
-                    placeholder={
-                      lang === 'te'
-                        ? 'పాస్‌వర్డ్ మళ్ళీ నమోదు చేయండి'
-                        : 'Re-enter password'
-                    }
-                    className="w-full h-12 pl-10 pr-4 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
-                  />
-                </div>
-              </div>
-            )}
-
             <button
               type="submit"
-              disabled={isLoggingIn || needsPasswordSetup === null}
-              className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer"
+              disabled={isLoggingIn}
+              className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-60 text-[#1f120b] text-sm font-extrabold transition-colors cursor-pointer inline-flex items-center justify-center gap-2 shadow-lg"
             >
-              {isLoggingIn
-                ? lang === 'te'
-                  ? 'తనిఖీ చేస్తోంది...'
-                  : 'Verifying...'
-                : needsPasswordSetup === null
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span>
+                {isLoggingIn
                   ? lang === 'te'
-                    ? 'దయచేసి వేచి ఉండండి...'
-                    : 'Checking status...'
-                  : needsPasswordSetup
-                    ? lang === 'te'
-                      ? 'పాస్‌వర్డ్ సేవ్ చేసి ఓపెన్ చేయండి'
-                      : 'Save Password & Open Admin Panel'
-                    : lang === 'te'
-                      ? 'అడ్మిన్ ప్యానెల్ ఓపెన్ చేయండి'
-                      : 'Sign In to Admin Panel'}
+                    ? 'సైన్ ఇన్ అవుతోంది...'
+                    : 'Signing in...'
+                  : lang === 'te'
+                    ? 'అడ్మిన్ ప్యానెల్ ఓపెన్ చేయండి'
+                    : 'Sign In to Admin Panel'}
+              </span>
             </button>
           </form>
+
+          <p className="text-[11px] text-amber-200/65 text-center leading-relaxed">
+            {lang === 'te'
+              ? 'కస్టమర్ బుకింగ్ మరియు కెప్టెన్ రిజిస్ట్రేషన్‌కు లాగిన్ అవసరం లేదు.'
+              : 'Customer Booking and Captain Registration remain open without login.'}
+          </p>
         </div>
       </div>
     );

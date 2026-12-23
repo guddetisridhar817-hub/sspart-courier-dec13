@@ -856,8 +856,10 @@ export function App() {
       const verified = isVerifiedAdminFirebaseUser(user);
       setIsAdminFirebaseVerified(verified);
       setAdminGoogleEmail(verified ? user?.email ?? null : null);
+      setIsCareAuthenticated(verified);
       if (!verified) {
         setCustomers([]);
+        setDrivers([]);
       }
     });
     return () => unsubAuth();
@@ -3668,15 +3670,13 @@ export function App() {
     }
   };
 
-  const handleCareLogin = (phone: string): boolean => {
-    const clean = phone.replace(/\D/g, '').slice(-10);
-    if (clean !== CARE_PHONE) return false;
-    setLoggedInPhone(CARE_PHONE);
-    try {
-      localStorage.setItem(STORAGE_KEYS.authPhone, CARE_PHONE);
-    } catch {
-      // Ignore storage errors
+  const handleCareLogin = (email: string): boolean => {
+    const currentUser = auth.currentUser;
+    if (!isVerifiedAdminFirebaseUser(currentUser)) {
+      return false;
     }
+    setIsAdminFirebaseVerified(true);
+    setAdminGoogleEmail(currentUser?.email ?? email.trim());
     setIsCareAuthenticated(true);
     playSoundEffect('login');
     showToast(t.careLoginSuccessToast);
@@ -3685,8 +3685,12 @@ export function App() {
 
   const handleCareLogout = () => {
     setIsCareAuthenticated(false);
+    setIsAdminFirebaseVerified(false);
+    setAdminGoogleEmail(null);
     setCustomers([]);
     setCustomersError(null);
+    setDrivers([]);
+    setDriversError(null);
     stopIncomingRingtone();
     setIsRinging(false);
     void signOutAdminGoogle().catch(() => {});
@@ -4448,8 +4452,11 @@ export function App() {
             )}
 
             {view === 'admin' && (
-              isCareAuthenticated ? (
-                <AdminOnlyPanelGate loggedInPhone={loggedInPhone}>
+              isCareAuthenticated && isAdminFirebaseVerified ? (
+                <AdminOnlyPanelGate
+                  loggedInPhone={loggedInPhone}
+                  allowVerifiedAdmin={isAdminFirebaseVerified}
+                >
                   <CareAdminView
                     lang={lang}
                     bookings={syncedBookings}
