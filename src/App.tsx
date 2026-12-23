@@ -69,6 +69,7 @@ import {
   BOOKINGS_COLLECTION,
   buildBookingPayload,
   buildDispatchPayload,
+  buildDriverRecordPayload,
   buildLegacyBookingPayload,
   buildPartnerPayload,
   buildServiceCaptainPayload,
@@ -78,6 +79,9 @@ import {
   db,
   deleteDoc,
   doc,
+  DRIVERS_COLLECTION,
+  formatTodayRegisterDate,
+  generateNextDriverId,
   getDoc,
   getDocFromServer,
   getDocs,
@@ -86,14 +90,17 @@ import {
   mapBookingDoc,
   mapCustomerDoc,
   mapDispatchDoc,
+  mapDriverDoc,
   mapPartnerDoc,
   mapServiceCaptainDoc,
   onSnapshot,
   OperationType,
+  orderBy,
   query,
   serverTimestamp,
   SERVICE_CAPTAINS_COLLECTION,
   serviceCaptainToPartnerProfile,
+  setDoc,
   SSPART_BOOKINGS_COLLECTION,
   SSPART_COURIER_DISPATCH_COLLECTION,
   SSPART_PARTNERS_COLLECTION,
@@ -148,6 +155,7 @@ import {prepareKycDocument, type PreparedKycDocument} from './utils/imageCompres
 import type {DocKey} from './components/AdminCaptainDocVerifier';
 import {
   getCanonicalPathForView,
+  isCaptainDirectLink,
   normalizePathname,
   resolveViewFromLocation,
 } from './utils/routing';
@@ -222,7 +230,11 @@ export function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const handlePopState = () => {
-      setViewState(resolveViewFromLocation(window.location.pathname, window.location.search));
+      const nextView = resolveViewFromLocation(window.location.pathname, window.location.search);
+      setViewState(nextView);
+      if (isCaptainDirectLink(window.location.pathname, window.location.search)) {
+        setPartnerAuthTabRequest({tab: 'register', nonce: Date.now()});
+      }
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -299,6 +311,8 @@ export function App() {
   const [liveMyLegacyDispatches, setLiveMyLegacyDispatches] = useState<CourierDispatch[]>([]);
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
   const [customersError, setCustomersError] = useState<string | null>(null);
+  const [drivers, setDrivers] = useState<PartnerProfile[]>([]);
+  const [driversError, setDriversError] = useState<string | null>(null);
   const [isAdminFirebaseVerified, setIsAdminFirebaseVerified] = useState<boolean>(() =>
     isVerifiedAdminFirebaseUser(auth.currentUser)
   );
@@ -374,7 +388,15 @@ export function App() {
       | 'technician'
       | 'courier_boy'
       | 'delivery_and_courier';
-  } | null>(null);
+  } | null>(() => {
+    if (
+      typeof window !== 'undefined' &&
+      isCaptainDirectLink(window.location.pathname, window.location.search)
+    ) {
+      return {tab: 'register', nonce: Date.now()};
+    }
+    return null;
+  });
   const [bookingPrefill, setBookingPrefill] = useState<BookingModalPrefill | null>(null);
   const [pendingLoginBooking, setPendingLoginBooking] = useState<BookingModalPrefill | null>(null);
   const [showBookingSignInPrompt, setShowBookingSignInPrompt] = useState(false);
@@ -867,6 +889,37 @@ export function App() {
           err instanceof Error && err.message
             ? err.message
             : 'Could not load customer records.'
+        );
+      }
+    );
+    return () => unsub();
+  }, [isCareAuthenticated, view, isAdminFirebaseVerified]);
+
+  useEffect(() => {
+    if (!isCareAuthenticated || view !== 'admin' || !isAdminFirebaseVerified) {
+      setDriversError(null);
+      return;
+    }
+    const qDrivers = query(
+      collection(db, DRIVERS_COLLECTION),
+      orderBy('createdAt', 'desc'),
+      limit(150)
+    );
+    const unsub = onSnapshot(
+      qDrivers,
+      (snap) => {
+        setDriversError(null);
+        const list = snap.docs
+          .map((d) => mapDriverDoc(d))
+          .filter((p): p is PartnerProfile => Boolean(p));
+        setDrivers(list);
+      },
+      (err) => {
+        console.error('Firestore drivers listener error (drivers):', err);
+        setDriversError(
+          err instanceof Error && err.message
+            ? err.message
+            : 'Could not load drivers list.'
         );
       }
     );
@@ -1848,6 +1901,7 @@ export function App() {
       drop: string;
       goodsCategory: string;
       loadSize: AutoDeliveryLoadSize;
+      truckSize?: '10-16 ft' | '16-20 ft';
       helperNeeded: boolean;
       scheduleMode: AutoDeliveryScheduleMode;
       scheduledAt?: string;
@@ -1925,6 +1979,7 @@ export function App() {
       const summaryNote = [
         input.goodsCategory,
         `Load: ${input.loadSize}`,
+        input.truckSize ? `Truck Size: ${input.truckSize}` : '',
         input.helperNeeded ? 'Helper: Yes' : 'Helper: No',
         `Rcv: ${cleanReceiverPhone}`,
         input.notes?.trim() ? input.notes.trim() : '',
@@ -1940,8 +1995,8 @@ export function App() {
           trackingId,
           serviceId: 'auto_delivery',
           serviceType: 'auto_delivery',
-          serviceTe: 'గూడ్స్ ఆటో ట్రాలీ',
-          serviceEn: 'Goods Auto Trolley',
+          serviceTe: input.loadSize === 'full' ? 'బిగ్ ట్రక్ బుకింగ్' : 'గూడ్స్ ఆటో ట్రాలీ',
+          serviceEn: input.loadSize === 'full' ? 'Big Truck Booking' : 'Goods Auto Trolley',
           customer: cleanCustomerName,
           phone: cleanSenderPhone,
           senderPhone: cleanSenderPhone,
@@ -1960,6 +2015,7 @@ export function App() {
           fareBreakdown,
           goodsCategory: input.goodsCategory,
           loadSize: input.loadSize,
+          truckSize: input.truckSize,
           helperNeeded: input.helperNeeded,
           scheduleMode: input.scheduleMode,
           scheduledAt: input.scheduleMode === 'scheduled' ? input.scheduledAt?.trim() : undefined,
@@ -2032,6 +2088,7 @@ export function App() {
           fareBreakdown,
           goodsCategory: input.goodsCategory,
           loadSize: input.loadSize,
+          truckSize: input.truckSize,
           helperNeeded: input.helperNeeded,
           scheduleMode: input.scheduleMode,
           scheduledAt: input.scheduleMode === 'scheduled' ? input.scheduledAt?.trim() : undefined,
@@ -2553,6 +2610,7 @@ export function App() {
 
   const handleRegisterPartner = async (payload: {
     name: string;
+    email?: string;
     phone: string;
     area: string;
     bikeNumber: string;
@@ -2563,6 +2621,7 @@ export function App() {
     vehicleModelId?: string;
     vehicleModelLabel?: string;
     vehicleModelLabelTe?: string;
+    truckSize?: '10-16 ft' | '16-20 ft';
     aadhaarFile: PreparedKycDocument;
     licenseFile: PreparedKycDocument;
     rcFile: PreparedKycDocument;
@@ -2636,15 +2695,49 @@ export function App() {
         vehicleModelId: payload.vehicleModelId,
         vehicleModelLabel: payload.vehicleModelLabel,
         vehicleModelLabelTe: payload.vehicleModelLabelTe,
+        truckSize: payload.truckSize,
+        email: payload.email,
       });
 
       const ref = await addDoc(collection(db, SSPART_PARTNERS_COLLECTION), firestoreData);
+
+      const driverId = await generateNextDriverId();
+      const registerDate = formatTodayRegisterDate();
+      const driverDocPayload = buildDriverRecordPayload({
+        driverId,
+        registerDate,
+        name: payload.name,
+        email: payload.email || '',
+        phone: cleanPhone,
+        address: payload.houseAddress,
+        zone: payload.area,
+        vehicleType: payload.specialty || payload.serviceScope || 'Captain',
+        vehicleModel: payload.vehicleModelLabel || payload.bikeNumber,
+        vehicleModelTe: payload.vehicleModelLabelTe,
+        truckSize: payload.truckSize,
+        bikeNumber: payload.bikeNumber,
+        selfieUrl: selfiePhotoUpload.url,
+        aadhaarUrl: aadhaarUpload.url,
+        dlUrl: licenseUpload.url,
+        rcUrl: rcUpload.url,
+        insuranceUrl: insuranceUpload.url,
+        fitnessUrl: fitnessUpload.url,
+        vehiclePhotoUrl: vehiclePhotoUpload.url,
+        partnerUid: firestoreData.uid,
+        partnerDocId: ref.id,
+      });
+      await setDoc(doc(db, DRIVERS_COLLECTION, driverId), driverDocPayload);
+
       const created: PartnerProfile = {
         docId: ref.id,
+        driverDocId: driverId,
+        driverId,
+        registerDate,
         uid: firestoreData.uid,
-        partnerId: firestoreData.partnerId,
+        partnerId: driverId,
         role: 'partner',
         name: firestoreData.name,
+        email: payload.email?.trim() || '',
         phone: firestoreData.phone,
         area: firestoreData.area,
         bikeNumber: firestoreData.bikeNumber,
@@ -2654,6 +2747,7 @@ export function App() {
         vehicleModelId: payload.vehicleModelId,
         vehicleModelLabel: payload.vehicleModelLabel,
         vehicleModelLabelTe: payload.vehicleModelLabelTe,
+        truckSize: payload.truckSize,
         houseAddress: firestoreData.houseAddress,
         aadhaarDoc: firestoreData.aadhaarDoc,
         licenseDoc: firestoreData.licenseDoc,
@@ -2669,6 +2763,12 @@ export function App() {
         fitnessDocType: firestoreData.fitnessDocType,
         vehiclePhotoDocType: 'image',
         selfiePhotoDocType: 'image',
+        vehicleDocsStatus: {
+          rc: 'Pending',
+          permit: 'Pending',
+          insurance: 'Pending',
+          fitness: 'Pending',
+        },
         rejectionReason: '',
         passwordHash,
         status: 'pending',
@@ -2678,6 +2778,7 @@ export function App() {
       };
 
       setPartners((prev) => [created, ...prev.filter((p) => p.uid !== created.uid)]);
+      setDrivers((prev) => [created, ...prev.filter((p) => p.driverDocId !== driverId)]);
       setPartnerSession(created);
       try {
         localStorage.setItem(
@@ -3597,43 +3698,207 @@ export function App() {
     playSoundEffect('logout');
   };
 
+  const findDriverOrPartner = (uid: string) => {
+    const match = (p: PartnerProfile) =>
+      Boolean(p && typeof p === 'object') &&
+      (p.uid === uid || p.docId === uid || p.driverDocId === uid || p.driverId === uid);
+    return {
+      driverTarget: drivers.find(match),
+      partnerTarget: partners.find(match),
+    };
+  };
+
   const handleUpdatePartnerStatus = async (
     uid: string,
-    status: 'approved' | 'rejected',
+    status: 'pending' | 'approved' | 'rejected',
     rejectionReason?: string
   ) => {
     const cleanReason =
-      status === 'approved'
-        ? ''
-        : (rejectionReason?.trim() || 'Documents unclear').slice(0, 400);
-    const target = partners.find(
-      (p) => Boolean(p && typeof p === 'object') && (p?.uid === uid || p?.docId === uid)
-    );
-    setPartners((prev) =>
-      prev.map((p) =>
-        p && typeof p === 'object' && (p?.uid === uid || p?.docId === uid)
-          ? {
-              ...p,
-              status,
-              rejectionReason: cleanReason,
-              ...(status === 'rejected' ? {isOnline: false} : {}),
-            }
-          : p
-      )
-    );
-    if (target?.docId) {
+      status === 'rejected'
+        ? (rejectionReason?.trim() || 'Documents unclear').slice(0, 400)
+        : '';
+    const titleStatus: 'Pending' | 'Approved' | 'Rejected' =
+      status === 'approved' ? 'Approved' : status === 'rejected' ? 'Rejected' : 'Pending';
+    const {driverTarget, partnerTarget} = findDriverOrPartner(uid);
+    const partnerDocId = partnerTarget?.docId || driverTarget?.docId;
+    const driverDocId = driverTarget?.driverDocId || partnerTarget?.driverDocId;
+
+    if (driverDocId) {
+      await updateDoc(doc(db, DRIVERS_COLLECTION, driverDocId), {
+        status: titleStatus,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    if (partnerDocId) {
       try {
-        await updateDoc(doc(db, SSPART_PARTNERS_COLLECTION, target.docId), {
+        await updateDoc(doc(db, SSPART_PARTNERS_COLLECTION, partnerDocId), {
           status,
           rejectionReason: cleanReason,
-          ...(status === 'rejected' ? {isOnline: false} : {}),
+          ...(status !== 'approved' ? {isOnline: false} : {}),
           updatedAt: serverTimestamp(),
         });
       } catch (err) {
         console.error('Partner approval status Firestore error:', err);
+        if (!driverDocId) throw err;
       }
     }
+    setDrivers((prev) =>
+      prev.map((d) =>
+        d.driverDocId === driverDocId || d.uid === uid
+          ? {...d, status, updatedAtMs: Date.now()}
+          : d
+      )
+    );
+    setPartners((prev) =>
+      prev.map((p) =>
+        p && typeof p === 'object' && (p?.uid === uid || p?.docId === partnerDocId)
+          ? {
+              ...p,
+              status,
+              rejectionReason: cleanReason,
+              ...(status !== 'approved' ? {isOnline: false} : {}),
+            }
+          : p
+      )
+    );
     showToast(t.partnerStatusUpdatedToast);
+  };
+
+  const handleUpdatePartnerVehicleDocStatus = async (
+    uid: string,
+    docKey: 'rc' | 'permit' | 'insurance' | 'fitness',
+    status: 'Pending' | 'Approved' | 'Rejected'
+  ) => {
+    const {driverTarget, partnerTarget} = findDriverOrPartner(uid);
+    if (!driverTarget && !partnerTarget) return;
+    const partnerDocId = partnerTarget?.docId || driverTarget?.docId;
+    const driverDocId = driverTarget?.driverDocId || partnerTarget?.driverDocId;
+
+    if (driverDocId) {
+      await updateDoc(doc(db, DRIVERS_COLLECTION, driverDocId), {
+        [`vehicleDocsStatus.${docKey}`]: status,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    if (partnerDocId) {
+      await updateDoc(doc(db, SSPART_PARTNERS_COLLECTION, partnerDocId), {
+        [`vehicleDocsStatus.${docKey}`]: status,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    const patchList = (list: PartnerProfile[]) =>
+      list.map((p) =>
+        p && typeof p === 'object' && (p.uid === uid || p.driverDocId === driverDocId || p.docId === partnerDocId)
+          ? {
+              ...p,
+              vehicleDocsStatus: {
+                ...p.vehicleDocsStatus,
+                [docKey]: status,
+              },
+              updatedAtMs: Date.now(),
+            }
+          : p
+      );
+    setDrivers(patchList);
+    setPartners(patchList);
+    showToast(
+      lang === 'te'
+        ? `${docKey.toUpperCase()} డాక్యుమెంట్ ${status}గా అప్‌డేట్ అయ్యింది.`
+        : `${docKey.toUpperCase()} document marked as ${status}.`
+    );
+  };
+
+  const handleEditPartner = async (
+    uid: string,
+    updates: {
+      name: string;
+      phone: string;
+      email: string;
+      vehicleModelLabel: string;
+      area: string;
+      bikeNumber: string;
+      houseAddress: string;
+    }
+  ) => {
+    const {driverTarget, partnerTarget} = findDriverOrPartner(uid);
+    if (!driverTarget && !partnerTarget) return;
+    const partnerDocId = partnerTarget?.docId || driverTarget?.docId;
+    const driverDocId = driverTarget?.driverDocId || partnerTarget?.driverDocId;
+
+    const cleanName = updates.name.trim().slice(0, 100);
+    const cleanPhone = updates.phone.replace(/\D/g, '').slice(0, 15);
+    const cleanEmail = updates.email.trim().slice(0, 160);
+    const cleanModel = updates.vehicleModelLabel.trim().slice(0, 100);
+    const cleanArea = updates.area.trim().slice(0, 120);
+    const cleanBike = updates.bikeNumber.trim().slice(0, 30);
+    const cleanAddress = updates.houseAddress.trim().slice(0, 400);
+
+    if (driverDocId) {
+      await updateDoc(doc(db, DRIVERS_COLLECTION, driverDocId), {
+        name: cleanName,
+        phone: cleanPhone,
+        email: cleanEmail,
+        vehicleModel: cleanModel,
+        zone: cleanArea,
+        bikeNumber: cleanBike,
+        address: cleanAddress,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    if (partnerDocId) {
+      await updateDoc(doc(db, SSPART_PARTNERS_COLLECTION, partnerDocId), {
+        name: cleanName,
+        phone: cleanPhone,
+        email: cleanEmail,
+        vehicleModelLabel: cleanModel,
+        area: cleanArea,
+        bikeNumber: cleanBike,
+        houseAddress: cleanAddress,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    const patchList = (list: PartnerProfile[]) =>
+      list.map((p) =>
+        p && typeof p === 'object' && (p.uid === uid || p.driverDocId === driverDocId || p.docId === partnerDocId)
+          ? {
+              ...p,
+              name: cleanName,
+              phone: cleanPhone,
+              email: cleanEmail,
+              vehicleModelLabel: cleanModel,
+              area: cleanArea,
+              bikeNumber: cleanBike,
+              houseAddress: cleanAddress,
+              updatedAtMs: Date.now(),
+            }
+          : p
+      );
+    setDrivers(patchList);
+    setPartners(patchList);
+    showToast(
+      lang === 'te' ? 'డ్రైవర్ వివరాలు అప్‌డేట్ అయ్యాయి!' : 'Driver details updated!'
+    );
+  };
+
+  const handleDeletePartner = async (uid: string) => {
+    const {driverTarget, partnerTarget} = findDriverOrPartner(uid);
+    if (!driverTarget && !partnerTarget) return;
+    const partnerDocId = partnerTarget?.docId || driverTarget?.docId;
+    const driverDocId = driverTarget?.driverDocId || partnerTarget?.driverDocId;
+
+    if (driverDocId) {
+      await deleteDoc(doc(db, DRIVERS_COLLECTION, driverDocId));
+    }
+    if (partnerDocId) {
+      await deleteDoc(doc(db, SSPART_PARTNERS_COLLECTION, partnerDocId));
+    }
+    setDrivers((prev) =>
+      prev.filter((d) => d.driverDocId !== driverDocId && d.uid !== uid)
+    );
+    setPartners((prev) =>
+      prev.filter((p) => p?.uid !== uid && p?.docId !== partnerDocId)
+    );
+    showToast(lang === 'te' ? 'డ్రైవర్ రికార్డు డిలీట్ అయ్యింది.' : 'Driver deleted.');
   };
 
   const handleUpdateTechnicianStatus = async (uid: string, status: 'approved' | 'rejected') => {
@@ -4189,6 +4454,8 @@ export function App() {
                     lang={lang}
                     bookings={syncedBookings}
                     partners={partners}
+                    drivers={drivers}
+                    driversError={driversError}
                     technicians={technicians}
                     serviceCaptains={serviceCaptains}
                     customers={customers}
@@ -4206,8 +4473,11 @@ export function App() {
                     onStopRingtone={handleStopRingtone}
                     onUpdateStatus={(id, status, docId) => void handleUpdateStatus(id, status, docId)}
                     onUpdatePartnerStatus={(uid, status, reason) =>
-                      void handleUpdatePartnerStatus(uid, status, reason)
+                      handleUpdatePartnerStatus(uid, status, reason)
                     }
+                    onUpdatePartnerVehicleDocStatus={handleUpdatePartnerVehicleDocStatus}
+                    onEditPartner={handleEditPartner}
+                    onDeletePartner={handleDeletePartner}
                     onUpdateTechnicianStatus={(uid, status) => void handleUpdateTechnicianStatus(uid, status)}
                     onUpdateServiceCaptainStatus={(uid, status) =>
                       void handleUpdateServiceCaptainStatus(uid, status)
@@ -4260,7 +4530,7 @@ export function App() {
           <div className="flex items-center gap-3">
             <BrandLogo className="w-8 h-8 ring-1 ring-[#FACC15]/60" />
             <div>
-              <p className="font-bold text-white">S Spot Courier · sspartcourier.online</p>
+              <p className="font-bold text-white">Sspart Courier · sspartcourier.online</p>
               <p className="text-orange-200/75">{t.cityTag}</p>
             </div>
           </div>

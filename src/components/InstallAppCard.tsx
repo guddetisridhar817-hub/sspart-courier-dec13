@@ -166,7 +166,7 @@ export function InstallAppCard({lang = 'te', onNotify}: InstallAppCardProps) {
                 <h3 id="ios-install-guide-title" className="text-base font-extrabold text-[#2B1406]">
                   {lang === 'te' ? 'iPhone / iPad లో ఇన్‌స్టాల్ చేయండి' : 'Install on iPhone / iPad'}
                 </h3>
-                <p className="text-xs text-[#6B3A1F]">S Spot Courier</p>
+                <p className="text-xs text-[#6B3A1F]">Sspart Courier</p>
               </div>
             </div>
 

@@ -1,0 +1,924 @@
+import {useState, type FormEvent} from 'react';
+import {
+  Camera,
+  Car,
+  Check,
+  Edit3,
+  ExternalLink,
+  FileCheck2,
+  FileText,
+  IdCard,
+  Loader2,
+  Maximize2,
+  Phone,
+  Trash2,
+  User,
+  X,
+} from 'lucide-react';
+import type {
+  Lang,
+  PartnerProfile,
+  VehicleDocApprovalStatus,
+  VehicleDocKey,
+} from '../types';
+import {
+  formatTruckSizeLabel,
+  formatVehicleModelBadge,
+  getCaptainDisplayLabels,
+} from '../utils/captainTypes';
+import {isSafeDocumentUrl} from '../utils/imageCompress';
+
+export interface DriverEditPayload {
+  name: string;
+  phone: string;
+  email: string;
+  vehicleModelLabel: string;
+  area: string;
+  bikeNumber: string;
+  houseAddress: string;
+}
+
+interface AdminDriversTableProps {
+  drivers: PartnerProfile[];
+  lang: Lang;
+  onUpdateDriverStatus: (
+    uid: string,
+    status: 'pending' | 'approved' | 'rejected'
+  ) => Promise<void> | void;
+  onUpdateVehicleDocStatus: (
+    uid: string,
+    docKey: VehicleDocKey,
+    status: VehicleDocApprovalStatus
+  ) => Promise<void> | void;
+  onEditDriver: (uid: string, updates: DriverEditPayload) => Promise<void> | void;
+  onDeleteDriver: (uid: string) => Promise<void> | void;
+  onOpenFullVerifier?: (driver: PartnerProfile) => void;
+}
+
+function formatRegisterDate(ms?: number): string {
+  if (!ms || !Number.isFinite(ms)) return '-';
+  try {
+    return new Date(ms).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  } catch {
+    return '-';
+  }
+}
+
+function toDisplayStatus(status: PartnerProfile['status']): 'Pending' | 'Approved' | 'Rejected' {
+  if (status === 'approved') return 'Approved';
+  if (status === 'rejected') return 'Rejected';
+  return 'Pending';
+}
+
+const VEHICLE_DOC_ITEMS: Array<{
+  key: VehicleDocKey;
+  labelTe: string;
+  labelEn: string;
+}> = [
+  {key: 'rc', labelTe: 'RC (ఆర్.సి)', labelEn: 'RC Copy'},
+  {key: 'permit', labelTe: 'Permit (పర్మిట్)', labelEn: 'Permit'},
+  {key: 'insurance', labelTe: 'Insurance (ఇన్సూరెన్స్)', labelEn: 'Insurance'},
+  {key: 'fitness', labelTe: 'Fitness Certificate (ఫిట్‌నెస్)', labelEn: 'Fitness Certificate'},
+];
+
+export function AdminDriversTable({
+  drivers,
+  lang,
+  onUpdateDriverStatus,
+  onUpdateVehicleDocStatus,
+  onEditDriver,
+  onDeleteDriver,
+  onOpenFullVerifier,
+}: AdminDriversTableProps) {
+  const [selectedUid, setSelectedUid] = useState<string | null>(null);
+  const [modalType, setModalType] = useState<'personal' | 'vehicle' | 'edit' | 'delete' | null>(
+    null
+  );
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [editForm, setEditForm] = useState<DriverEditPayload>({
+    name: '',
+    phone: '',
+    email: '',
+    vehicleModelLabel: '',
+    area: '',
+    bikeNumber: '',
+    houseAddress: '',
+  });
+
+  const sortedDrivers = [...drivers].sort(
+    (a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0)
+  );
+
+  const selectedDriver =
+    selectedUid ? drivers.find((d) => d.uid === selectedUid || d.docId === selectedUid) ?? null : null;
+
+  const openModal = (
+    driver: PartnerProfile,
+    type: 'personal' | 'vehicle' | 'edit' | 'delete'
+  ) => {
+    setSelectedUid(driver.uid);
+    setModalType(type);
+    setFormError('');
+    if (type === 'edit') {
+      setEditForm({
+        name: driver.name || '',
+        phone: driver.phone || '',
+        email: driver.email || '',
+        vehicleModelLabel: driver.vehicleModelLabel || driver.serviceScope || '',
+        area: driver.area || '',
+        bikeNumber: driver.bikeNumber || '',
+        houseAddress: driver.houseAddress || '',
+      });
+    }
+  };
+
+  const closeModal = () => {
+    if (saving) return;
+    setModalType(null);
+    setSelectedUid(null);
+    setFormError('');
+  };
+
+  const getVehicleDisplay = (driver: PartnerProfile): string => {
+    const model = formatVehicleModelBadge(driver, lang);
+    const size = formatTruckSizeLabel(driver.truckSize, lang);
+    const typeLabels = getCaptainDisplayLabels(driver.serviceScope || driver.specialty);
+    const fallbackType = lang === 'te' ? typeLabels.badgeTe : typeLabels.badgeEn;
+    const parts = [model || fallbackType];
+    if (size) parts.push(size);
+    return parts.filter(Boolean).join(' • ') || driver.bikeNumber || '-';
+  };
+
+  const getVehicleDocUrl = (driver: PartnerProfile, key: VehicleDocKey): string | undefined => {
+    if (key === 'rc') return driver.rcDoc;
+    if (key === 'insurance') return driver.insuranceDoc;
+    if (key === 'fitness') return driver.fitnessDoc;
+    return undefined;
+  };
+
+  const getVehicleDocSummary = (driver: PartnerProfile): {approved: number; total: number} => {
+    const map = driver.vehicleDocsStatus || {};
+    let approved = 0;
+    for (const item of VEHICLE_DOC_ITEMS) {
+      if (map[item.key] === 'Approved') approved += 1;
+    }
+    return {approved, total: VEHICLE_DOC_ITEMS.length};
+  };
+
+  const handleStatusChange = async (newStatus: 'pending' | 'approved' | 'rejected') => {
+    if (!selectedDriver) return;
+    setSaving(true);
+    setFormError('');
+    try {
+      await onUpdateDriverStatus(selectedDriver.uid, newStatus);
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : lang === 'te'
+            ? 'స్టేటస్ అప్‌డేట్ కాలేదు.'
+            : 'Could not update status.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDocApproval = async (
+    docKey: VehicleDocKey,
+    status: VehicleDocApprovalStatus
+  ) => {
+    if (!selectedDriver) return;
+    setSaving(true);
+    setFormError('');
+    try {
+      await onUpdateVehicleDocStatus(selectedDriver.uid, docKey, status);
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : lang === 'te'
+            ? 'డాక్యుమెంట్ స్టేటస్ అప్‌డేట్ కాలేదు.'
+            : 'Could not update document status.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveEdit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedDriver) return;
+    const cleanName = editForm.name.trim();
+    const cleanPhone = editForm.phone.replace(/\D/g, '').slice(0, 15);
+    const cleanEmail = editForm.email.trim().slice(0, 160);
+    const cleanVehicle = editForm.vehicleModelLabel.trim().slice(0, 100);
+    const cleanArea = editForm.area.trim().slice(0, 120);
+    const cleanBikeNumber = editForm.bikeNumber.trim().slice(0, 30);
+    const cleanAddress = editForm.houseAddress.trim().slice(0, 400);
+
+    if (!cleanName || cleanName.length > 100) {
+      setFormError(
+        lang === 'te' ? 'సరైన డ్రైవర్ పేరు నమోదు చేయండి.' : 'Enter a valid driver name (1-100 chars).'
+      );
+      return;
+    }
+    if (cleanPhone.length < 10 || cleanPhone.length > 15) {
+      setFormError(
+        lang === 'te' ? '10–15 అంకెల ఫోన్ నంబర్ నమోదు చేయండి.' : 'Enter a 10–15 digit phone number.'
+      );
+      return;
+    }
+    if (!cleanArea) {
+      setFormError(lang === 'te' ? 'జోన్ / ఏరియా నమోదు చేయండి.' : 'Enter a valid zone / area.');
+      return;
+    }
+    if (cleanBikeNumber.length < 2) {
+      setFormError(
+        lang === 'te' ? 'వాహన నంబర్ నమోదు చేయండి.' : 'Enter a valid vehicle number (min 2 chars).'
+      );
+      return;
+    }
+
+    setSaving(true);
+    setFormError('');
+    try {
+      await onEditDriver(selectedDriver.uid, {
+        name: cleanName,
+        phone: cleanPhone,
+        email: cleanEmail,
+        vehicleModelLabel: cleanVehicle,
+        area: cleanArea,
+        bikeNumber: cleanBikeNumber,
+        houseAddress: cleanAddress,
+      });
+      setModalType(null);
+      setSelectedUid(null);
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : lang === 'te'
+            ? 'ఎడిట్ సేవ్ కాలేదు.'
+            : 'Could not save driver changes.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!selectedDriver) return;
+    setSaving(true);
+    setFormError('');
+    try {
+      await onDeleteDriver(selectedDriver.uid);
+      setModalType(null);
+      setSelectedUid(null);
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : lang === 'te'
+            ? 'డిలీట్ కాలేదు.'
+            : 'Could not delete driver.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="w-full bg-[#1e120a] text-white p-3.5 sm:p-4 rounded-2xl border border-amber-900/60 shadow-lg">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h3 className="text-sm sm:text-base font-bold text-amber-400">
+          {lang === 'te'
+            ? `రిజిస్టర్ అయిన డ్రైవర్ల లిస్ట్ (${drivers.length})`
+            : `Registered Drivers List (${drivers.length})`}
+        </h3>
+        <span className="text-[11px] text-amber-200/80">
+          {lang === 'te'
+            ? 'మరిన్ని వివరాలకు అడ్డంగా స్క్రోల్ చేయండి →'
+            : 'Scroll horizontally to see all columns →'}
+        </span>
+      </div>
+
+      <div className="overflow-x-auto rounded-xl border border-amber-900/50">
+        <table className="w-full text-xs sm:text-sm text-left border-collapse whitespace-nowrap">
+          <thead>
+            <tr className="bg-[#2a1a10] text-amber-300 border-b border-amber-800/60">
+              <th className="p-3 font-bold">Driver ID</th>
+              <th className="p-3 font-bold">
+                {lang === 'te' ? 'రిజిస్టర్ డేట్' : 'Register Date'}
+              </th>
+              <th className="p-3 font-bold">
+                {lang === 'te' ? 'డ్రైవర్ నేమ్' : 'Driver Name'}
+              </th>
+              <th className="p-3 font-bold">
+                {lang === 'te' ? 'ఈమెయిల్ ఐడి' : 'Email ID'}
+              </th>
+              <th className="p-3 font-bold">
+                {lang === 'te' ? 'ఫోన్ నెంబర్' : 'Phone Number'}
+              </th>
+              <th className="p-3 font-bold">
+                {lang === 'te' ? 'వెహికల్ నేమ్' : 'Vehicle Name'}
+              </th>
+              <th className="p-3 font-bold">{lang === 'te' ? 'జోన్' : 'Zone'}</th>
+              <th className="p-3 font-bold text-center">
+                {lang === 'te' ? 'పర్సనల్ డాక్యుమెంట్స్' : 'Personal Docs'}
+              </th>
+              <th className="p-3 font-bold text-center">
+                {lang === 'te' ? 'వెహికల్ డాక్యుమెంట్స్' : 'Vehicle Docs'}
+              </th>
+              <th className="p-3 font-bold text-center">{lang === 'te' ? 'ఎడిట్' : 'Edit'}</th>
+              <th className="p-3 font-bold text-center">{lang === 'te' ? 'డిలీట్' : 'Delete'}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-amber-900/40 bg-[#180e08]">
+            {sortedDrivers.map((driver) => {
+              const displayStatus = toDisplayStatus(driver.status);
+              const docSummary = getVehicleDocSummary(driver);
+              const statusClasses =
+                driver.status === 'approved'
+                  ? 'bg-emerald-600/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-600 hover:text-white'
+                  : driver.status === 'rejected'
+                    ? 'bg-red-600/20 text-red-300 border-red-500/40 hover:bg-red-600 hover:text-white'
+                    : 'bg-blue-600/20 text-blue-300 border-blue-500/40 hover:bg-blue-600 hover:text-white';
+
+              return (
+                <tr
+                  key={driver.driverDocId || driver.uid}
+                  className="hover:bg-[#2a1a10]/70 transition-colors"
+                >
+                  <td className="p-3 font-mono text-xs font-semibold text-amber-200">
+                    {driver.driverId || driver.partnerId || driver.uid.slice(0, 8)}
+                  </td>
+                  <td className="p-3 text-amber-100/85">
+                    {driver.registerDate || formatRegisterDate(driver.createdAtMs)}
+                  </td>
+                  <td className="p-3 font-semibold text-white">{driver.name || '-'}</td>
+                  <td className="p-3 text-gray-300">{driver.email || '-'}</td>
+                  <td className="p-3">
+                    {driver.phone ? (
+                      <a
+                        href={`tel:${driver.phone}`}
+                        className="inline-flex items-center gap-1 text-amber-200 hover:text-amber-400 font-mono"
+                      >
+                        <Phone className="w-3.5 h-3.5 shrink-0" />
+                        <span>{driver.phone}</span>
+                      </a>
+                    ) : (
+                      '-'
+                    )}
+                  </td>
+                  <td className="p-3 text-amber-100">{getVehicleDisplay(driver)}</td>
+                  <td className="p-3 text-gray-200">{driver.area || '-'}</td>
+
+                  <td className="p-3 text-center">
+                    <button
+                      type="button"
+                      onClick={() => openModal(driver, 'personal')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-xs font-bold transition cursor-pointer ${statusClasses}`}
+                      title={
+                        lang === 'te' ? 'వ్యక్తిగత వివరాలు & స్టేటస్' : 'Personal details & status'
+                      }
+                    >
+                      <User className="w-3.5 h-3.5" />
+                      <span>{displayStatus}</span>
+                    </button>
+                  </td>
+
+                  <td className="p-3 text-center">
+                    <button
+                      type="button"
+                      onClick={() => openModal(driver, 'vehicle')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 rounded-lg text-xs font-bold hover:bg-emerald-600 hover:text-white transition cursor-pointer"
+                      title="RC, Permit, Insurance, Fitness"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>
+                        Docs ({docSummary.approved}/{docSummary.total})
+                      </span>
+                    </button>
+                  </td>
+
+                  <td className="p-3 text-center">
+                    <button
+                      type="button"
+                      onClick={() => openModal(driver, 'edit')}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-amber-600/20 text-amber-300 border border-amber-500/40 rounded-lg text-xs font-bold hover:bg-amber-500 hover:text-black transition cursor-pointer"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>{lang === 'te' ? 'ఎడిట్' : 'Edit'}</span>
+                    </button>
+                  </td>
+
+                  <td className="p-3 text-center">
+                    <button
+                      type="button"
+                      onClick={() => openModal(driver, 'delete')}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-red-600/20 text-red-300 border border-red-500/40 rounded-lg text-xs font-bold hover:bg-red-600 hover:text-white transition cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{lang === 'te' ? 'డిలీట్' : 'Delete'}</span>
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Personal Documents & Status Modal */}
+      {modalType === 'personal' && selectedDriver && (
+        <div
+          className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-[#2a1a10] border border-amber-700 rounded-2xl p-5 w-full max-w-md space-y-4 text-white shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-amber-400 flex items-center gap-2">
+                <User className="w-4 h-4" />
+                <span>
+                  {lang === 'te' ? 'డ్రైవర్ వ్యక్తిగత వివరాలు' : 'Driver Personal Details'}
+                </span>
+              </h3>
+              <button
+                type="button"
+                onClick={closeModal}
+                aria-label="Close"
+                className="p-1.5 rounded-lg text-amber-200 hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="text-sm space-y-1.5 text-gray-200 bg-black/30 p-3 rounded-xl border border-amber-900/50">
+              <p>
+                <strong className="text-amber-300">{lang === 'te' ? 'పేరు:' : 'Name:'}</strong>{' '}
+                {selectedDriver.name || '-'}
+              </p>
+              <p>
+                <strong className="text-amber-300">{lang === 'te' ? 'ఫోన్:' : 'Phone:'}</strong>{' '}
+                <a href={`tel:${selectedDriver.phone}`} className="underline text-amber-200">
+                  {selectedDriver.phone || '-'}
+                </a>
+              </p>
+              <p>
+                <strong className="text-amber-300">
+                  {lang === 'te' ? 'ఈమెయిల్:' : 'Email:'}
+                </strong>{' '}
+                {selectedDriver.email || '-'}
+              </p>
+              <p>
+                <strong className="text-amber-300">
+                  {lang === 'te' ? 'అడ్రస్:' : 'Address:'}
+                </strong>{' '}
+                {selectedDriver.houseAddress ||
+                  (lang === 'te' ? 'నమోదు చేయలేదు' : 'Not provided')}
+              </p>
+              <p>
+                <strong className="text-amber-300">
+                  {lang === 'te' ? 'వాహనం నంబర్:' : 'Vehicle No:'}
+                </strong>{' '}
+                <span className="font-mono">{selectedDriver.bikeNumber || '-'}</span>
+              </p>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+              {[
+                {
+                  label: lang === 'te' ? 'సెల్ఫీ ఫోటో' : 'Selfie',
+                  url: selectedDriver.selfiePhotoDoc,
+                  Icon: Camera,
+                },
+                {
+                  label: lang === 'te' ? 'ఆధార్ కార్డు' : 'Aadhaar',
+                  url: selectedDriver.aadhaarDoc,
+                  Icon: IdCard,
+                },
+                {
+                  label: lang === 'te' ? 'డ్రైవింగ్ లైసెన్స్' : 'License',
+                  url: selectedDriver.licenseDoc,
+                  Icon: Car,
+                },
+              ].map(({label, url, Icon}) => {
+                const safe = isSafeDocumentUrl(url);
+                return safe ? (
+                  <a
+                    key={label}
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex flex-col items-center gap-1 p-2.5 bg-black/40 rounded-xl border border-amber-800 hover:border-amber-400 transition text-amber-100"
+                  >
+                    <Icon className="w-4 h-4 text-amber-400" />
+                    <span className="font-semibold leading-tight">{label}</span>
+                    <ExternalLink className="w-3 h-3 text-amber-300/80" />
+                  </a>
+                ) : (
+                  <div
+                    key={label}
+                    className="flex flex-col items-center gap-1 p-2.5 bg-black/25 rounded-xl border border-amber-900/40 text-gray-500"
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span className="font-semibold leading-tight">{label}</span>
+                    <span className="text-[10px]">
+                      {lang === 'te' ? 'అప్‌లోడ్ కాలేదు' : 'Missing'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="pt-2 border-t border-amber-900 space-y-2">
+              <label className="block text-xs font-semibold text-amber-300">
+                {lang === 'te' ? 'డ్రైవర్ స్టేటస్ మార్చండి:' : 'Change Driver Status:'}
+              </label>
+              <select
+                value={selectedDriver.status}
+                disabled={saving}
+                onChange={(e) =>
+                  void handleStatusChange(
+                    e.target.value as 'pending' | 'approved' | 'rejected'
+                  )
+                }
+                className="w-full p-2.5 rounded-xl bg-[#1a1008] border border-amber-700 text-white text-sm font-semibold"
+              >
+                <option value="pending">Pending (పెండింగ్)</option>
+                <option value="approved">Approved (అప్రూవ్డ్)</option>
+                <option value="rejected">Rejected (రిజెక్టెడ్)</option>
+              </select>
+            </div>
+
+            {onOpenFullVerifier && (
+              <button
+                type="button"
+                onClick={() => {
+                  const driver = selectedDriver;
+                  closeModal();
+                  onOpenFullVerifier(driver);
+                }}
+                className="w-full py-2 bg-[#1a1008] border border-amber-600/60 hover:border-amber-400 text-amber-200 font-semibold text-xs rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>
+                  {lang === 'te'
+                    ? 'పూర్తి 7-డాక్యుమెంట్ జూమ్ / రీ-అప్‌లోడ్ ఓపెన్ చేయండి'
+                    : 'Open Full 7-Doc Zoom / Re-upload Verifier'}
+                </span>
+              </button>
+            )}
+
+            {formError && (
+              <p className="text-xs text-red-300 bg-red-950/60 border border-red-700/60 rounded-lg px-3 py-2">
+                {formError}
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={closeModal}
+              className="w-full py-2.5 bg-amber-500 hover:bg-amber-400 text-black font-bold rounded-xl cursor-pointer"
+            >
+              {lang === 'te' ? 'మూసివేయండి' : 'Close'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Vehicle Documents Approval Modal */}
+      {modalType === 'vehicle' && selectedDriver && (
+        <div
+          className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-[#2a1a10] border border-emerald-700 rounded-2xl p-5 w-full max-w-md space-y-3 text-white shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-emerald-400 flex items-center gap-2">
+                <FileCheck2 className="w-4 h-4" />
+                <span>
+                  {lang === 'te'
+                    ? 'వెహికల్ డాక్యుమెంట్స్ అప్రూవల్'
+                    : 'Vehicle Documents Approval'}
+                </span>
+              </h3>
+              <button
+                type="button"
+                onClick={closeModal}
+                aria-label="Close"
+                className="p-1.5 rounded-lg text-emerald-200 hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {VEHICLE_DOC_ITEMS.map((item) => {
+                const status: VehicleDocApprovalStatus =
+                  selectedDriver.vehicleDocsStatus?.[item.key] || 'Pending';
+                const docUrl = getVehicleDocUrl(selectedDriver, item.key);
+                const hasUrl = isSafeDocumentUrl(docUrl);
+
+                return (
+                  <div
+                    key={item.key}
+                    className="flex items-center justify-between gap-2 p-2.5 bg-black/40 rounded-xl border border-amber-900/50"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold text-sm flex items-center gap-1.5 flex-wrap">
+                        <span>{lang === 'te' ? item.labelTe : item.labelEn}</span>
+                        {hasUrl && (
+                          <a
+                            href={docUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-0.5 text-[11px] text-amber-300 underline"
+                          >
+                            <span>{lang === 'te' ? 'చూడండి' : 'View'}</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                      <div
+                        className={`text-xs font-semibold ${
+                          status === 'Approved'
+                            ? 'text-emerald-400'
+                            : status === 'Rejected'
+                              ? 'text-red-400'
+                              : 'text-amber-400'
+                        }`}
+                      >
+                        {status}
+                      </div>
+                    </div>
+
+                    <div className="flex gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => void handleDocApproval(item.key, 'Approved')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded-lg hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Approve</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => void handleDocApproval(item.key, 'Rejected')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-red-600 text-white text-xs font-bold rounded-lg hover:bg-red-500 disabled:opacity-50 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>Reject</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {onOpenFullVerifier && (
+              <button
+                type="button"
+                onClick={() => {
+                  const driver = selectedDriver;
+                  closeModal();
+                  onOpenFullVerifier(driver);
+                }}
+                className="w-full py-2 bg-[#1a1008] border border-emerald-600/60 hover:border-emerald-400 text-emerald-200 font-semibold text-xs rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>
+                  {lang === 'te'
+                    ? 'డాక్యుమెంట్ జూమ్ / రీ-అప్‌లోడ్ ఓపెన్ చేయండి'
+                    : 'Open Document Zoom / Re-upload'}
+                </span>
+              </button>
+            )}
+
+            {formError && (
+              <p className="text-xs text-red-300 bg-red-950/60 border border-red-700/60 rounded-lg px-3 py-2">
+                {formError}
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={closeModal}
+              className="w-full py-2.5 mt-1 bg-emerald-500 hover:bg-emerald-400 text-black font-bold rounded-xl cursor-pointer"
+            >
+              {lang === 'te' ? 'పూర్తి అయ్యింది' : 'Done'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Driver Modal */}
+      {modalType === 'edit' && selectedDriver && (
+        <div
+          className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={(e) => void handleSaveEdit(e)}
+            className="bg-[#2a1a10] border border-amber-600 rounded-2xl p-5 w-full max-w-md space-y-3 text-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-amber-400 flex items-center gap-2">
+                <Edit3 className="w-4 h-4" />
+                <span>
+                  {lang === 'te' ? 'డ్రైవర్ వివరాలు ఎడిట్ చేయండి' : 'Edit Driver Details'}
+                </span>
+              </h3>
+              <button
+                type="button"
+                onClick={closeModal}
+                aria-label="Close"
+                className="p-1.5 rounded-lg text-amber-200 hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              <div>
+                <label className="block text-[11px] font-semibold text-amber-200 mb-1">
+                  {lang === 'te' ? 'డ్రైవర్ నేమ్ *' : 'Driver Name *'}
+                </label>
+                <input
+                  type="text"
+                  value={editForm.name}
+                  onChange={(e) => setEditForm({...editForm, name: e.target.value})}
+                  className="w-full p-2.5 rounded-xl bg-[#1a1008] border border-amber-800 text-white text-sm"
+                  maxLength={100}
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-amber-200 mb-1">
+                    {lang === 'te' ? 'ఫోన్ నెంబర్ *' : 'Phone Number *'}
+                  </label>
+                  <input
+                    type="tel"
+                    value={editForm.phone}
+                    onChange={(e) => setEditForm({...editForm, phone: e.target.value})}
+                    className="w-full p-2.5 rounded-xl bg-[#1a1008] border border-amber-800 text-white text-sm"
+                    maxLength={15}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-amber-200 mb-1">
+                    {lang === 'te' ? 'వాహన నంబర్ *' : 'Vehicle No *'}
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.bikeNumber}
+                    onChange={(e) => setEditForm({...editForm, bikeNumber: e.target.value})}
+                    className="w-full p-2.5 rounded-xl bg-[#1a1008] border border-amber-800 text-white text-sm uppercase"
+                    maxLength={30}
+                    required
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-amber-200 mb-1">
+                  {lang === 'te' ? 'ఈమెయిల్ ఐడి' : 'Email ID'}
+                </label>
+                <input
+                  type="email"
+                  value={editForm.email}
+                  onChange={(e) => setEditForm({...editForm, email: e.target.value})}
+                  className="w-full p-2.5 rounded-xl bg-[#1a1008] border border-amber-800 text-white text-sm"
+                  maxLength={160}
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-amber-200 mb-1">
+                    {lang === 'te' ? 'వెహికల్ నేమ్ / మోడల్' : 'Vehicle Name / Model'}
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.vehicleModelLabel}
+                    onChange={(e) =>
+                      setEditForm({...editForm, vehicleModelLabel: e.target.value})
+                    }
+                    className="w-full p-2.5 rounded-xl bg-[#1a1008] border border-amber-800 text-white text-sm"
+                    maxLength={100}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-amber-200 mb-1">
+                    {lang === 'te' ? 'జోన్ / ఏరియా *' : 'Zone / Area *'}
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.area}
+                    onChange={(e) => setEditForm({...editForm, area: e.target.value})}
+                    className="w-full p-2.5 rounded-xl bg-[#1a1008] border border-amber-800 text-white text-sm"
+                    maxLength={120}
+                    required
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-amber-200 mb-1">
+                  {lang === 'te' ? 'ఇంటి అడ్రస్' : 'Address'}
+                </label>
+                <input
+                  type="text"
+                  value={editForm.houseAddress}
+                  onChange={(e) => setEditForm({...editForm, houseAddress: e.target.value})}
+                  className="w-full p-2.5 rounded-xl bg-[#1a1008] border border-amber-800 text-white text-sm"
+                  maxLength={400}
+                />
+              </div>
+            </div>
+
+            {formError && (
+              <p className="text-xs text-red-300 bg-red-950/60 border border-red-700/60 rounded-lg px-3 py-2">
+                {formError}
+              </p>
+            )}
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="submit"
+                disabled={saving}
+                className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-400 text-black font-bold rounded-xl inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              >
+                {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{lang === 'te' ? 'సేవ్ చేయండి' : 'Save Changes'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={closeModal}
+                className="flex-1 py-2.5 bg-gray-700 hover:bg-gray-600 text-white font-semibold rounded-xl cursor-pointer"
+              >
+                {lang === 'te' ? 'రద్దు' : 'Cancel'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* In-App Delete Confirmation Modal */}
+      {modalType === 'delete' && selectedDriver && (
+        <div
+          className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-[#2a1a10] border border-red-600 rounded-2xl p-5 w-full max-w-sm space-y-4 text-white shadow-2xl">
+            <h3 className="text-base font-bold text-red-400 flex items-center gap-2">
+              <Trash2 className="w-4 h-4" />
+              <span>{lang === 'te' ? 'డ్రైవర్ డిలీట్ నిర్ధారణ' : 'Confirm Driver Deletion'}</span>
+            </h3>
+            <p className="text-sm text-gray-200">
+              {lang === 'te'
+                ? `${selectedDriver.name || selectedDriver.partnerId} (${selectedDriver.phone}) డ్రైవర్‌ను ఖచ్చితంగా డిలీట్ చేయాలనుకుంటున్నారా?`
+                : `Are you sure you want to permanently delete driver ${selectedDriver.name || selectedDriver.partnerId} (${selectedDriver.phone})?`}
+            </p>
+            {formError && (
+              <p className="text-xs text-red-300 bg-red-950/60 border border-red-700/60 rounded-lg px-3 py-2">
+                {formError}
+              </p>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleConfirmDelete()}
+                className="flex-1 py-2.5 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              >
+                {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{lang === 'te' ? 'అవును, డిలీట్' : 'Yes, Delete'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={closeModal}
+                className="flex-1 py-2.5 bg-gray-700 hover:bg-gray-600 text-white font-semibold rounded-xl cursor-pointer"
+              >
+                {lang === 'te' ? 'రద్దు' : 'Cancel'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

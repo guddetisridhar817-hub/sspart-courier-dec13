@@ -43,6 +43,8 @@ export const SSPART_BOOKINGS_COLLECTION = 'sspart_bookings';
 export const SSPART_PARTNERS_COLLECTION = 'sspart_partners';
 export const SSPART_TECHNICIANS_COLLECTION = 'sspart_technicians';
 export const SERVICE_CAPTAINS_COLLECTION = 'service_captains';
+export const DRIVERS_COLLECTION = 'drivers';
+export const COUNTERS_COLLECTION = 'counters';
 export const SSPART_COURIER_DISPATCH_COLLECTION = 'sspart_courier_dispatch';
 export const CUSTOMERS_COLLECTION = 'customers';
 export const SETTINGS_COLLECTION = 'settings';
@@ -268,6 +270,7 @@ export interface BookingCreateInput {
   serviceType?: string;
   goodsCategory?: string;
   loadSize?: 'small' | 'medium' | 'full';
+  truckSize?: '10-16 ft' | '16-20 ft';
   helperNeeded?: boolean;
   scheduleMode?: 'now' | 'scheduled';
   scheduledAt?: string;
@@ -456,6 +459,9 @@ export function buildBookingPayload(input: BookingCreateInput, ownerUid: string)
   if (input.loadSize === 'small' || input.loadSize === 'medium' || input.loadSize === 'full') {
     payload.loadSize = input.loadSize;
   }
+  if (input.truckSize === '10-16 ft' || input.truckSize === '16-20 ft') {
+    payload.truckSize = input.truckSize;
+  }
   if (typeof input.helperNeeded === 'boolean') {
     payload.helperNeeded = input.helperNeeded;
   }
@@ -635,6 +641,9 @@ export function buildLegacyBookingPayload(
   if (input.loadSize === 'small' || input.loadSize === 'medium' || input.loadSize === 'full') {
     payload.loadSize = input.loadSize;
   }
+  if (input.truckSize === '10-16 ft' || input.truckSize === '16-20 ft') {
+    payload.truckSize = input.truckSize;
+  }
   if (typeof input.helperNeeded === 'boolean') {
     payload.helperNeeded = input.helperNeeded;
   }
@@ -689,6 +698,8 @@ export function buildPartnerPayload(input: {
   vehicleModelId?: string;
   vehicleModelLabel?: string;
   vehicleModelLabelTe?: string;
+  truckSize?: '10-16 ft' | '16-20 ft';
+  email?: string;
 }) {
   const cleanPhone = input.phone.replace(/\D/g, '').slice(-10);
   if (!PARTNER_LIMITS.phonePattern.test(cleanPhone) || cleanPhone.length !== 10) {
@@ -773,8 +784,173 @@ export function buildPartnerPayload(input: {
     ...(input.vehicleModelLabelTe
       ? {vehicleModelLabelTe: clampStr(input.vehicleModelLabelTe, 60)}
       : {}),
+    ...(input.truckSize === '10-16 ft' || input.truckSize === '16-20 ft'
+      ? {truckSize: input.truckSize}
+      : {}),
+    ...(input.email && input.email.trim() ? {email: clampStr(input.email, 160)} : {}),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
+  };
+}
+
+export async function generateNextDriverId(): Promise<string> {
+  try {
+    const counterRef = doc(db, COUNTERS_COLLECTION, 'drivers');
+    const nextNum = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(counterRef);
+      if (!snap.exists()) {
+        tx.set(counterRef, {nextNumber: 1002, updatedAt: serverTimestamp()});
+        return 1001;
+      }
+      const raw = snap.data()?.nextNumber;
+      const current =
+        typeof raw === 'number' && Number.isFinite(raw) && raw >= 1001 ? Math.floor(raw) : 1001;
+      tx.update(counterRef, {nextNumber: current + 1, updatedAt: serverTimestamp()});
+      return current;
+    });
+    return `DRV-${nextNum}`;
+  } catch (err) {
+    console.warn('Driver counter transaction fallback used:', err);
+    return `DRV-${1001 + Math.floor(Math.random() * 8999)}`;
+  }
+}
+
+export function formatTodayRegisterDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function buildDriverRecordPayload(input: {
+  driverId: string;
+  registerDate?: string;
+  name: string;
+  email?: string;
+  phone: string;
+  address: string;
+  zone: string;
+  vehicleType: string;
+  vehicleModel?: string;
+  vehicleModelTe?: string;
+  truckSize?: '10-16 ft' | '16-20 ft';
+  bikeNumber?: string;
+  selfieUrl: string;
+  aadhaarUrl: string;
+  dlUrl: string;
+  rcUrl?: string;
+  insuranceUrl?: string;
+  fitnessUrl?: string;
+  vehiclePhotoUrl?: string;
+  partnerUid?: string;
+  partnerDocId?: string;
+}) {
+  const cleanPhone = input.phone.replace(/\D/g, '').slice(-10);
+  const cleanDriverId = input.driverId.trim().toUpperCase();
+  const registerDate = (input.registerDate || formatTodayRegisterDate()).slice(0, 40);
+  const cleanTruckSize =
+    input.truckSize === '10-16 ft' || input.truckSize === '16-20 ft' ? input.truckSize : '';
+  return {
+    driverId: cleanDriverId,
+    registerDate,
+    status: 'Pending' as const,
+    name: clampStr(input.name, 100),
+    email: clampStr(input.email || '', 160),
+    phone: cleanPhone,
+    address: clampStr(input.address || '', 400),
+    zone: clampStr(input.zone, 120),
+    vehicleType: clampStr(input.vehicleType || 'Captain', 100),
+    vehicleModel: clampStr(input.vehicleModel || '', 100),
+    ...(input.vehicleModelTe ? {vehicleModelTe: clampStr(input.vehicleModelTe, 100)} : {}),
+    truckSize: cleanTruckSize,
+    bikeNumber: clampStr((input.bikeNumber || '').toUpperCase(), 30),
+    selfieUrl: (input.selfieUrl || '').trim(),
+    aadhaarUrl: (input.aadhaarUrl || '').trim(),
+    dlUrl: (input.dlUrl || '').trim(),
+    ...(input.rcUrl ? {rcUrl: input.rcUrl.trim()} : {}),
+    ...(input.insuranceUrl ? {insuranceUrl: input.insuranceUrl.trim()} : {}),
+    ...(input.fitnessUrl ? {fitnessUrl: input.fitnessUrl.trim()} : {}),
+    ...(input.vehiclePhotoUrl ? {vehiclePhotoUrl: input.vehiclePhotoUrl.trim()} : {}),
+    ...(input.partnerUid ? {partnerUid: clampStr(input.partnerUid, 128)} : {}),
+    ...(input.partnerDocId ? {partnerDocId: clampStr(input.partnerDocId, 128)} : {}),
+    vehicleDocsStatus: {
+      rc: 'Pending' as const,
+      permit: 'Pending' as const,
+      insurance: 'Pending' as const,
+      fitness: 'Pending' as const,
+    },
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+export function mapDriverDoc(snap?: DocumentSnapshot | null): PartnerProfile | null {
+  if (!snap || typeof snap.data !== 'function') return null;
+  const d = snap.data();
+  if (!d || typeof d !== 'object') return null;
+  const snapId = typeof snap.id === 'string' ? snap.id : '';
+  const createdAtMs =
+    readTimestampMs(d.createdAt) ?? (typeof d.createdAtMs === 'number' ? d.createdAtMs : Date.now());
+  const updatedAtMs = readTimestampMs(d.updatedAt) ?? createdAtMs;
+  const rawStatus = typeof d.status === 'string' ? d.status.toLowerCase() : 'pending';
+  const status: 'pending' | 'approved' | 'rejected' =
+    rawStatus === 'approved' || rawStatus === 'rejected' ? rawStatus : 'pending';
+  const driverId = typeof d.driverId === 'string' && d.driverId.trim() ? d.driverId.trim() : snapId;
+  const phone = typeof d.phone === 'string' ? d.phone : '';
+  const partnerUid =
+    typeof d.partnerUid === 'string' && d.partnerUid.trim()
+      ? d.partnerUid.trim()
+      : phone
+        ? `rider_${phone.replace(/\D/g, '').slice(-10)}`
+        : snapId;
+  const rawTruckSize = typeof d.truckSize === 'string' ? d.truckSize : '';
+  const truckSize: '10-16 ft' | '16-20 ft' | undefined =
+    rawTruckSize === '10-16 ft' || rawTruckSize === '16-20 ft' ? rawTruckSize : undefined;
+
+  return {
+    docId: typeof d.partnerDocId === 'string' && d.partnerDocId.trim() ? d.partnerDocId.trim() : undefined,
+    driverDocId: snapId,
+    driverId,
+    registerDate: typeof d.registerDate === 'string' ? d.registerDate : undefined,
+    uid: partnerUid,
+    partnerId: driverId,
+    role: 'partner',
+    name: typeof d.name === 'string' ? d.name : '',
+    email: typeof d.email === 'string' ? d.email : '',
+    phone,
+    area: typeof d.zone === 'string' ? d.zone : '',
+    bikeNumber: typeof d.bikeNumber === 'string' ? d.bikeNumber : '',
+    serviceScope: typeof d.vehicleType === 'string' ? d.vehicleType : undefined,
+    specialty: typeof d.vehicleType === 'string' ? d.vehicleType : undefined,
+    vehicleModelLabel: typeof d.vehicleModel === 'string' ? d.vehicleModel : undefined,
+    vehicleModelLabelTe: typeof d.vehicleModelTe === 'string' ? d.vehicleModelTe : undefined,
+    truckSize,
+    houseAddress: typeof d.address === 'string' ? d.address : undefined,
+    selfiePhotoDoc: typeof d.selfieUrl === 'string' ? d.selfieUrl : undefined,
+    aadhaarDoc: typeof d.aadhaarUrl === 'string' ? d.aadhaarUrl : undefined,
+    licenseDoc: typeof d.dlUrl === 'string' ? d.dlUrl : undefined,
+    rcDoc: typeof d.rcUrl === 'string' ? d.rcUrl : undefined,
+    insuranceDoc: typeof d.insuranceUrl === 'string' ? d.insuranceUrl : undefined,
+    fitnessDoc: typeof d.fitnessUrl === 'string' ? d.fitnessUrl : undefined,
+    vehiclePhotoDoc: typeof d.vehiclePhotoUrl === 'string' ? d.vehiclePhotoUrl : undefined,
+    vehicleDocsStatus: (() => {
+      const raw = d.vehicleDocsStatus;
+      if (!raw || typeof raw !== 'object') return undefined;
+      const src = raw as Record<string, unknown>;
+      const valid = (v: unknown): 'Pending' | 'Approved' | 'Rejected' | undefined =>
+        v === 'Pending' || v === 'Approved' || v === 'Rejected' ? v : undefined;
+      const mapped: NonNullable<PartnerProfile['vehicleDocsStatus']> = {};
+      for (const k of ['rc', 'permit', 'insurance', 'fitness'] as const) {
+        const s = valid(src[k]);
+        if (s) mapped[k] = s;
+      }
+      return Object.keys(mapped).length > 0 ? mapped : undefined;
+    })(),
+    passwordHash: '',
+    status,
+    createdAtMs,
+    updatedAtMs,
   };
 }
 
@@ -1042,6 +1218,9 @@ export function buildDispatchPayload(
   }
   if (input.loadSize === 'small' || input.loadSize === 'medium' || input.loadSize === 'full') {
     payload.loadSize = input.loadSize;
+  }
+  if (input.truckSize === '10-16 ft' || input.truckSize === '16-20 ft') {
+    payload.truckSize = input.truckSize;
   }
   if (typeof input.helperNeeded === 'boolean') {
     payload.helperNeeded = input.helperNeeded;
@@ -1330,6 +1509,8 @@ export function mapBookingDoc(snap?: DocumentSnapshot | null): Booking | null {
       d.loadSize === 'small' || d.loadSize === 'medium' || d.loadSize === 'full'
         ? d.loadSize
         : undefined,
+    truckSize:
+      d.truckSize === '10-16 ft' || d.truckSize === '16-20 ft' ? d.truckSize : undefined,
     helperNeeded: typeof d.helperNeeded === 'boolean' ? d.helperNeeded : undefined,
     scheduleMode:
       d.scheduleMode === 'now' || d.scheduleMode === 'scheduled' ? d.scheduleMode : undefined,
@@ -1375,6 +1556,7 @@ export function mapPartnerDoc(
     partnerId: typeof d.partnerId === 'string' ? d.partnerId : '',
     role,
     name: typeof d.name === 'string' ? d.name : '',
+    email: typeof d.email === 'string' ? d.email : undefined,
     phone: typeof d.phone === 'string' ? d.phone : '',
     area: typeof d.area === 'string' ? d.area : '',
     bikeNumber: typeof d.bikeNumber === 'string' ? d.bikeNumber : '',
@@ -1383,6 +1565,8 @@ export function mapPartnerDoc(
     vehicleModelLabel: typeof d.vehicleModelLabel === 'string' ? d.vehicleModelLabel : undefined,
     vehicleModelLabelTe:
       typeof d.vehicleModelLabelTe === 'string' ? d.vehicleModelLabelTe : undefined,
+    truckSize:
+      d.truckSize === '10-16 ft' || d.truckSize === '16-20 ft' ? d.truckSize : undefined,
     specialty: typeof d.specialty === 'string' ? d.specialty : undefined,
     specialtyTe: typeof d.specialtyTe === 'string' ? d.specialtyTe : undefined,
     serviceId: typeof d.serviceId === 'string' ? d.serviceId : undefined,
@@ -1407,6 +1591,19 @@ export function mapPartnerDoc(
       d.fitnessDocType === 'pdf' || d.fitnessDocType === 'image' ? d.fitnessDocType : undefined,
     vehiclePhotoDocType: d.vehiclePhotoDocType === 'image' ? 'image' : undefined,
     selfiePhotoDocType: d.selfiePhotoDocType === 'image' ? 'image' : undefined,
+    vehicleDocsStatus: (() => {
+      const raw = d.vehicleDocsStatus;
+      if (!raw || typeof raw !== 'object') return undefined;
+      const src = raw as Record<string, unknown>;
+      const valid = (v: unknown): 'Pending' | 'Approved' | 'Rejected' | undefined =>
+        v === 'Pending' || v === 'Approved' || v === 'Rejected' ? v : undefined;
+      const mapped: NonNullable<PartnerProfile['vehicleDocsStatus']> = {};
+      for (const k of ['rc', 'permit', 'insurance', 'fitness'] as const) {
+        const s = valid(src[k]);
+        if (s) mapped[k] = s;
+      }
+      return Object.keys(mapped).length > 0 ? mapped : undefined;
+    })(),
     rejectionReason: typeof d.rejectionReason === 'string' ? d.rejectionReason : undefined,
     passwordHash: typeof d.passwordHash === 'string' ? d.passwordHash : '',
     status,
@@ -1622,6 +1819,8 @@ export function mapDispatchDoc(snap?: DocumentSnapshot | null): CourierDispatch 
     estimatedAmount: fareAmount,
     fare: fareAmount,
     itemSummary: pickStr(d.itemSummary, d.notes, d.serviceEn),
+    truckSize:
+      d.truckSize === '10-16 ft' || d.truckSize === '16-20 ft' ? d.truckSize : undefined,
     status: normalizeBookingStatus(d.status),
     cancelledBy:
       d.cancelledBy === 'customer' || d.cancelledBy === 'rider' || d.cancelledBy === 'admin'

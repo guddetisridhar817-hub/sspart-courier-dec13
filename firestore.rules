@@ -237,6 +237,40 @@ service cloud.firestore {
             (!('fitnessDocType' in request.resource.data) || request.resource.data.fitnessDocType in ['image', 'pdf']) &&
             (!('vehiclePhotoDocType' in request.resource.data) || request.resource.data.vehiclePhotoDocType == 'image') &&
             (!('selfiePhotoDocType' in request.resource.data) || request.resource.data.selfiePhotoDocType == 'image')
+          ) ||
+          (
+            isAdmin() &&
+            request.resource.data.passwordHash == resource.data.passwordHash &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'name', 'phone', 'email', 'area', 'vehicleModelLabel',
+              'bikeNumber', 'houseAddress', 'vehicleDocsStatus',
+              'status', 'rejectionReason', 'isOnline', 'updatedAt'
+            ]) &&
+            request.resource.data.name is string &&
+            request.resource.data.name.size() >= 1 &&
+            request.resource.data.name.size() <= 100 &&
+            request.resource.data.phone is string &&
+            request.resource.data.phone.matches('^[0-9]{10,15}$') &&
+            request.resource.data.area is string &&
+            request.resource.data.area.size() >= 1 &&
+            request.resource.data.area.size() <= 120 &&
+            request.resource.data.bikeNumber is string &&
+            request.resource.data.bikeNumber.size() >= 2 &&
+            request.resource.data.bikeNumber.size() <= 30 &&
+            request.resource.data.status in ['pending', 'approved', 'rejected'] &&
+            (!('email' in request.resource.data) || (request.resource.data.email is string && request.resource.data.email.size() <= 160)) &&
+            (!('vehicleModelLabel' in request.resource.data) || (request.resource.data.vehicleModelLabel is string && request.resource.data.vehicleModelLabel.size() <= 100)) &&
+            (!('houseAddress' in request.resource.data) || (request.resource.data.houseAddress is string && request.resource.data.houseAddress.size() <= 400)) &&
+            (!('rejectionReason' in request.resource.data) || (request.resource.data.rejectionReason is string && request.resource.data.rejectionReason.size() <= 400)) &&
+            (!('isOnline' in request.resource.data) || request.resource.data.isOnline is bool) &&
+            (!('vehicleDocsStatus' in request.resource.data) || (
+              request.resource.data.vehicleDocsStatus is map &&
+              request.resource.data.vehicleDocsStatus.keys().hasOnly(['rc', 'permit', 'insurance', 'fitness']) &&
+              (!('rc' in request.resource.data.vehicleDocsStatus) || request.resource.data.vehicleDocsStatus.rc in ['Pending', 'Approved', 'Rejected']) &&
+              (!('permit' in request.resource.data.vehicleDocsStatus) || request.resource.data.vehicleDocsStatus.permit in ['Pending', 'Approved', 'Rejected']) &&
+              (!('insurance' in request.resource.data.vehicleDocsStatus) || request.resource.data.vehicleDocsStatus.insurance in ['Pending', 'Approved', 'Rejected']) &&
+              (!('fitness' in request.resource.data.vehicleDocsStatus) || request.resource.data.vehicleDocsStatus.fitness in ['Pending', 'Approved', 'Rejected'])
+            ))
           )
         );
       allow delete: if isAdmin() && isValidId(userId);
@@ -522,6 +556,104 @@ service cloud.firestore {
     match /admins/{adminId} {
       allow get: if request.auth != null && request.auth.token.email_verified == true && isValidId(adminId) && request.auth.uid == adminId;
       allow list, create, update, delete: if false;
+    }
+
+    match /counters/{counterId} {
+      allow get: if counterId == 'drivers';
+      allow list: if false;
+      allow create: if counterId == 'drivers' &&
+        request.resource.data.keys().hasOnly(['nextNumber', 'updatedAt']) &&
+        request.resource.data.nextNumber == 1002 &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if counterId == 'drivers' &&
+        request.resource.data.keys().hasOnly(['nextNumber', 'updatedAt']) &&
+        request.resource.data.nextNumber is int &&
+        resource.data.nextNumber is int &&
+        request.resource.data.nextNumber == resource.data.nextNumber + 1 &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /drivers/{driverId} {
+      allow get: if isValidId(driverId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(driverId) &&
+        request.resource.data.driverId is string &&
+        request.resource.data.driverId == driverId &&
+        request.resource.data.driverId.matches('^DRV-[0-9]{4,}$') &&
+        request.resource.data.registerDate is string &&
+        request.resource.data.registerDate.size() >= 4 &&
+        request.resource.data.registerDate.size() <= 40 &&
+        request.resource.data.status == 'Pending' &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() >= 1 &&
+        request.resource.data.name.size() <= 100 &&
+        request.resource.data.email is string &&
+        request.resource.data.email.size() <= 160 &&
+        request.resource.data.phone is string &&
+        request.resource.data.phone.matches('^[0-9]{10,15}$') &&
+        request.resource.data.address is string &&
+        request.resource.data.address.size() <= 400 &&
+        request.resource.data.zone is string &&
+        request.resource.data.zone.size() >= 1 &&
+        request.resource.data.zone.size() <= 120 &&
+        request.resource.data.vehicleType is string &&
+        request.resource.data.vehicleType.size() <= 100 &&
+        request.resource.data.vehicleModel is string &&
+        request.resource.data.vehicleModel.size() <= 100 &&
+        request.resource.data.truckSize is string &&
+        request.resource.data.truckSize in ['', '10-16 ft', '16-20 ft'] &&
+        request.resource.data.selfieUrl is string &&
+        request.resource.data.selfieUrl.size() <= 380000 &&
+        request.resource.data.aadhaarUrl is string &&
+        request.resource.data.aadhaarUrl.size() <= 380000 &&
+        request.resource.data.dlUrl is string &&
+        request.resource.data.dlUrl.size() <= 380000 &&
+        (!('rcUrl' in request.resource.data) || (request.resource.data.rcUrl is string && request.resource.data.rcUrl.size() <= 380000)) &&
+        (!('insuranceUrl' in request.resource.data) || (request.resource.data.insuranceUrl is string && request.resource.data.insuranceUrl.size() <= 380000)) &&
+        (!('fitnessUrl' in request.resource.data) || (request.resource.data.fitnessUrl is string && request.resource.data.fitnessUrl.size() <= 380000)) &&
+        (!('vehiclePhotoUrl' in request.resource.data) || (request.resource.data.vehiclePhotoUrl is string && request.resource.data.vehiclePhotoUrl.size() <= 380000)) &&
+        (!('vehicleModelTe' in request.resource.data) || (request.resource.data.vehicleModelTe is string && request.resource.data.vehicleModelTe.size() <= 100)) &&
+        (!('bikeNumber' in request.resource.data) || (request.resource.data.bikeNumber is string && request.resource.data.bikeNumber.size() <= 30)) &&
+        (!('partnerUid' in request.resource.data) || (request.resource.data.partnerUid is string && request.resource.data.partnerUid.size() <= 128)) &&
+        (!('partnerDocId' in request.resource.data) || (request.resource.data.partnerDocId is string && request.resource.data.partnerDocId.size() <= 128)) &&
+        request.resource.data.vehicleDocsStatus is map &&
+        request.resource.data.vehicleDocsStatus.keys().hasAll(['rc', 'permit', 'insurance', 'fitness']) &&
+        request.resource.data.vehicleDocsStatus.keys().hasOnly(['rc', 'permit', 'insurance', 'fitness']) &&
+        request.resource.data.vehicleDocsStatus.rc == 'Pending' &&
+        request.resource.data.vehicleDocsStatus.permit == 'Pending' &&
+        request.resource.data.vehicleDocsStatus.insurance == 'Pending' &&
+        request.resource.data.vehicleDocsStatus.fitness == 'Pending' &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isValidId(driverId) && isAdmin() &&
+        request.resource.data.driverId == resource.data.driverId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.status in ['Pending', 'Approved', 'Rejected'] &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() >= 1 &&
+        request.resource.data.name.size() <= 100 &&
+        request.resource.data.email is string &&
+        request.resource.data.email.size() <= 160 &&
+        request.resource.data.phone is string &&
+        request.resource.data.phone.matches('^[0-9]{10,15}$') &&
+        request.resource.data.address is string &&
+        request.resource.data.address.size() <= 400 &&
+        request.resource.data.zone is string &&
+        request.resource.data.zone.size() >= 1 &&
+        request.resource.data.zone.size() <= 120 &&
+        (!('vehicleType' in request.resource.data) || (request.resource.data.vehicleType is string && request.resource.data.vehicleType.size() <= 100)) &&
+        (!('vehicleModel' in request.resource.data) || (request.resource.data.vehicleModel is string && request.resource.data.vehicleModel.size() <= 100)) &&
+        (!('bikeNumber' in request.resource.data) || (request.resource.data.bikeNumber is string && request.resource.data.bikeNumber.size() <= 30)) &&
+        (!('truckSize' in request.resource.data) || (request.resource.data.truckSize is string && request.resource.data.truckSize in ['', '10-16 ft', '16-20 ft'])) &&
+        request.resource.data.vehicleDocsStatus is map &&
+        request.resource.data.vehicleDocsStatus.keys().hasOnly(['rc', 'permit', 'insurance', 'fitness']) &&
+        (!('rc' in request.resource.data.vehicleDocsStatus) || request.resource.data.vehicleDocsStatus.rc in ['Pending', 'Approved', 'Rejected']) &&
+        (!('permit' in request.resource.data.vehicleDocsStatus) || request.resource.data.vehicleDocsStatus.permit in ['Pending', 'Approved', 'Rejected']) &&
+        (!('insurance' in request.resource.data.vehicleDocsStatus) || request.resource.data.vehicleDocsStatus.insurance in ['Pending', 'Approved', 'Rejected']) &&
+        (!('fitness' in request.resource.data.vehicleDocsStatus) || request.resource.data.vehicleDocsStatus.fitness in ['Pending', 'Approved', 'Rejected']);
+      allow delete: if isValidId(driverId) && isAdmin();
     }
   }
 }

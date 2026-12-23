@@ -53,6 +53,7 @@ import {
 } from '../constants';
 import {translations} from '../i18n';
 import type {
+  BigTruckSize,
   Booking,
   Coord,
   CourierDispatch,
@@ -71,7 +72,9 @@ import {
   unlockAudioContext,
 } from '../utils/audio';
 import {
+  BIG_TRUCK_SIZE_OPTIONS,
   findCargoModelById,
+  formatTruckSizeLabel,
   formatVehicleModelBadge,
   getCargoModelsForRole,
   type CaptainTypeId,
@@ -124,6 +127,7 @@ interface PartnerPortalViewProps {
   onSelectManualAreaCoords: (area: string) => void;
   onRegisterPartner: (payload: {
     name: string;
+    email?: string;
     phone: string;
     area: string;
     bikeNumber: string;
@@ -134,6 +138,7 @@ interface PartnerPortalViewProps {
     vehicleModelId?: string;
     vehicleModelLabel?: string;
     vehicleModelLabelTe?: string;
+    truckSize?: BigTruckSize;
     aadhaarFile: PreparedKycDocument;
     licenseFile: PreparedKycDocument;
     rcFile: PreparedKycDocument;
@@ -252,7 +257,14 @@ export function PartnerPortalView({
       const roleParam = params.get('role')?.trim().toLowerCase();
       const portalParam = params.get('portal')?.trim().toLowerCase();
       const regParam = params.get('register')?.trim().toLowerCase();
-      if (tabParam === 'captain' || tabParam === 'service-captain' || portalParam === 'captain') {
+      if (
+        path === '/captain' ||
+        path.startsWith('/captain/') ||
+        tabParam === 'captain'
+      ) {
+        return 'register';
+      }
+      if (tabParam === 'service-captain' || portalParam === 'captain') {
         return null;
       }
       if (
@@ -321,10 +333,12 @@ export function PartnerPortalView({
   const [resetSuccessNotice, setResetSuccessNotice] = useState('');
 
   const [regName, setRegName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
   const [regPhone, setRegPhone] = useState('');
   const [regArea, setRegArea] = useState('');
   const [regBike, setRegBike] = useState('');
   const [regVehicleModelId, setRegVehicleModelId] = useState('');
+  const [regTruckSize, setRegTruckSize] = useState<BigTruckSize | ''>('');
   const [regHouseAddress, setRegHouseAddress] = useState('');
   const [regDocs, setRegDocs] = useState<{
     aadhaar: PreparedKycDocument | null;
@@ -428,6 +442,7 @@ export function PartnerPortalView({
         setSelectedPartnerRole('delivery_and_courier');
       }
       setRegVehicleModelId('');
+      setRegTruckSize('');
     }
     setForgotMode(false);
     setAuthError('');
@@ -910,6 +925,14 @@ export function PartnerPortalView({
       );
       return;
     }
+    if (selectedPartnerRole === 'truck' && !regTruckSize) {
+      setAuthError(
+        lang === 'te'
+          ? 'దయచేసి బిగ్ ట్రక్ సైజు (10-16 ఫీట్ లేదా 16-20 ఫీట్) ఎంచుకోండి.'
+          : 'Please select your Big Truck size (10-16 ft or 16-20 ft).'
+      );
+      return;
+    }
     const isUnifiedDeliveryCourier =
       selectedPartnerRole === 'delivery_and_courier' ||
       selectedPartnerRole === 'courier_boy' ||
@@ -922,6 +945,7 @@ export function PartnerPortalView({
           : {en: 'Courier & Delivery Captain', te: 'కొరియర్ & డెలివరీ కెప్టెన్'};
     const res = await onRegisterPartner({
       name,
+      email: regEmail.trim(),
       phone,
       area,
       bikeNumber,
@@ -932,6 +956,7 @@ export function PartnerPortalView({
       vehicleModelId: selectedCargoModel?.id,
       vehicleModelLabel: selectedCargoModel?.labelEn,
       vehicleModelLabelTe: selectedCargoModel?.labelTe,
+      truckSize: selectedPartnerRole === 'truck' ? (regTruckSize as BigTruckSize) : undefined,
       aadhaarFile: aadhaar,
       licenseFile: license,
       rcFile: rc,
@@ -944,10 +969,12 @@ export function PartnerPortalView({
     if (res.ok && res.partner) {
       setNewlyRegisteredPartner(res.partner);
       setRegName('');
+      setRegEmail('');
       setRegPhone('');
       setRegArea('');
       setRegBike('');
       setRegVehicleModelId('');
+      setRegTruckSize('');
       setRegHouseAddress('');
       Object.values(regDocPreviews).forEach((url) => {
         if (url.startsWith('blob:')) URL.revokeObjectURL(url);
@@ -2074,6 +2101,11 @@ export function PartnerPortalView({
                       <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/20 border border-sky-400/40 px-2 py-0.5 text-[10px] font-bold text-sky-200">
                         <Truck className="w-3 h-3 shrink-0" />
                         <span>{formatVehicleModelBadge(partnerProfile, lang)}</span>
+                      </span>
+                    )}
+                    {formatTruckSizeLabel(partnerProfile.truckSize, lang) && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-amber-400/20 border border-[#FACC15]/50 px-2 py-0.5 text-[10px] font-bold text-[#FDE047]">
+                        <span>{partnerProfile.truckSize}</span>
                       </span>
                     )}
                     <span className="inline-flex items-center gap-1">
@@ -3530,6 +3562,7 @@ export function PartnerPortalView({
                   onClick={() => {
                     setSelectedPartnerRole('truck');
                     setRegVehicleModelId('');
+                    setRegTruckSize('');
                     setAuthTab('register');
                     setForgotMode(false);
                     setAuthError('');
@@ -3551,6 +3584,7 @@ export function PartnerPortalView({
                   onClick={() => {
                     setSelectedPartnerRole('truck');
                     setRegVehicleModelId('');
+                    setRegTruckSize('');
                     setAuthTab('login');
                     setForgotMode(false);
                     setAuthError('');
@@ -4307,17 +4341,75 @@ export function PartnerPortalView({
                                 isActive
                                   ? selectedPartnerRole === 'auto_trolley'
                                     ? 'bg-[#0284C7] border-[#0284C7] text-white ring-2 ring-sky-300 shadow-xs'
-                                    : 'bg-[#4338CA] border-[#4338CA] text-white ring-2 ring-indigo-300 shadow-xs'
-                                  : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50'
+                                    : 'border-amber-500 bg-amber-50 text-gray-900 ring-2 ring-amber-400/50 shadow-xs'
+                                  : 'bg-white border-slate-300 text-slate-800 hover:border-gray-400 hover:bg-slate-50'
                               }`}
                             >
                               <span>{model.labelEn}</span>
                               <span
                                 className={`block text-[10px] font-medium mt-0.5 ${
-                                  isActive ? 'text-white/90' : 'text-slate-500'
+                                  isActive
+                                    ? selectedPartnerRole === 'auto_trolley'
+                                      ? 'text-white/90'
+                                      : 'text-gray-600'
+                                    : 'text-slate-500'
                                 }`}
                               >
                                 {model.labelTe}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedPartnerRole === 'truck' && (
+                    <div className="rounded-2xl bg-[#231107] border border-[#FACC15]/50 p-3.5 space-y-2.5 shadow-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-extrabold text-[#FACC15] flex items-center gap-1.5">
+                          <Truck className="w-4 h-4 shrink-0" />
+                          <span>
+                            {lang === 'te'
+                              ? 'బిగ్ ట్రక్ సైజు ఎంచుకోండి *'
+                              : 'Select Big Truck Size *'}
+                          </span>
+                        </p>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-300">
+                          {lang === 'te' ? 'తప్పనిసరి' : 'Required'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {BIG_TRUCK_SIZE_OPTIONS.map((opt) => {
+                          const isActive = regTruckSize === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              aria-pressed={isActive}
+                              onClick={() => {
+                                setRegTruckSize(opt.id);
+                                if (authError) setAuthError('');
+                              }}
+                              className={`min-h-[68px] p-3 rounded-xl border text-left transition-all cursor-pointer tap-spring flex flex-col justify-between gap-1 ${
+                                isActive
+                                  ? 'bg-[#3A1D0D] border-[#FACC15] ring-2 ring-[#FACC15]/60 text-white shadow-md'
+                                  : 'bg-[#1A0D05] border-amber-500/25 text-orange-100 hover:border-[#FACC15]/60 hover:bg-[#3A1D0D]/80'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-sm font-extrabold text-[#FACC15]">
+                                  {opt.titleEn}
+                                </span>
+                                {isActive && (
+                                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                                )}
+                              </div>
+                              <span className="text-xs font-bold text-white leading-snug">
+                                {opt.titleTe}
+                              </span>
+                              <span className="text-[10px] font-medium text-emerald-300">
+                                {lang === 'te' ? opt.subTe : opt.subEn}
                               </span>
                             </button>
                           );
@@ -4361,6 +4453,24 @@ export function PartnerPortalView({
                       onChange={(e) => setRegPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                       placeholder={t.partnerPhonePlaceholder}
                       className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="partner-reg-email"
+                      className="block text-xs font-bold text-slate-700 mb-1.5"
+                    >
+                      {lang === 'te' ? 'ఈమెయిల్ ఐడి (ఐచ్ఛికం)' : 'Email ID (Optional)'}
+                    </label>
+                    <input
+                      id="partner-reg-email"
+                      type="email"
+                      value={regEmail}
+                      onChange={(e) => setRegEmail(e.target.value)}
+                      placeholder={lang === 'te' ? 'ఉదా: driver@gmail.com' : 'e.g. driver@gmail.com'}
+                      maxLength={160}
+                      className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                     />
                   </div>
 

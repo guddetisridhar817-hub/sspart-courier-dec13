@@ -2,7 +2,7 @@ export type TranslationKey = keyof typeof translations.te;
 
 export const translations = {
   "te": {
-    "brand": "S Spot Courier",
+    "brand": "Sspart Courier",
     "subtitle": "sspartcourier.online · కొరియర్ & హోమ్ సర్వీసెస్",
     "langToggle": "English",
     "navHome": "హోమ్",
@@ -562,7 +562,7 @@ export const translations = {
     "careCoinsTabBtn": "కాయిన్స్ & రెఫరల్స్ (Coins Admin)"
   },
   "en": {
-    "brand": "S Spot Courier",
+    "brand": "Sspart Courier",
     "subtitle": "sspartcourier.online · Courier & Home Services",
     "langToggle": "తెలుగు",
     "navHome": "Home",

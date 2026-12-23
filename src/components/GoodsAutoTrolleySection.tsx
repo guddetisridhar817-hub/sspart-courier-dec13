@@ -27,10 +27,12 @@ import {
   tryResolveLocalityCoord,
 } from '../constants';
 import {DEFAULT_RATE_CARD, type RateCardConfig} from '../hooks/useCourierAppConfig';
+import {BIG_TRUCK_SIZE_OPTIONS, formatTruckSizeLabel} from '../utils/captainTypes';
 import type {
   AutoDeliveryFareBreakdown,
   AutoDeliveryLoadSize,
   AutoDeliveryScheduleMode,
+  BigTruckSize,
   Booking,
   Lang,
 } from '../types';
@@ -41,6 +43,7 @@ export interface AutoDeliverySubmitPayload {
   drop: string;
   goodsCategory: string;
   loadSize: AutoDeliveryLoadSize;
+  truckSize?: BigTruckSize;
   helperNeeded: boolean;
   scheduleMode: AutoDeliveryScheduleMode;
   scheduledAt?: string;
@@ -100,6 +103,9 @@ export function GoodsAutoTrolleySection({
   const [dropLocation, setDropLocation] = useState('');
   const [goodsCategory, setGoodsCategory] = useState<string>(AUTO_DELIVERY_CATEGORIES[0].en);
   const [loadSize, setLoadSize] = useState<AutoDeliveryLoadSize>('small');
+  const [truckSize, setTruckSize] = useState<BigTruckSize | ''>(
+    initialLoadSize === 'full' ? '10-16 ft' : ''
+  );
   const [helperNeeded, setHelperNeeded] = useState(false);
   const [scheduleMode, setScheduleMode] = useState<AutoDeliveryScheduleMode>('now');
   const [scheduleDate, setScheduleDate] = useState(getTodayDateString());
@@ -117,6 +123,7 @@ export function GoodsAutoTrolleySection({
     drop: string;
     goodsCategory: string;
     loadSize: AutoDeliveryLoadSize;
+    truckSize?: BigTruckSize;
     helperNeeded: boolean;
     scheduleLabel: string;
     senderPhone: string;
@@ -157,6 +164,7 @@ export function GoodsAutoTrolleySection({
     setFormError(null);
     setConfirmedResult(null);
     setLoadSize(initialLoadSize);
+    setTruckSize(initialLoadSize === 'full' ? '10-16 ft' : '');
     const cleanDefault = defaultPhone.replace(/\D/g, '').slice(-10);
     if (cleanDefault) {
       setSenderPhone((prev) => prev || cleanDefault);
@@ -216,6 +224,7 @@ export function GoodsAutoTrolleySection({
     setReceiverPhone('');
     setHelperNeeded(false);
     setLoadSize('small');
+    setTruckSize('');
     setScheduleMode('now');
     setFormError(null);
     setConfirmedResult(null);
@@ -267,6 +276,14 @@ export function GoodsAutoTrolleySection({
       );
       return;
     }
+    if (loadSize === 'full' && !truckSize) {
+      setFormError(
+        lang === 'te'
+          ? 'దయచేసి బిగ్ ట్రక్ సైజు (10 ఫీట్ - 16 ఫీట్ లేదా 16 ఫీట్ - 20 ఫీట్) ఎంచుకోండి.'
+          : 'Please select a Big Truck size (10 Ft - 16 Ft or 16 Ft - 20 Ft).'
+      );
+      return;
+    }
     if (scheduleMode === 'scheduled' && (!scheduleDate.trim() || !scheduleTime.trim())) {
       setFormError(
         lang === 'te'
@@ -279,6 +296,9 @@ export function GoodsAutoTrolleySection({
     setFormError(null);
     setIsSubmitting(true);
 
+    const effectiveTruckSize: BigTruckSize | undefined =
+      loadSize === 'full' ? (truckSize as BigTruckSize) : undefined;
+
     try {
       let savedBooking: Booking | undefined;
 
@@ -289,6 +309,7 @@ export function GoodsAutoTrolleySection({
           drop: trimmedDrop,
           goodsCategory,
           loadSize,
+          truckSize: effectiveTruckSize,
           helperNeeded,
           scheduleMode,
           scheduledAt: scheduleMode === 'scheduled' ? scheduledAt : undefined,
@@ -323,16 +344,21 @@ export function GoodsAutoTrolleySection({
         : null;
 
       const summaryText = [
-        lang === 'te'
-          ? 'కొత్త గూడ్స్ ఆటో ట్రాలీ బుకింగ్:'
-          : 'New Goods Auto Trolley Booking:',
+        loadSize === 'full'
+          ? lang === 'te'
+            ? 'కొత్త బిగ్ ట్రక్ బుకింగ్:'
+            : 'New Big Truck Booking:'
+          : lang === 'te'
+            ? 'కొత్త గూడ్స్ ఆటో ట్రాలీ బుకింగ్:'
+            : 'New Goods Auto Trolley Booking:',
         trackingLine,
-        `• Service: ${SERVICE_LABEL_EN} (auto_delivery)`,
+        `• Service: ${loadSize === 'full' ? 'Big Truck Booking' : SERVICE_LABEL_EN} (auto_delivery)`,
         trimmedName ? `• Name: ${trimmedName}` : null,
         `• Pickup: ${trimmedPickup}`,
         `• Drop: ${trimmedDrop}`,
         `• Category: ${goodsCategory}`,
         `• Load Size: ${loadSize.toUpperCase()}`,
+        effectiveTruckSize ? `• Truck Size: ${effectiveTruckSize}` : null,
         `• Helper Needed: ${helperNeeded ? `Yes (+₹${activeHelperCharge})` : 'No'}`,
         `• Schedule: ${scheduleLabel}`,
         `• Sender Phone: ${cleanSender}`,
@@ -355,6 +381,7 @@ export function GoodsAutoTrolleySection({
         drop: trimmedDrop,
         goodsCategory,
         loadSize,
+        truckSize: effectiveTruckSize,
         helperNeeded,
         scheduleLabel,
         senderPhone: cleanSender,
@@ -488,24 +515,32 @@ export function GoodsAutoTrolleySection({
                 <div className="w-10 h-1.5 bg-slate-300 rounded-full" />
               </div>
 
-              <div className="px-5 pt-2.5 sm:pt-4 pb-3 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0 bg-white">
+              <div className="px-5 pt-2.5 sm:pt-4 pb-3 border-b border-[#FACC15]/30 flex items-center justify-between gap-3 shrink-0 bg-gradient-to-r from-[#231107] via-[#3A1D0D] to-[#231107] text-white">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-[#FACC15] flex items-center justify-center shrink-0 shadow-sm">
                     <Truck className="w-5 h-5" strokeWidth={2.2} />
                   </div>
                   <div className="min-w-0">
                     <h2
                       id="trolley-booking-modal-title"
-                      className="text-base sm:text-lg font-extrabold text-slate-900 leading-tight truncate"
+                      className="text-base sm:text-lg font-extrabold text-white leading-tight truncate"
                     >
-                      {lang === 'te'
-                        ? 'గూడ్స్ ట్రాలీ & ట్రక్ బుకింగ్'
-                        : 'Small Trolley & Big Truck'}
+                      {loadSize === 'full'
+                        ? lang === 'te'
+                          ? 'బిగ్ ట్రక్ బుకింగ్'
+                          : 'Big Truck Booking'
+                        : lang === 'te'
+                          ? 'గూడ్స్ ట్రాలీ & ట్రక్ బుకింగ్'
+                          : 'Small Trolley & Big Truck'}
                     </h2>
-                    <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 truncate">
-                      {lang === 'te'
-                        ? 'చిన్న ట్రాలీ / పెద్ద ట్రక్ ఎంచుకొని బుక్ చేయండి'
-                        : 'Pick vehicle size, helper & schedule below'}
+                    <p className="text-[11px] sm:text-xs text-[#FDE047] mt-0.5 truncate">
+                      {loadSize === 'full'
+                        ? lang === 'te'
+                          ? '10-16 ఫీట్ లేదా 16-20 ఫీట్ ట్రక్ సైజు ఎంచుకోండి'
+                          : 'Select 10-16 ft or 16-20 ft Big Truck size'
+                        : lang === 'te'
+                          ? 'చిన్న ట్రాలీ / పెద్ద ట్రక్ ఎంచుకొని బుక్ చేయండి'
+                          : 'Pick vehicle size, helper & schedule below'}
                     </p>
                   </div>
                 </div>
@@ -514,7 +549,7 @@ export function GoodsAutoTrolleySection({
                   onClick={closeModal}
                   disabled={isSubmitting}
                   aria-label={lang === 'te' ? 'మూసివేయండి' : 'Close'}
-                  className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50"
+                  className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50"
                 >
                 <X className="w-4 h-4" />
               </button>
@@ -575,6 +610,16 @@ export function GoodsAutoTrolleySection({
                       {getLoadLabel(confirmedResult.loadSize)}
                     </span>
                   </div>
+                  {confirmedResult.truckSize && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 font-medium">
+                        {lang === 'te' ? 'ట్రక్ సైజు' : 'Truck Size'}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-md bg-[#231107] px-2 py-0.5 text-xs font-extrabold text-[#FACC15]">
+                        <span>{formatTruckSizeLabel(confirmedResult.truckSize, lang)}</span>
+                      </span>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-500 font-medium">
                       {lang === 'te' ? 'హెల్పర్' : 'Helper Needed'}
@@ -789,7 +834,14 @@ export function GoodsAutoTrolleySection({
                         <button
                           key={opt.id}
                           type="button"
-                          onClick={() => setLoadSize(opt.id)}
+                          onClick={() => {
+                            setLoadSize(opt.id);
+                            if (opt.id === 'full') {
+                              setTruckSize((prev) => prev || '10-16 ft');
+                            } else {
+                              setTruckSize('');
+                            }
+                          }}
                           className={`min-h-[72px] p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
                             active
                               ? 'bg-emerald-50 border-emerald-600 ring-1 ring-emerald-600 text-emerald-950'
@@ -814,6 +866,67 @@ export function GoodsAutoTrolleySection({
                     })}
                   </div>
                 </section>
+
+                {loadSize === 'full' && (
+                  <section
+                    aria-label={
+                      lang === 'te' ? 'బిగ్ ట్రక్ సైజు ఎంపిక' : 'Big Truck Size Selection'
+                    }
+                    className="rounded-2xl bg-[#231107] border border-[#FACC15]/55 p-3.5 space-y-2.5 shadow-md"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#FACC15]">
+                        <Truck className="w-4 h-4 shrink-0" />
+                        <span>
+                          {lang === 'te'
+                            ? 'బిగ్ ట్రక్ సైజు ఎంచుకోండి *'
+                            : 'Select Big Truck Size *'}
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-300">
+                        {lang === 'te' ? 'తప్పనిసరి' : 'Required'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {BIG_TRUCK_SIZE_OPTIONS.map((opt) => {
+                        const isSelected = truckSize === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => {
+                              setTruckSize(opt.id);
+                              if (formError) setFormError(null);
+                            }}
+                            className={`min-h-[82px] p-3 rounded-xl border text-left transition-all cursor-pointer tap-spring flex flex-col justify-between gap-1 ${
+                              isSelected
+                                ? 'bg-[#3A1D0D] border-[#FACC15] ring-2 ring-[#FACC15]/65 text-white shadow-lg'
+                                : 'bg-[#1A0D05] border-amber-500/25 text-orange-100 hover:border-[#FACC15]/65 hover:bg-[#3A1D0D]/80'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-extrabold text-[#FACC15]">
+                                {opt.titleEn}
+                              </span>
+                              {isSelected ? (
+                                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                              ) : (
+                                <span className="w-3.5 h-3.5 rounded-full border border-amber-300/50 shrink-0" />
+                              )}
+                            </div>
+                            <div className="text-xs font-bold text-white leading-snug">
+                              {opt.titleTe}
+                            </div>
+                            <div className="text-[10px] font-semibold text-emerald-300">
+                              {lang === 'te' ? opt.subTe : opt.subEn}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
 
                 <section>
                   <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-3 flex items-center justify-between gap-3">

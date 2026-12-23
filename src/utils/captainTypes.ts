@@ -152,6 +152,8 @@ export const BIG_TRUCK_MODELS: CargoVehicleModelOption[] = [
   {id: 'ashok_leyland', labelEn: 'Ashok Leyland', labelTe: 'అశోక్ లేలాండ్'},
   {id: 'mahindra_bolero', labelEn: 'Mahindra Bolero', labelTe: 'మహేంద్ర బొలెరో'},
   {id: 'dcm', labelEn: 'DCM', labelTe: 'డీసీఎం'},
+  {id: 'eicher', labelEn: 'Eicher', labelTe: 'ఐషర్'},
+  {id: 'tata', labelEn: 'Tata', labelTe: 'టాటా'},
 ];
 
 export function getCargoModelsForRole(role: string): CargoVehicleModelOption[] {
@@ -180,4 +182,39 @@ export function formatVehicleModelBadge(
   if (lang === 'te') return te || en || null;
   return en || te || null;
 }
+
+export interface BigTruckSizeOption {
+  id: '10-16 ft' | '16-20 ft';
+  titleEn: string;
+  titleTe: string;
+  subEn: string;
+  subTe: string;
+}
+
+export const BIG_TRUCK_SIZE_OPTIONS: BigTruckSizeOption[] = [
+  {
+    id: '10-16 ft',
+    titleEn: '10 Ft - 16 Ft',
+    titleTe: '10 ఫీట్ నుండి 16 ఫీట్ వరకు',
+    subEn: 'Medium / Heavy Shifting',
+    subTe: 'మీడియం / పెద్ద సరుకులు',
+  },
+  {
+    id: '16-20 ft',
+    titleEn: '16 Ft - 20 Ft',
+    titleTe: '16 ఫీట్ నుండి 20 ఫీట్ వరకు',
+    subEn: 'Full Heavy Load / Commercial',
+    subTe: 'ఫుల్ లోడ్ / కమర్షియల్',
+  },
+];
+
+export function formatTruckSizeLabel(
+  truckSize: string | undefined,
+  lang: 'en' | 'te'
+): string | null {
+  const match = BIG_TRUCK_SIZE_OPTIONS.find((opt) => opt.id === truckSize);
+  if (!match) return null;
+  return lang === 'te' ? match.titleTe : match.titleEn;
+}
+
 

@@ -75,6 +75,7 @@ interface HomeViewProps {
     drop: string;
     goodsCategory: string;
     loadSize: AutoDeliveryLoadSize;
+    truckSize?: '10-16 ft' | '16-20 ft';
     helperNeeded: boolean;
     scheduleMode: AutoDeliveryScheduleMode;
     scheduledAt?: string;
@@ -204,7 +205,7 @@ export function HomeView({
               <BrandLogo className="w-14 h-14 sm:w-16 sm:h-16 ring-2 ring-[#FACC15] shadow-[0_8px_24px_-6px_rgba(43,20,6,0.55)] shrink-0" />
               <div className="min-w-0">
                 <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white uppercase leading-tight drop-shadow-sm truncate">
-                  S Spot Courier
+                  Sspart Courier
                 </h1>
                 {/* 2. Fast • Safe • Reliable tagline */}
                 <p className="text-xs sm:text-sm font-extrabold tracking-wide text-[#2B1406] bg-[#FACC15] inline-block px-2.5 py-0.5 rounded-lg mt-1 shadow-xs">
@@ -273,13 +274,13 @@ export function HomeView({
               {heroImgErr ? (
                 <div className="w-full h-full bg-gradient-to-br from-[#FF6B00] via-[#EA580C] to-[#2B1406] flex flex-col items-center justify-center p-6 text-center text-white">
                   <BrandLogo className="w-20 h-20 mx-auto mb-3 ring-2 ring-[#FACC15] shadow-lg" />
-                  <p className="text-sm font-black">S Spot Courier</p>
+                  <p className="text-sm font-black">Sspart Courier</p>
                   <p className="text-xs text-[#FDE047] mt-1">Fast • Safe • Reliable</p>
                 </div>
               ) : (
                 <img
                   src={orangeMagicCourierImg}
-                  alt="S Spot Courier delivery rider holding a parcel beside an orange delivery scooter"
+                  alt="Sspart Courier delivery rider holding a parcel beside an orange delivery scooter"
                   referrerPolicy="no-referrer"
                   onError={() => setHeroImgErr(true)}
                   className="w-full h-full object-cover object-center"
@@ -494,11 +495,11 @@ export function HomeView({
         )}
       </section>
 
-      <section aria-label="S Spot Courier Hero Banner" className="bento-card overflow-hidden">
+      <section aria-label="Sspart Courier Hero Banner" className="bento-card overflow-hidden">
         <div className="relative w-full bg-gradient-to-b from-[#FFF1DB] via-[#FFF7ED] to-white overflow-hidden">
           <img
             src={SCOOTERS_BANNER_IMAGE_URL}
-            alt="S Spot Courier delivery scooters with parcel boxes"
+            alt="Sspart Courier delivery scooters with parcel boxes"
             referrerPolicy="no-referrer"
             className="w-full h-[185px] sm:h-[245px] md:h-[285px] object-contain object-center mx-auto block"
           />
@@ -508,7 +509,7 @@ export function HomeView({
             <BrandLogo className="w-12 h-12 sm:w-13 sm:h-13 ring-1 ring-orange-200 shadow-xs" />
             <div className="min-w-0">
               <p className="text-[11px] sm:text-xs font-extrabold tracking-tight text-[#EA580C] truncate">
-                S Spot Courier · sspartcourier.online
+                Sspart Courier · sspartcourier.online
               </p>
               <h2 className="text-base sm:text-xl font-black tracking-tight text-[#2B1406] mt-0.5">
                 {lang === 'te'
@@ -523,7 +524,7 @@ export function HomeView({
             className="group min-h-[52px] px-5 py-3 rounded-2xl bg-gradient-to-r from-[#FF6B00] via-[#F97316] to-[#EA580C] hover:brightness-110 border-2 border-[#FACC15]/85 text-white text-sm font-extrabold inline-flex items-center justify-center gap-2.5 whitespace-nowrap shrink-0 shadow-[0_10px_24px_-8px_rgba(234,88,12,0.65)] cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
           >
             <Package className="w-[18px] h-[18px] text-[#FEF08A] shrink-0" strokeWidth={2.3} />
-            <span>{lang === 'te' ? 'S Spot Courier బుక్ చేయండి' : 'Book S Spot Courier'}</span>
+            <span>{lang === 'te' ? 'Sspart Courier బుక్ చేయండి' : 'Book Sspart Courier'}</span>
             <ArrowRight className="w-[18px] h-[18px] shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" />
           </button>
         </div>

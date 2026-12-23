@@ -58,6 +58,8 @@ import type {
   Lang,
   PartnerProfile,
   ServiceCaptain,
+  VehicleDocApprovalStatus,
+  VehicleDocKey,
 } from '../types';
 import {
   formatVehicleModelBadge,
@@ -67,6 +69,13 @@ import {
 import {isPdfDocUrl, isSafeDocumentUrl} from '../utils/imageCompress';
 import {getPartnerPortalShareUrl, getTechnicianRegistrationShareUrl} from '../utils/routing';
 import {AdminCaptainDocVerifier, type CaptainDocItem, type DocKey} from './AdminCaptainDocVerifier';
+import {
+  AdminDashboardHome,
+  AdminNavTabs,
+  AdminZonesPanel,
+  type AdminSectionTab,
+} from './AdminDashboardHome';
+import {AdminDriversTable, type DriverEditPayload} from './AdminDriversTable';
 import {AdminPhoneSearch, type DirectoryUser} from './AdminPhoneSearch';
 import {BrandLogo} from './BrandLogo';
 import {RateCardAdminPanel} from './RateCardAdminPanel';
@@ -78,6 +87,8 @@ interface CareAdminViewProps {
   lang: Lang;
   bookings: Booking[];
   partners: PartnerProfile[];
+  drivers?: PartnerProfile[];
+  driversError?: string | null;
   technicians: PartnerProfile[];
   serviceCaptains?: ServiceCaptain[];
   customers: CustomerRecord[];
@@ -96,9 +107,16 @@ interface CareAdminViewProps {
   onUpdateStatus: (bookingId: number, status: BookingStatus, docId?: string) => void;
   onUpdatePartnerStatus: (
     uid: string,
-    status: 'approved' | 'rejected',
+    status: 'pending' | 'approved' | 'rejected',
     rejectionReason?: string
-  ) => void;
+  ) => Promise<void> | void;
+  onUpdatePartnerVehicleDocStatus?: (
+    uid: string,
+    docKey: VehicleDocKey,
+    status: VehicleDocApprovalStatus
+  ) => Promise<void> | void;
+  onEditPartner?: (uid: string, updates: DriverEditPayload) => Promise<void> | void;
+  onDeletePartner?: (uid: string) => Promise<void> | void;
   onUpdateTechnicianStatus: (uid: string, status: 'approved' | 'rejected') => void;
   onUpdateServiceCaptainStatus?: (uid: string, status: 'approved' | 'rejected') => void;
   onAdminUploadCaptainDoc?: (captainId: string, docKey: DocKey, file: File) => Promise<void> | void;
@@ -112,6 +130,8 @@ export function CareAdminView({
   lang,
   bookings,
   partners,
+  drivers = [],
+  driversError = null,
   technicians,
   serviceCaptains = [],
   customers,
@@ -129,6 +149,9 @@ export function CareAdminView({
   onStopRingtone,
   onUpdateStatus,
   onUpdatePartnerStatus,
+  onUpdatePartnerVehicleDocStatus,
+  onEditPartner,
+  onDeletePartner,
   onUpdateTechnicianStatus,
   onUpdateServiceCaptainStatus,
   onAdminUploadCaptainDoc,
@@ -158,6 +181,14 @@ export function CareAdminView({
   const [rejectTarget, setRejectTarget] = useState<PartnerProfile | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [verifierTarget, setVerifierTarget] = useState<{uid: string; isTech: boolean} | null>(null);
+  const [driversViewMode, setDriversViewMode] = useState<'table' | 'cards'>('table');
+  const [activeAdminTab, setActiveAdminTab] = useState<AdminSectionTab>('dashboard');
+  const [driverStatusFilter, setDriverStatusFilter] = useState<
+    'all' | 'pending' | 'approved' | 'rejected'
+  >('all');
+  const [bookingCategoryFilter, setBookingCategoryFilter] = useState<
+    'all' | 'parcel' | 'trolley' | 'big_truck' | 'technician'
+  >('all');
   const [phoneInput, setPhoneInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
@@ -492,7 +523,7 @@ export function CareAdminView({
                       : 'Admin Login'}
                 </h1>
                 <p className="text-xs font-bold text-[#1D6FB8] mt-0.5 break-words">
-                  S Spot Courier - sspartcourier.online
+                  Sspart Courier - sspartcourier.online
                 </p>
                 <p className="text-xs text-slate-500 mt-1 leading-relaxed">
                   {needsPasswordSetup
@@ -778,18 +809,107 @@ export function CareAdminView({
     }
   };
 
+  const isBigTruckBooking = (b: Booking): boolean => {
+    const hay = `${b.serviceId || ''} ${b.serviceEn || ''} ${b.serviceTe || ''} ${b.notes || ''}`.toLowerCase();
+    return Boolean(b.truckSize) || hay.includes('big truck') || hay.includes('big_truck') || hay.includes('బిగ్ ట్రక్');
+  };
+
+  const isAutoTrolleyBooking = (b: Booking): boolean => {
+    if (isBigTruckBooking(b)) return false;
+    const hay = `${b.serviceId || ''} ${b.serviceEn || ''} ${b.serviceTe || ''}`.toLowerCase();
+    return hay.includes('trolley') || hay.includes('auto_delivery') || hay.includes('ఆటో ట్రాలీ');
+  };
+
+  const isTechnicianBooking = (b: Booking): boolean => {
+    if (isBigTruckBooking(b) || isAutoTrolleyBooking(b)) return false;
+    return b.type === 'service';
+  };
+
+  const isParcelBooking = (b: Booking): boolean => {
+    return !isBigTruckBooking(b) && !isAutoTrolleyBooking(b) && !isTechnicianBooking(b);
+  };
+
+  const mergedDriversList = useMemo(() => {
+    const seenPhones = new Set<string>();
+    const seenDocIds = new Set<string>();
+    const merged: PartnerProfile[] = [];
+    for (const d of Array.isArray(drivers) ? drivers : []) {
+      if (!d || typeof d !== 'object') continue;
+      if (d.phone) seenPhones.add(d.phone);
+      if (d.docId) seenDocIds.add(d.docId);
+      merged.push(d);
+    }
+    for (const p of Array.isArray(partners) ? partners : []) {
+      if (!p || typeof p !== 'object') continue;
+      if (p.docId && seenDocIds.has(p.docId)) continue;
+      if (p.phone && seenPhones.has(p.phone)) continue;
+      merged.push(p);
+    }
+    return merged.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+  }, [drivers, partners]);
+
+  const filteredDriversList = useMemo(() => {
+    if (driverStatusFilter === 'all') return mergedDriversList;
+    return mergedDriversList.filter((d) => d.status === driverStatusFilter);
+  }, [mergedDriversList, driverStatusFilter]);
+
   const pendingCount = safeBookings.filter((b) => isPendingStatus(b.status)).length;
   const acceptedCount = safeBookings.filter((b) => isAcceptedStatus(b.status)).length;
   const completedCount = safeBookings.filter((b) => isCompletedStatus(b.status)).length;
-  const pendingPartnersCount = (Array.isArray(partners) ? partners : []).filter(
-    (p) => Boolean(p && typeof p === 'object') && p.status === 'pending'
-  ).length;
+  const pendingPartnersCount = mergedDriversList.filter((p) => p.status === 'pending').length;
+  const approvedDriversCount = mergedDriversList.filter((p) => p.status === 'approved').length;
+  const bigTruckBookingsCount = safeBookings.filter(isBigTruckBooking).length;
+  const technicianBookingsList = safeBookings.filter(isTechnicianBooking);
+  const technicianBookingsCount = technicianBookingsList.length;
   const pendingTechsCount = (Array.isArray(technicians) ? technicians : []).filter(
     (tech) => Boolean(tech && typeof tech === 'object') && tech.status === 'pending'
   ).length;
   const techRegistrationUrl = getTechnicianRegistrationShareUrl();
 
+  const dashboardCounts = {
+    totalBookings: safeBookings.length,
+    pendingBookings: pendingCount,
+    acceptedBookings: acceptedCount,
+    completedBookings: completedCount,
+    totalDrivers: mergedDriversList.length,
+    pendingDrivers: pendingPartnersCount,
+    approvedDrivers: approvedDriversCount,
+    bigTruckBookings: bigTruckBookingsCount,
+    technicianBookings: technicianBookingsCount,
+    totalTechnicians: Array.isArray(technicians) ? technicians.length : 0,
+    pendingTechnicians: pendingTechsCount,
+  };
+
+  const selectAdminTab = (tab: AdminSectionTab) => {
+    setShowCustomers(false);
+    setActiveAdminTab(tab);
+  };
+
+  const openBookingsWithCategory = (
+    cat: 'all' | 'parcel' | 'trolley' | 'big_truck' | 'technician' = 'all'
+  ) => {
+    setShowCustomers(false);
+    setBookingCategoryFilter(cat);
+    setStatusFilter('all');
+    setActiveAdminTab('bookings');
+  };
+
+  const openDriversWithFilter = (
+    filter: 'all' | 'pending' | 'approved' | 'rejected' = 'all'
+  ) => {
+    setShowCustomers(false);
+    setDriverStatusFilter(filter);
+    setDriversViewMode('table');
+    setActiveAdminTab('drivers');
+  };
+
   const filteredBookings = safeBookings.filter((b) => {
+    const matchesCategory =
+      bookingCategoryFilter === 'all' ||
+      (bookingCategoryFilter === 'big_truck' && isBigTruckBooking(b)) ||
+      (bookingCategoryFilter === 'trolley' && isAutoTrolleyBooking(b)) ||
+      (bookingCategoryFilter === 'technician' && isTechnicianBooking(b)) ||
+      (bookingCategoryFilter === 'parcel' && isParcelBooking(b));
     const matchesStatus =
       statusFilter === 'all' ||
       (statusFilter === 'pending' && isPendingStatus(b.status)) ||
@@ -802,8 +922,9 @@ export function CareAdminView({
       (b.phone || '').includes(q) ||
       (b.address || '').toLowerCase().includes(q) ||
       (b.serviceEn || '').toLowerCase().includes(q) ||
-      (b.serviceTe || '').toLowerCase().includes(q);
-    return matchesStatus && matchesQuery;
+      (b.serviceTe || '').toLowerCase().includes(q) ||
+      (b.truckSize || '').toLowerCase().includes(q);
+    return matchesCategory && matchesStatus && matchesQuery;
   });
 
   const handleCopy = (id: number, phone: string) => {
@@ -834,7 +955,7 @@ export function CareAdminView({
             <h1 className="text-lg sm:text-xl font-extrabold text-white truncate">
               {t.carePanelTitle}
             </h1>
-            <p className="text-xs font-bold text-[#FDE047]">S Spot Courier - sspartcourier.online</p>
+            <p className="text-xs font-bold text-[#FDE047]">Sspart Courier - sspartcourier.online</p>
             <p className="text-xs sm:text-sm font-medium text-emerald-300 mt-0.5 flex flex-wrap items-center gap-2">
               <span>{t.careOnlineStatus}</span>
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-sky-200">
@@ -959,6 +1080,14 @@ export function CareAdminView({
           </div>
         </div>
       )}
+
+      <AdminNavTabs
+        activeTab={activeAdminTab}
+        showCustomers={showCustomers}
+        counts={dashboardCounts}
+        lang={lang}
+        onSelectTab={selectAdminTab}
+      />
 
       <AdminPhoneSearch
         customers={directoryCustomerUsers}
@@ -1302,38 +1431,78 @@ export function CareAdminView({
         </section>
       )}
 
-      {!showCustomers && (
-        <>
+      {!showCustomers && activeAdminTab === 'dashboard' && (
+        <div className="space-y-4">
+          <AdminDashboardHome
+            counts={dashboardCounts}
+            lang={lang}
+            onOpenBookings={openBookingsWithCategory}
+            onOpenDrivers={openDriversWithFilter}
+            onOpenTechnicians={() => selectAdminTab('technicians')}
+            onOpenRates={() => selectAdminTab('rates')}
+            onOpenZones={() => selectAdminTab('zones')}
+          />
           <SpotBikeRideToggle currentUserPhone={CARE_PHONE} onNotify={onNotify} />
-          <RateCardAdminPanel currentUserPhone={CARE_PHONE} onNotify={onNotify} />
+        </div>
+      )}
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <div className="rounded-2xl bg-[#0F172A] border-2 border-[#FACC15]/60 text-white p-4 sm:p-5 shadow-[0_14px_32px_-12px_rgba(2,6,23,0.65)]">
-              <p className="text-xs text-slate-300">{t.totalLeads}</p>
-              <p className="font-mono text-2xl sm:text-3xl font-extrabold tabular-nums text-[#FACC15] mt-1">
-                {safeBookings.length}
-              </p>
-            </div>
-            <div className="dashboard-stat-card p-4 sm:p-5">
-              <p className="text-xs font-medium text-slate-500">{t.pendingLeads}</p>
-              <p className="font-mono text-2xl sm:text-3xl font-extrabold tabular-nums text-amber-600 mt-1">
-                {pendingCount}
-              </p>
-            </div>
-            <div className="dashboard-stat-card p-4 sm:p-5">
-              <p className="text-xs font-medium text-slate-500">{t.acceptedJobs}</p>
-              <p className="font-mono text-2xl sm:text-3xl font-extrabold tabular-nums text-[#2563EB] mt-1">
-                {acceptedCount}
-              </p>
-            </div>
-            <div className="dashboard-stat-card p-4 sm:p-5">
-              <p className="text-xs font-medium text-slate-500">{t.completedLeads}</p>
-              <p className="font-mono text-2xl sm:text-3xl font-extrabold tabular-nums text-emerald-700 mt-1">
-                {completedCount}
-              </p>
+      {!showCustomers && activeAdminTab === 'rates' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-[#1e120a] border border-amber-700/55 p-4 sm:p-5 text-white shadow-md">
+            <h2 className="text-base sm:text-lg font-extrabold text-[#FACC15]">
+              {lang === 'te' ? 'రేట్ కార్డ్ & ధరలు' : 'Rate Card & Pricing'}
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3">
+              <div className="rounded-xl bg-[#2a1a10] border border-amber-800/60 p-3">
+                <p className="text-[11px] text-amber-300 font-bold">
+                  {lang === 'te' ? 'పార్సెల్ / డెలివరీ' : 'Parcel & Delivery'}
+                </p>
+                <p className="font-mono text-lg font-extrabold text-white mt-0.5">₹30 / 3 km</p>
+                <p className="text-[11px] text-emerald-300">+ ₹8 / extra km</p>
+              </div>
+              <div className="rounded-xl bg-[#2a1a10] border border-amber-800/60 p-3">
+                <p className="text-[11px] text-amber-300 font-bold">
+                  {lang === 'te' ? 'టెక్నీషియన్ విజిట్' : 'Technician Service'}
+                </p>
+                <p className="font-mono text-lg font-extrabold text-white mt-0.5">₹199</p>
+                <p className="text-[11px] text-amber-200/80">
+                  {lang === 'te' ? 'అన్ని హోమ్ సర్వీసులు' : 'Home service visit charge'}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#2a1a10] border border-amber-800/60 p-3">
+                <p className="text-[11px] text-amber-300 font-bold">
+                  {lang === 'te' ? 'బిగ్ ట్రక్ సైజులు' : 'Big Truck Sizes'}
+                </p>
+                <p className="font-mono text-sm font-extrabold text-white mt-1">
+                  10–16 Ft &amp; 16–20 Ft
+                </p>
+                <p className="text-[11px] text-amber-200/80">
+                  {lang === 'te' ? 'కింద లైవ్ రేట్లు మార్చండి' : 'Edit live cargo rates below'}
+                </p>
+              </div>
             </div>
           </div>
+          <SpotBikeRideToggle currentUserPhone={CARE_PHONE} onNotify={onNotify} />
+          <RateCardAdminPanel currentUserPhone={CARE_PHONE} onNotify={onNotify} />
+        </div>
+      )}
 
+      {!showCustomers && activeAdminTab === 'zones' && (
+        <AdminZonesPanel
+          drivers={mergedDriversList}
+          technicians={Array.isArray(technicians) ? technicians : []}
+          bookings={safeBookings}
+          lang={lang}
+          onJumpToDrivers={() => openDriversWithFilter('all')}
+          onJumpToBookings={(zoneQuery) => {
+            setSearchTerm(zoneQuery);
+            openBookingsWithCategory('all');
+          }}
+        />
+      )}
+
+      {!showCustomers && activeAdminTab === 'drivers' && (
+        <>
           <section aria-labelledby="partner-approvals-heading" className="bento-card p-5 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-start gap-3">
@@ -1342,25 +1511,109 @@ export function CareAdminView({
                 </div>
                 <div>
                   <h2 id="partner-approvals-heading" className="text-base font-bold text-slate-900">
-                    {t.carePartnerApprovalsTitle} ({partners.length})
+                    {lang === 'te' ? 'డ్రైవర్లు & కెప్టెన్లు' : 'Drivers & Captains'} ({mergedDriversList.length})
                   </h2>
                   <p className="text-xs text-slate-600 mt-0.5">{t.carePartnerApprovalsSub}</p>
                 </div>
               </div>
-              {pendingPartnersCount > 0 && (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-50 border border-amber-300 text-amber-800 text-xs font-bold self-start sm:self-auto whitespace-nowrap">
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>
-                    {pendingPartnersCount} {t.partnerStatusPending}
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                {pendingPartnersCount > 0 && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-50 border border-amber-300 text-amber-800 text-xs font-bold whitespace-nowrap">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>
+                      {pendingPartnersCount} {t.partnerStatusPending}
+                    </span>
                   </span>
-                </span>
-              )}
+                )}
+                {(drivers.length > 0 || partners.length > 0) && (
+                  <div className="inline-flex rounded-lg border border-amber-700/40 bg-[#1e120a] p-0.5 text-xs font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setDriversViewMode('table')}
+                      className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                        driversViewMode === 'table'
+                          ? 'bg-amber-500 text-black'
+                          : 'text-amber-200 hover:text-white'
+                      }`}
+                    >
+                      {lang === 'te' ? 'టేబుల్' : 'Table'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDriversViewMode('cards')}
+                      className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                        driversViewMode === 'cards'
+                          ? 'bg-amber-500 text-black'
+                          : 'text-amber-200 hover:text-white'
+                      }`}
+                    >
+                      {lang === 'te' ? 'కార్డ్స్' : 'Cards'}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
-            {partners.length === 0 ? (
-              <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center text-xs sm:text-sm text-slate-500">
-                {t.carePartnerPendingEmpty}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  {id: 'all', labelEn: 'All Drivers', labelTe: 'అందరూ', count: mergedDriversList.length},
+                  {id: 'pending', labelEn: 'Pending', labelTe: 'పెండింగ్', count: pendingPartnersCount},
+                  {id: 'approved', labelEn: 'Approved', labelTe: 'అప్రూవ్డ్', count: approvedDriversCount},
+                  {
+                    id: 'rejected',
+                    labelEn: 'Rejected',
+                    labelTe: 'రిజెక్టెడ్',
+                    count: mergedDriversList.filter((d) => d.status === 'rejected').length,
+                  },
+                ] as const
+              ).map((pill) => {
+                const active = driverStatusFilter === pill.id;
+                return (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setDriverStatusFilter(pill.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      active
+                        ? 'bg-[#1e120a] border-amber-500 text-[#FACC15]'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {lang === 'te' ? pill.labelTe : pill.labelEn} ({pill.count})
+                  </button>
+                );
+              })}
+            </div>
+
+            {driversError && (
+              <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2 text-xs text-red-700 font-medium">
+                {driversError}
               </div>
+            )}
+
+            {filteredDriversList.length === 0 ? (
+              <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center text-xs sm:text-sm text-slate-500">
+                {driverStatusFilter === 'pending'
+                  ? lang === 'te'
+                    ? 'పెండింగ్ అప్రూవల్ డ్రైవర్లు ఎవరూ లేరు.'
+                    : 'No pending driver approvals.'
+                  : t.carePartnerPendingEmpty}
+              </div>
+            ) : driversViewMode === 'table' ? (
+              <AdminDriversTable
+                drivers={filteredDriversList}
+                lang={lang}
+                onUpdateDriverStatus={onUpdatePartnerStatus}
+                onUpdateVehicleDocStatus={(uid, docKey, status) =>
+                  onUpdatePartnerVehicleDocStatus?.(uid, docKey, status)
+                }
+                onEditDriver={(uid, updates) => onEditPartner?.(uid, updates)}
+                onDeleteDriver={(uid) => onDeletePartner?.(uid)}
+                onOpenFullVerifier={(driver) =>
+                  setVerifierTarget({uid: driver.uid, isTech: false})
+                }
+              />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 {[...partners]
@@ -1482,6 +1735,11 @@ export function CareAdminView({
                                 {formatVehicleModelBadge(p, lang) && (
                                   <span className="inline-flex items-center gap-1 rounded-md bg-sky-100 border border-sky-200 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
                                     {formatVehicleModelBadge(p, lang)}
+                                  </span>
+                                )}
+                                {p.truckSize && (
+                                  <span className="inline-flex items-center gap-1 rounded-md bg-[#231107] border border-[#FACC15]/60 px-1.5 py-0.5 text-[10px] font-bold text-[#FACC15]">
+                                    {p.truckSize}
                                   </span>
                                 )}
                               </p>
@@ -1708,6 +1966,69 @@ export function CareAdminView({
                       </article>
                     );
                   })}
+              </div>
+            )}
+          </section>
+        </>
+      )}
+
+      {!showCustomers && activeAdminTab === 'technicians' && (
+        <div className="space-y-4">
+          <section className="rounded-2xl bg-[#1e120a] border border-amber-700/55 p-4 sm:p-5 space-y-3 text-white shadow-md">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-extrabold text-[#FACC15] flex items-center gap-2">
+                  <Wrench className="w-4 h-4" />
+                  <span>
+                    {lang === 'te'
+                      ? `టెక్నీషియన్ బుకింగ్‌లు (₹199 రిక్వెస్ట్‌లు) (${technicianBookingsCount})`
+                      : `Technician Bookings (₹199 Requests) (${technicianBookingsCount})`}
+                  </span>
+                </h2>
+                <p className="text-xs text-amber-200/80 mt-0.5">
+                  {lang === 'te'
+                    ? 'లైవ్ కస్టమర్ హోమ్ సర్వీస్ రిక్వెస్ట్‌లు'
+                    : 'Live customer technician & home service requests'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => openBookingsWithCategory('technician')}
+                className="px-3 py-1.5 rounded-lg bg-amber-500 text-black text-xs font-bold hover:bg-amber-400 cursor-pointer"
+              >
+                {lang === 'te' ? 'అన్నీ ఆర్డర్స్‌లో చూడండి' : 'Open in Orders View'}
+              </button>
+            </div>
+            {technicianBookingsList.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-amber-800/70 p-6 text-center text-xs text-amber-200/70">
+                {lang === 'te'
+                  ? 'ఇంకా టెక్నీషియన్ బుకింగ్‌లు లేవు.'
+                  : 'No technician service bookings yet.'}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {technicianBookingsList.slice(0, 12).map((b, idx) => (
+                  <div
+                    key={b.docId || b.bookingId || b.id || idx}
+                    className="rounded-xl bg-[#2a1a10] border border-amber-800/60 p-3 flex items-start justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-white truncate">
+                        {lang === 'te' ? b.serviceTe : b.serviceEn}
+                      </p>
+                      <p className="text-xs text-amber-200 mt-0.5">
+                        {b.customer} •{' '}
+                        <a href={`tel:${b.phone}`} className="underline">
+                          {b.phone}
+                        </a>
+                      </p>
+                      <p className="text-[11px] text-amber-100/70 truncate mt-0.5">{b.address}</p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold uppercase shrink-0">
+                      {b.status}
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
           </section>
@@ -2044,7 +2365,10 @@ export function CareAdminView({
               </div>
             )}
           </section>
+        </div>
+      )}
 
+      {!showCustomers && activeAdminTab === 'drivers' && (
           <section aria-labelledby="captain-approvals-heading" className="bento-card p-5 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-start gap-3">
@@ -2210,6 +2534,57 @@ export function CareAdminView({
               </div>
             )}
           </section>
+      )}
+
+      {!showCustomers && activeAdminTab === 'bookings' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-[#1e120a] border border-amber-700/50 p-2">
+            {(
+              [
+                {id: 'all', labelEn: 'All Bookings', labelTe: 'అన్ని బుకింగ్‌లు', count: safeBookings.length},
+                {
+                  id: 'parcel',
+                  labelEn: 'Parcel & Delivery',
+                  labelTe: 'పార్సెల్ / డెలివరీ',
+                  count: safeBookings.filter(isParcelBooking).length,
+                },
+                {
+                  id: 'trolley',
+                  labelEn: 'Auto Trolley',
+                  labelTe: 'ఆటో ట్రాలీ',
+                  count: safeBookings.filter(isAutoTrolleyBooking).length,
+                },
+                {
+                  id: 'big_truck',
+                  labelEn: 'Big Truck (10–16 / 16–20 Ft)',
+                  labelTe: 'బిగ్ ట్రక్',
+                  count: bigTruckBookingsCount,
+                },
+                {
+                  id: 'technician',
+                  labelEn: 'Technician ₹199',
+                  labelTe: 'టెక్నీషియన్ ₹199',
+                  count: technicianBookingsCount,
+                },
+              ] as const
+            ).map((cat) => {
+              const active = bookingCategoryFilter === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setBookingCategoryFilter(cat.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-[#FACC15] text-[#1e120a]'
+                      : 'text-amber-100 hover:bg-[#2a1a10] hover:text-white'
+                  }`}
+                >
+                  {lang === 'te' ? cat.labelTe : cat.labelEn} ({cat.count})
+                </button>
+              );
+            })}
+          </div>
 
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
@@ -2450,7 +2825,7 @@ export function CareAdminView({
               </div>
             )}
           </section>
-        </>
+        </div>
       )}
 
       {inspectedDocModal &&
@@ -2973,7 +3348,11 @@ export function CareAdminView({
                 <AdminCaptainDocVerifier
                   captainId={liveProfile.uid}
                   captainName={liveProfile.name}
-                  vehicleModelBadge={formatVehicleModelBadge(liveProfile, lang)}
+                  vehicleModelBadge={
+                    [formatVehicleModelBadge(liveProfile, lang), liveProfile.truckSize]
+                      .filter(Boolean)
+                      .join(' · ') || null
+                  }
                   vehicleNumber={verifierTarget.isTech ? undefined : liveProfile.bikeNumber}
                   docs={docItems}
                   onAdminUploadDoc={onAdminUploadCaptainDoc}

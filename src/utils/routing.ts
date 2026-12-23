@@ -5,7 +5,20 @@ export function normalizePathname(pathname: string): string {
   return trimmed || '/';
 }
 
+export function isCaptainDirectLink(pathname: string, search = ''): boolean {
+  const normalized = normalizePathname(pathname);
+  if (normalized === '/captain' || normalized.startsWith('/captain/')) {
+    return true;
+  }
+  const params = new URLSearchParams(search);
+  const tab = params.get('tab')?.trim().toLowerCase();
+  return tab === 'captain';
+}
+
 export function isDeliveryPortalPathname(pathname: string, search = ''): boolean {
+  if (isCaptainDirectLink(pathname, search)) {
+    return true;
+  }
   const normalized = normalizePathname(pathname);
   if (
     normalized === '/delivery' ||
@@ -83,6 +96,9 @@ export function getCanonicalPathForView(view: ViewMode, currentPathname = '/'): 
     case 'tech-register':
       return '/technician-register';
     case 'partner':
+      if (normalized === '/captain' || normalized.startsWith('/captain/')) {
+        return '/captain';
+      }
       return normalized === '/partner' || normalized.startsWith('/partner/')
         ? '/partner'
         : '/delivery';
@@ -114,6 +130,12 @@ export function getPartnerPortalShareUrl(role?: 'partner' | 'technician', partne
   if (partnerId) params.set('id', partnerId);
   const qs = params.toString();
   return `${origin}/delivery${qs ? `?${qs}` : ''}`;
+}
+
+export function getDriverRegistrationDirectUrl(): string {
+  const origin =
+    typeof window === 'undefined' ? 'https://www.sspartcourier.online' : window.location.origin;
+  return `${origin}/?tab=captain`;
 }
 
 export function getCustomerReferralShareUrl(referralCode: string): string {

@@ -7,7 +7,7 @@ interface BrandLogoProps {
 
 export function BrandLogo({
   className = 'w-9 h-9',
-  alt = 'S Spot Courier - sspartcourier.online',
+  alt = 'Sspart Courier - sspartcourier.online',
 }: BrandLogoProps) {
   return (
     <img

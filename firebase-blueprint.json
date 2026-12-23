@@ -398,6 +398,11 @@
           "description": "Selected load size tier for Goods Auto Trolley.",
           "enum": ["small", "medium", "full"]
         },
+        "truckSize": {
+          "type": "string",
+          "description": "Selected Big Truck body size (10-16 ft or 16-20 ft).",
+          "enum": ["10-16 ft", "16-20 ft"]
+        },
         "helperNeeded": {
           "type": "boolean",
           "description": "Whether a loading/unloading helper was requested."
@@ -592,6 +597,7 @@
         "serviceType": { "type": "string", "maxLength": 40 },
         "goodsCategory": { "type": "string", "maxLength": 80 },
         "loadSize": { "type": "string", "enum": ["small", "medium", "full"] },
+        "truckSize": { "type": "string", "enum": ["10-16 ft", "16-20 ft"] },
         "helperNeeded": { "type": "boolean" },
         "scheduleMode": { "type": "string", "enum": ["now", "scheduled"] },
         "scheduledAt": { "type": "string", "maxLength": 60 },
@@ -645,6 +651,15 @@
           "minLength": 1,
           "maxLength": 100
         },
+        "email": {
+          "type": "string",
+          "description": "Optional driver email address.",
+          "maxLength": 160
+        },
+        "vehicleDocsStatus": {
+          "type": "object",
+          "description": "Per-document approval status map for RC, Permit, Insurance, and Fitness Certificate (Pending, Approved, or Rejected)."
+        },
         "phone": {
           "type": "string",
           "description": "10-digit WhatsApp mobile number.",
@@ -663,6 +678,11 @@
           "description": "Rider vehicle registration plate number.",
           "minLength": 2,
           "maxLength": 30
+        },
+        "truckSize": {
+          "type": "string",
+          "description": "Big Truck body size selected by truck captains during registration.",
+          "enum": ["10-16 ft", "16-20 ft"]
         },
         "houseAddress": {
           "type": "string",
@@ -1009,6 +1029,11 @@
           "type": "string",
           "description": "Optional parcel description.",
           "maxLength": 200
+        },
+        "truckSize": {
+          "type": "string",
+          "description": "Selected Big Truck body size (10-16 ft or 16-20 ft).",
+          "enum": ["10-16 ft", "16-20 ft"]
         },
         "status": {
           "type": "string",
@@ -1523,6 +1548,20 @@
         "$ref": "#/entities/AppConfig"
       },
       "description": "Global application settings documents (appConfig for feature flags, rateCard for live transport fare tiers, adminAuth for immutable salted PBKDF2 admin login hash)."
+    },
+    "/drivers/{driverId}": {
+      "schema": {
+        "$ref": "#/entities/DeliveryPartner"
+      },
+      "description": "Real-time registered captains/drivers synced via onSnapshot ordered by createdAt descending to the Admin Panel Registered Drivers List."
+    },
+    "/counters/{counterId}": {
+      "schema": {
+        "type": "object",
+        "title": "Sequence Counter",
+        "description": "Atomic sequential ID counter (e.g. DRV-1001, DRV-1002) with no PII."
+      },
+      "description": "Atomic non-PII counters for auto-generating unique sequential driver IDs."
     }
   }
 }

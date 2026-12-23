@@ -112,6 +112,7 @@ export interface Booking {
   serviceType?: string;
   goodsCategory?: string;
   loadSize?: AutoDeliveryLoadSize;
+  truckSize?: BigTruckSize;
   helperNeeded?: boolean;
   scheduleMode?: AutoDeliveryScheduleMode;
   scheduledAt?: string;
@@ -126,6 +127,7 @@ export interface Booking {
   fareBreakdown?: AutoDeliveryFareBreakdown;
 }
 
+export type BigTruckSize = '10-16 ft' | '16-20 ft';
 export type AutoDeliveryLoadSize = 'small' | 'medium' | 'full';
 export type AutoDeliveryScheduleMode = 'now' | 'scheduled';
 
@@ -144,13 +146,23 @@ export interface AutoDeliveryFareBreakdown {
 
 export type DualTestRoleFilter = 'all' | 'partner' | 'technician';
 
+export type VehicleDocKey = 'rc' | 'permit' | 'insurance' | 'fitness';
+
+export type VehicleDocApprovalStatus = 'Pending' | 'Approved' | 'Rejected';
+
+export type VehicleDocsStatusMap = Partial<Record<VehicleDocKey, VehicleDocApprovalStatus>>;
+
 export interface PartnerProfile {
   docId?: string;
+  driverDocId?: string;
+  driverId?: string;
+  registerDate?: string;
   uid: string;
   partnerId: string;
   role?: 'partner' | 'technician';
   isDualRoleTest?: boolean;
   name: string;
+  email?: string;
   phone: string;
   area: string;
   bikeNumber: string;
@@ -158,6 +170,7 @@ export interface PartnerProfile {
   vehicleModelId?: string;
   vehicleModelLabel?: string;
   vehicleModelLabelTe?: string;
+  truckSize?: BigTruckSize;
   specialty?: string;
   specialtyTe?: string;
   serviceId?: string;
@@ -176,6 +189,7 @@ export interface PartnerProfile {
   fitnessDocType?: 'image' | 'pdf';
   vehiclePhotoDocType?: 'image';
   selfiePhotoDocType?: 'image';
+  vehicleDocsStatus?: VehicleDocsStatusMap;
   rejectionReason?: string;
   passwordHash: string;
   status: 'pending' | 'approved' | 'rejected';
@@ -251,6 +265,7 @@ export interface CourierDispatch {
   estimatedAmount: number;
   fare?: number;
   itemSummary?: string;
+  truckSize?: BigTruckSize;
   status: BookingStatus;
   cancelledBy?: 'customer' | 'rider' | 'admin';
   cancellationReason?: string;
