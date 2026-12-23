@@ -109,6 +109,9 @@ export function BookingModal({
   const watchIdRef = useRef<number | null>(null);
   const lastGeocodeRef = useRef<number>(0);
   const manualPickupRef = useRef(false);
+  const manualSenderNameRef = useRef(false);
+  const manualSenderPhoneRef = useRef(false);
+  const manualSenderEmailRef = useRef(false);
 
   const stopModalWatch = useCallback(() => {
     if (
@@ -225,23 +228,33 @@ export function BookingModal({
   );
 
   const primarySavedAddress = savedAddresses?.[0]?.fullAddress?.trim() || '';
+  const latestProfileNameRef = useRef('');
+  const latestProfilePhoneRef = useRef('');
+  const latestProfileEmailRef = useRef('');
+  const latestProfilePickupRef = useRef('');
+  latestProfileNameRef.current = (userProfile?.name || '').trim();
+  latestProfilePhoneRef.current = (userProfile?.phone || loggedInPhone || '')
+    .replace(/\D/g, '')
+    .slice(-10);
+  latestProfileEmailRef.current = (userProfile?.email || '').trim();
+  latestProfilePickupRef.current =
+    primarySavedAddress || (userProfile?.defaultLocality || '').trim();
 
+  // Reset form strictly when the modal opens or target service/route changes
   useEffect(() => {
-    const profilePhoneDigits = (userProfile?.phone || loggedInPhone || '')
-      .replace(/\D/g, '')
-      .slice(-10);
     const profilePickupFallback =
-      service?.type === 'courier'
-        ? primarySavedAddress || (userProfile?.defaultLocality || '').trim()
-        : '';
+      service?.type === 'courier' ? latestProfilePickupRef.current : '';
     const resolvedInitialPickup = (initialPickupLabel || '').trim() || profilePickupFallback;
 
-    setCustomerName((userProfile?.name || '').trim());
-    setPhone(profilePhoneDigits);
-    setEmail((userProfile?.email || '').trim());
+    manualSenderNameRef.current = false;
+    manualSenderPhoneRef.current = false;
+    manualSenderEmailRef.current = false;
+    setCustomerName(latestProfileNameRef.current);
+    setPhone(latestProfilePhoneRef.current);
+    setEmail(latestProfileEmailRef.current);
     setIsSelfBooking(true);
-    setReceiverName('');
-    setReceiverPhone('');
+    setReceiverName(latestProfileNameRef.current);
+    setReceiverPhone(latestProfilePhoneRef.current);
     setPickupLocality(resolvedInitialPickup);
     setDropLocality(initialDropLabel || '');
     setDistanceInput(
@@ -272,14 +285,38 @@ export function BookingModal({
     initialPickupCoord,
     initialCourierMode,
     initialNotes,
+    fetchLivePickupForModal,
+  ]);
+
+  // If the logged-in sender profile updates while open, sync sender fields without touching
+  // Self Booking state, separate receiver inputs, drop address, or declaration checkbox.
+  useEffect(() => {
+    if (!service) return;
+    const nextName = (userProfile?.name || '').trim();
+    const nextPhone = (userProfile?.phone || loggedInPhone || '').replace(/\D/g, '').slice(-10);
+    const nextEmail = (userProfile?.email || '').trim();
+    if (!manualSenderNameRef.current && nextName) setCustomerName(nextName);
+    if (!manualSenderPhoneRef.current && nextPhone) setPhone(nextPhone);
+    if (!manualSenderEmailRef.current && nextEmail) setEmail(nextEmail);
+    if (service.type === 'courier' && !manualPickupRef.current && primarySavedAddress) {
+      setPickupLocality((prev) => prev || primarySavedAddress);
+    }
+  }, [
+    service,
     userProfile?.name,
     userProfile?.phone,
     userProfile?.email,
-    userProfile?.defaultLocality,
     loggedInPhone,
     primarySavedAddress,
-    fetchLivePickupForModal,
   ]);
+
+  // Real-time Self Booking sync: keep receiverName/receiverPhone synced to sender when checked.
+  // Never runs when unchecked so receiver inputs stay strictly independent.
+  useEffect(() => {
+    if (!isSelfBooking) return;
+    setReceiverName(customerName.trim());
+    setReceiverPhone(phone.replace(/\D/g, '').slice(-10));
+  }, [isSelfBooking, customerName, phone]);
 
   useEffect(() => {
     if (!service || service.type !== 'courier' || hasManualDistance) return;
@@ -732,7 +769,10 @@ export function BookingModal({
                 required
                 maxLength={FIELD_LIMITS.customerMax}
                 value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
+                onChange={(e) => {
+                  manualSenderNameRef.current = true;
+                  setCustomerName(e.target.value);
+                }}
                 placeholder="మీ పూర్తి పేరు రాయండి (Enter Full Name)"
                 className="w-full p-3 border border-slate-200 rounded-xl mt-1 text-sm bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
               />
@@ -752,7 +792,10 @@ export function BookingModal({
                 required
                 maxLength={10}
                 value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                onChange={(e) => {
+                  manualSenderPhoneRef.current = true;
+                  setPhone(e.target.value.replace(/\D/g, '').slice(0, 10));
+                }}
                 placeholder="10 అంకెల మొబైల్ నంబర్ (Enter Mobile Number)"
                 className="w-full p-3 border border-slate-200 rounded-xl mt-1 text-sm font-mono tabular-nums bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
               />
@@ -764,7 +807,10 @@ export function BookingModal({
                 type="email"
                 maxLength={FIELD_LIMITS.emailMax}
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  manualSenderEmailRef.current = true;
+                  setEmail(e.target.value);
+                }}
                 placeholder={t.emailPlaceholder}
                 className="w-full p-3 border border-slate-200 rounded-xl mt-1 text-sm bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
               />
@@ -785,6 +831,9 @@ export function BookingModal({
                       setIsSelfBooking(nextSelf);
                       setErrorMsg('');
                       if (nextSelf) {
+                        setReceiverName(customerName.trim());
+                        setReceiverPhone(phone.replace(/\D/g, '').slice(-10));
+                      } else {
                         setReceiverName('');
                         setReceiverPhone('');
                       }
@@ -807,7 +856,21 @@ export function BookingModal({
                   </span>
                 </label>
 
-                {!isSelfBooking && (
+                {isSelfBooking ? (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="px-3 py-2 rounded-xl bg-white border border-emerald-200 text-xs font-bold text-emerald-900 flex items-center gap-2"
+                  >
+                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span className="truncate">
+                      Handover to Self: {customerName.trim() || '—'} •{' '}
+                      <span className="font-mono tabular-nums">
+                        {phone.replace(/\D/g, '').slice(-10) || '—'}
+                      </span>
+                    </span>
+                  </div>
+                ) : (
                   <div className="space-y-3 pt-2 border-t border-blue-200/80">
                     <div>
                       <label
