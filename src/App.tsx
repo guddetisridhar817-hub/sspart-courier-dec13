@@ -366,7 +366,14 @@ export function App() {
     tab: PartnerAuthPortalTab;
     nonce: number;
     captainTypeId?: CaptainTypeId;
-    partnerRole?: 'bike_delivery' | 'auto_trolley' | 'truck' | 'technician' | 'courier_boy';
+    serviceScope?: 'delivery_and_courier';
+    partnerRole?:
+      | 'bike_delivery'
+      | 'auto_trolley'
+      | 'truck'
+      | 'technician'
+      | 'courier_boy'
+      | 'delivery_and_courier';
   } | null>(null);
   const [bookingPrefill, setBookingPrefill] = useState<BookingModalPrefill | null>(null);
   const [pendingLoginBooking, setPendingLoginBooking] = useState<BookingModalPrefill | null>(null);
@@ -2550,6 +2557,12 @@ export function App() {
     area: string;
     bikeNumber: string;
     houseAddress: string;
+    serviceScope?: string;
+    specialty?: string;
+    specialtyTe?: string;
+    vehicleModelId?: string;
+    vehicleModelLabel?: string;
+    vehicleModelLabelTe?: string;
     aadhaarFile: PreparedKycDocument;
     licenseFile: PreparedKycDocument;
     rcFile: PreparedKycDocument;
@@ -2617,6 +2630,12 @@ export function App() {
         insuranceDocType: insuranceUpload.docType,
         fitnessDocType: fitnessUpload.docType,
         passwordHash,
+        serviceScope: payload.serviceScope,
+        specialty: payload.specialty,
+        specialtyTe: payload.specialtyTe,
+        vehicleModelId: payload.vehicleModelId,
+        vehicleModelLabel: payload.vehicleModelLabel,
+        vehicleModelLabelTe: payload.vehicleModelLabelTe,
       });
 
       const ref = await addDoc(collection(db, SSPART_PARTNERS_COLLECTION), firestoreData);
@@ -2629,6 +2648,12 @@ export function App() {
         phone: firestoreData.phone,
         area: firestoreData.area,
         bikeNumber: firestoreData.bikeNumber,
+        serviceScope: payload.serviceScope,
+        specialty: payload.specialty,
+        specialtyTe: payload.specialtyTe,
+        vehicleModelId: payload.vehicleModelId,
+        vehicleModelLabel: payload.vehicleModelLabel,
+        vehicleModelLabelTe: payload.vehicleModelLabelTe,
         houseAddress: firestoreData.houseAddress,
         aadhaarDoc: firestoreData.aadhaarDoc,
         licenseDoc: firestoreData.licenseDoc,
@@ -4410,14 +4435,14 @@ export function App() {
                   type="button"
                   onClick={() => setShowCourierModeChooser(true)}
                   aria-label={lang === 'te' ? 'కొరియర్ & పార్సెల్ బుకింగ్' : 'Courier & Parcel Booking'}
-                  className={`w-full min-w-0 min-h-[46px] px-1 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-extrabold cursor-pointer tap-spring ${
+                  className={`w-full min-w-0 min-h-[46px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-[9px] leading-[1.05] font-extrabold cursor-pointer tap-spring ${
                     showCourierModeChooser || showInstantCourierModal || showSpotCourierModal
                       ? 'text-[#FACC15] bg-[#FF6B00]/25 ring-1 ring-[#FACC15]/50'
                       : 'text-[#FDE047] hover:bg-white/10'
                   }`}
                 >
                   <Package className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={2.3} />
-                  <span className="w-full truncate text-center">
+                  <span className="w-full text-center whitespace-normal break-words">
                     {lang === 'te' ? 'పార్సెల్ డెలివరీ' : 'Parcel Delivery'}
                   </span>
                 </button>
@@ -4441,9 +4466,22 @@ export function App() {
             isOpen={showPartnerPortalChooser}
             lang={lang}
             onClose={() => setShowPartnerPortalChooser(false)}
-            onSelectDeliveryRegistration={(captainTypeId) => {
+            onSelectDeliveryRegistration={(captainTypeId, serviceScope) => {
               setShowPartnerPortalChooser(false);
-              setPartnerAuthTabRequest({tab: 'register', nonce: Date.now(), captainTypeId});
+              setPartnerAuthTabRequest({
+                tab: 'register',
+                nonce: Date.now(),
+                captainTypeId,
+                serviceScope,
+                partnerRole:
+                  serviceScope === 'delivery_and_courier'
+                    ? 'delivery_and_courier'
+                    : captainTypeId === 'auto_trolley'
+                      ? 'auto_trolley'
+                      : captainTypeId === 'big_truck'
+                        ? 'truck'
+                        : 'delivery_and_courier',
+              });
               setView('partner');
             }}
             onSelectCourierRegistration={() => {
@@ -4451,23 +4489,45 @@ export function App() {
               setPartnerAuthTabRequest({
                 tab: 'register',
                 nonce: Date.now(),
-                partnerRole: 'courier_boy',
+                serviceScope: 'delivery_and_courier',
+                partnerRole: 'delivery_and_courier',
               });
               setView('partner');
             }}
             onSelectTechnicianRegistration={() => {
               setShowPartnerPortalChooser(false);
-              setPartnerAuthTabRequest({tab: 'tech_register', nonce: Date.now()});
+              setPartnerAuthTabRequest({
+                tab: 'tech_register',
+                nonce: Date.now(),
+                partnerRole: 'technician',
+              });
               setView('partner');
             }}
-            onSelectPartnerLogin={() => {
+            onSelectPartnerLogin={(captainTypeId, serviceScope) => {
               setShowPartnerPortalChooser(false);
-              setPartnerAuthTabRequest({tab: 'login', nonce: Date.now()});
+              setPartnerAuthTabRequest({
+                tab: 'login',
+                nonce: Date.now(),
+                captainTypeId,
+                serviceScope,
+                partnerRole:
+                  serviceScope === 'delivery_and_courier'
+                    ? 'delivery_and_courier'
+                    : captainTypeId === 'auto_trolley'
+                      ? 'auto_trolley'
+                      : captainTypeId === 'big_truck'
+                        ? 'truck'
+                        : 'delivery_and_courier',
+              });
               setView('partner');
             }}
             onSelectTechnicianLogin={() => {
               setShowPartnerPortalChooser(false);
-              setPartnerAuthTabRequest({tab: 'tech_login', nonce: Date.now()});
+              setPartnerAuthTabRequest({
+                tab: 'tech_login',
+                nonce: Date.now(),
+                partnerRole: 'technician',
+              });
               setView('partner');
             }}
             onSelectServiceCaptain={(captainTypeId) => {

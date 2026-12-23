@@ -460,11 +460,12 @@ service cloud.firestore {
     function isValidRateTier(tier) {
       return tier is map &&
         tier.keys().hasAll(['baseFare', 'baseKm', 'perKm', 'extraCharge']) &&
-        tier.keys().hasOnly(['baseFare', 'baseKm', 'perKm', 'extraCharge']) &&
+        tier.keys().hasOnly(['baseFare', 'baseKm', 'perKm', 'extraCharge', 'extraPerHour']) &&
         tier.baseFare is number && tier.baseFare >= 0 && tier.baseFare <= 100000 &&
         tier.baseKm is number && tier.baseKm >= 0 && tier.baseKm <= 200 &&
         tier.perKm is number && tier.perKm >= 0 && tier.perKm <= 5000 &&
-        tier.extraCharge is number && tier.extraCharge >= 0 && tier.extraCharge <= 50000;
+        tier.extraCharge is number && tier.extraCharge >= 0 && tier.extraCharge <= 50000 &&
+        (!('extraPerHour' in tier) || (tier.extraPerHour is number && tier.extraPerHour >= 0 && tier.extraPerHour <= 50000));
     }
 
     function isValidRateCard(data) {

@@ -133,3 +133,51 @@ export function getCaptainDisplayLabels(rawType?: string): {
     badgeTe: resolved.badgeTe,
   };
 }
+
+export interface CargoVehicleModelOption {
+  id: string;
+  labelEn: string;
+  labelTe: string;
+}
+
+export const AUTO_TROLLEY_MODELS: CargoVehicleModelOption[] = [
+  {id: 'bajaj', labelEn: 'Bajaj', labelTe: 'బజాజ్'},
+  {id: 'tata_ace', labelEn: 'Tata Ace', labelTe: 'టాటా ఏసీ'},
+  {id: 'mahindra_jeeto', labelEn: 'Mahindra Jeeto', labelTe: 'మహేంద్ర జీతో'},
+];
+
+export const BIG_TRUCK_MODELS: CargoVehicleModelOption[] = [
+  {id: 'dost', labelEn: 'Dost', labelTe: 'దోస్త్'},
+  {id: 'dost_plus', labelEn: 'Dost Plus', labelTe: 'దోస్త్ ప్లస్'},
+  {id: 'ashok_leyland', labelEn: 'Ashok Leyland', labelTe: 'అశోక్ లేలాండ్'},
+  {id: 'mahindra_bolero', labelEn: 'Mahindra Bolero', labelTe: 'మహేంద్ర బొలెరో'},
+  {id: 'dcm', labelEn: 'DCM', labelTe: 'డీసీఎం'},
+];
+
+export function getCargoModelsForRole(role: string): CargoVehicleModelOption[] {
+  if (role === 'auto_trolley') return AUTO_TROLLEY_MODELS;
+  if (role === 'truck' || role === 'big_truck') return BIG_TRUCK_MODELS;
+  return [];
+}
+
+export function findCargoModelById(
+  role: string,
+  modelId: string
+): CargoVehicleModelOption | undefined {
+  return getCargoModelsForRole(role).find((m) => m.id === modelId);
+}
+
+export function formatVehicleModelBadge(
+  profile: {
+    vehicleModelLabel?: string;
+    vehicleModelLabelTe?: string;
+  },
+  lang: 'en' | 'te'
+): string | null {
+  const en = profile.vehicleModelLabel?.trim();
+  const te = profile.vehicleModelLabelTe?.trim();
+  if (!en && !te) return null;
+  if (lang === 'te') return te || en || null;
+  return en || te || null;
+}
+

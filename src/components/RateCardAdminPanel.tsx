@@ -2,6 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {CheckCircle2, Loader2, ReceiptIndianRupee, RotateCcw, Save, Truck} from 'lucide-react';
 import {CARE_PHONE} from '../constants';
 import {
+  calculateCargoFare,
   DEFAULT_RATE_CARD,
   type RateCardConfig,
   type RateTier,
@@ -18,20 +19,21 @@ type TierKey = 'smallTrolley' | 'bigTruck';
 const TIER_META: {key: TierKey; title: string; subtitle: string}[] = [
   {
     key: 'smallTrolley',
-    title: 'Small / Medium Trolley',
-    subtitle: 'Goods Auto Trolley (up to 350 kg)',
+    title: '1. ఆటో ట్రాలీ (Auto Trolley)',
+    subtitle: 'Goods Auto Trolley (Bajaj / Tata Ace / Mahindra Jeeto)',
   },
   {
     key: 'bigTruck',
-    title: 'Big Truck / Full Load',
-    subtitle: 'Heavy goods / full load (350–500+ kg)',
+    title: '2. బిగ్ ట్రక్ (Big Truck)',
+    subtitle: 'Heavy goods / full load (Dost / Bolero / Ashok Leyland / DCM)',
   },
 ];
 
 const FIELD_META: {key: keyof RateTier; label: string; unit: string}[] = [
+  {key: 'baseKm', label: 'Base Km', unit: 'km'},
   {key: 'baseFare', label: 'Base Fare', unit: '₹'},
-  {key: 'baseKm', label: 'Base Distance', unit: 'km'},
-  {key: 'perKm', label: 'Extra per km', unit: '₹/km'},
+  {key: 'perKm', label: 'Extra per Km', unit: '₹/km'},
+  {key: 'extraPerHour', label: 'Extra per Hour', unit: '₹/hr'},
   {key: 'extraCharge', label: 'Extra / Helper', unit: '₹'},
 ];
 
@@ -48,6 +50,8 @@ export const RateCardAdminPanel: React.FC<RateCardAdminPanelProps> = ({
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [previewKm, setPreviewKm] = useState('10');
+  const [previewHours, setPreviewHours] = useState('1');
 
   useEffect(() => {
     setDraft(rateCard);
@@ -77,11 +81,11 @@ export const RateCardAdminPanel: React.FC<RateCardAdminPanelProps> = ({
       await saveRateCard(draft);
       const timeLabel = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
       setSavedAt(timeLabel);
-      onNotify?.('Transport rate card saved to Firestore.');
+      onNotify?.('Cargo rate settings saved to Firestore.');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to save rate card.';
+      const msg = err instanceof Error ? err.message : 'Failed to save cargo rates.';
       setErrorMsg(msg);
-      onNotify?.('Failed to save rate card.');
+      onNotify?.('Failed to save cargo rates.');
     } finally {
       setSaving(false);
     }
@@ -92,6 +96,9 @@ export const RateCardAdminPanel: React.FC<RateCardAdminPanelProps> = ({
     setSavedAt(null);
     setErrorMsg(null);
   };
+
+  const safePreviewKm = Math.max(0, Number(previewKm) || 0);
+  const safePreviewHours = Math.max(0, Number(previewHours) || 0);
 
   return (
     <div className="rounded-2xl bg-white border border-slate-200 shadow-xs text-slate-900 overflow-hidden">
@@ -106,12 +113,13 @@ export const RateCardAdminPanel: React.FC<RateCardAdminPanelProps> = ({
           </div>
           <div className="min-w-0">
             <div className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
-              Transport Rate Card (Admin)
+              Cargo Rate Settings — Auto Trolley &amp; Big Truck
             </div>
             <p className="text-[11px] font-medium text-slate-600 truncate">
               Trolley: ₹{rateCard.smallTrolley.baseFare}/{rateCard.smallTrolley.baseKm}km · ₹
-              {rateCard.smallTrolley.perKm}/km | Truck: ₹{rateCard.bigTruck.baseFare}/
-              {rateCard.bigTruck.baseKm}km · ₹{rateCard.bigTruck.perKm}/km
+              {rateCard.smallTrolley.perKm}/km · ₹{rateCard.smallTrolley.extraPerHour}/hr | Truck: ₹
+              {rateCard.bigTruck.baseFare}/{rateCard.bigTruck.baseKm}km · ₹{rateCard.bigTruck.perKm}
+              /km · ₹{rateCard.bigTruck.extraPerHour}/hr
             </p>
           </div>
         </div>
@@ -123,37 +131,76 @@ export const RateCardAdminPanel: React.FC<RateCardAdminPanelProps> = ({
       {expanded && (
         <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-100 space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {TIER_META.map(({key, title, subtitle}) => (
-              <div
-                key={key}
-                className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5"
-              >
-                <div className="flex items-center gap-2">
-                  <Truck className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-xs font-extrabold text-slate-900">{title}</div>
-                    <div className="text-[10px] text-slate-500">{subtitle}</div>
+            {TIER_META.map(({key, title, subtitle}) => {
+              const preview = calculateCargoFare(safePreviewKm, safePreviewHours, draft[key]);
+              return (
+                <div
+                  key={key}
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Truck className="w-4 h-4 text-emerald-700 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-slate-900">{title}</div>
+                        <div className="text-[10px] text-slate-500">{subtitle}</div>
+                      </div>
+                    </div>
                   </div>
-                </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  {FIELD_META.map((field) => (
-                    <label key={field.key} className="block space-y-1">
-                      <span className="block text-[10px] font-bold text-slate-600">
-                        {field.label} ({field.unit})
-                      </span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={String(draft[key][field.key])}
-                        onChange={(e) => updateField(key, field.key, e.target.value)}
-                        className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                      />
-                    </label>
-                  ))}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {FIELD_META.map((field) => (
+                      <label key={field.key} className="block space-y-1">
+                        <span className="block text-[10px] font-bold text-slate-600">
+                          {field.label} ({field.unit})
+                        </span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={String(draft[key][field.key])}
+                          onChange={(e) => updateField(key, field.key, e.target.value)}
+                          className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                        />
+                      </label>
+                    ))}
+                  </div>
+
+                  <p className="text-[11px] font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                    Preview ({safePreviewKm} km, {safePreviewHours} hr):{' '}
+                    <span className="font-mono font-extrabold">₹{preview.totalFare}</span>
+                    <span className="text-[10px] font-normal text-emerald-800">
+                      {' '}
+                      (Base ₹{draft[key].baseFare} + {preview.extraKm}km ₹{preview.extraKmAmount} +{' '}
+                      {safePreviewHours}hr ₹{preview.extraHourAmount})
+                    </span>
+                  </p>
                 </div>
-              </div>
-            ))}
+              );
+            })}
+          </div>
+
+          <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 flex flex-wrap items-center gap-3 text-xs">
+            <span className="font-bold text-slate-700">Live Fare Check:</span>
+            <label className="inline-flex items-center gap-1.5 font-semibold text-slate-600">
+              <span>Distance (km)</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={previewKm}
+                onChange={(e) => setPreviewKm(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                className="w-16 h-8 px-2 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold text-slate-900"
+              />
+            </label>
+            <label className="inline-flex items-center gap-1.5 font-semibold text-slate-600">
+              <span>Extra Hours</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={previewHours}
+                onChange={(e) => setPreviewHours(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                className="w-14 h-8 px-2 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold text-slate-900"
+              />
+            </label>
           </div>
 
           {errorMsg && (

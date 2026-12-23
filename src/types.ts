@@ -154,6 +154,10 @@ export interface PartnerProfile {
   phone: string;
   area: string;
   bikeNumber: string;
+  serviceScope?: string;
+  vehicleModelId?: string;
+  vehicleModelLabel?: string;
+  vehicleModelLabelTe?: string;
   specialty?: string;
   specialtyTe?: string;
   serviceId?: string;

@@ -683,6 +683,12 @@ export function buildPartnerPayload(input: {
   insuranceDocType?: 'image' | 'pdf';
   fitnessDocType?: 'image' | 'pdf';
   passwordHash: string;
+  serviceScope?: string;
+  specialty?: string;
+  specialtyTe?: string;
+  vehicleModelId?: string;
+  vehicleModelLabel?: string;
+  vehicleModelLabelTe?: string;
 }) {
   const cleanPhone = input.phone.replace(/\D/g, '').slice(-10);
   if (!PARTNER_LIMITS.phonePattern.test(cleanPhone) || cleanPhone.length !== 10) {
@@ -759,6 +765,14 @@ export function buildPartnerPayload(input: {
     passwordHash: input.passwordHash,
     status: 'pending' as const,
     isOnline: false,
+    ...(input.serviceScope ? {serviceScope: clampStr(input.serviceScope, 60)} : {}),
+    ...(input.specialty ? {specialty: clampStr(input.specialty, 80)} : {}),
+    ...(input.specialtyTe ? {specialtyTe: clampStr(input.specialtyTe, 80)} : {}),
+    ...(input.vehicleModelId ? {vehicleModelId: clampStr(input.vehicleModelId, 40)} : {}),
+    ...(input.vehicleModelLabel ? {vehicleModelLabel: clampStr(input.vehicleModelLabel, 60)} : {}),
+    ...(input.vehicleModelLabelTe
+      ? {vehicleModelLabelTe: clampStr(input.vehicleModelLabelTe, 60)}
+      : {}),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -1364,6 +1378,11 @@ export function mapPartnerDoc(
     phone: typeof d.phone === 'string' ? d.phone : '',
     area: typeof d.area === 'string' ? d.area : '',
     bikeNumber: typeof d.bikeNumber === 'string' ? d.bikeNumber : '',
+    serviceScope: typeof d.serviceScope === 'string' ? d.serviceScope : undefined,
+    vehicleModelId: typeof d.vehicleModelId === 'string' ? d.vehicleModelId : undefined,
+    vehicleModelLabel: typeof d.vehicleModelLabel === 'string' ? d.vehicleModelLabel : undefined,
+    vehicleModelLabelTe:
+      typeof d.vehicleModelLabelTe === 'string' ? d.vehicleModelLabelTe : undefined,
     specialty: typeof d.specialty === 'string' ? d.specialty : undefined,
     specialtyTe: typeof d.specialtyTe === 'string' ? d.specialtyTe : undefined,
     serviceId: typeof d.serviceId === 'string' ? d.serviceId : undefined,

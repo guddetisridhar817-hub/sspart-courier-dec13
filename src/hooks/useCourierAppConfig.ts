@@ -14,6 +14,7 @@ export interface RateTier {
   baseKm: number;
   perKm: number;
   extraCharge: number;
+  extraPerHour: number;
 }
 
 export interface RateCardConfig {
@@ -22,9 +23,27 @@ export interface RateCardConfig {
 }
 
 export const DEFAULT_RATE_CARD: RateCardConfig = {
-  smallTrolley: {baseFare: 150, baseKm: 3, perKm: 18, extraCharge: 100},
-  bigTruck: {baseFare: 600, baseKm: 5, perKm: 35, extraCharge: 300},
+  smallTrolley: {baseFare: 150, baseKm: 3, perKm: 18, extraCharge: 100, extraPerHour: 80},
+  bigTruck: {baseFare: 600, baseKm: 5, perKm: 35, extraCharge: 300, extraPerHour: 150},
 };
+
+export function calculateCargoFare(
+  distanceKm: number,
+  extraHours: number,
+  config: Pick<RateTier, 'baseKm' | 'baseFare' | 'perKm' | 'extraPerHour'>
+) {
+  const safeKm = Math.max(0, Number(distanceKm) || 0);
+  const safeHours = Math.max(0, Number(extraHours) || 0);
+  const extraKm = Math.max(0, safeKm - config.baseKm);
+  const extraKmAmount = Math.round(extraKm * config.perKm);
+  const extraHourAmount = Math.round(safeHours * config.extraPerHour);
+  return {
+    extraKm,
+    extraKmAmount,
+    extraHourAmount,
+    totalFare: Math.round(config.baseFare + extraKmAmount + extraHourAmount),
+  };
+}
 
 function sanitizeNumber(value: unknown, fallback: number, min: number, max: number): number {
   const num = typeof value === 'number' ? value : Number(value);
@@ -38,6 +57,7 @@ function sanitizeRateTier(tier: Partial<RateTier> | undefined, fallback: RateTie
     baseKm: sanitizeNumber(tier?.baseKm, fallback.baseKm, 0, 200),
     perKm: sanitizeNumber(tier?.perKm, fallback.perKm, 0, 5000),
     extraCharge: sanitizeNumber(tier?.extraCharge, fallback.extraCharge, 0, 50000),
+    extraPerHour: sanitizeNumber(tier?.extraPerHour, fallback.extraPerHour, 0, 50000),
   };
 }
 

@@ -21,6 +21,8 @@ export interface CaptainDocItem {
 interface AdminCaptainDocVerifierProps {
   captainId: string;
   captainName: string;
+  vehicleModelBadge?: string | null;
+  vehicleNumber?: string;
   docs: CaptainDocItem[];
   onAdminUploadDoc: (captainId: string, docKey: DocKey, file: File) => Promise<void> | void;
   onApproveAll?: (captainId: string) => void;
@@ -39,6 +41,8 @@ function isPdfItem(doc: CaptainDocItem): boolean {
 export function AdminCaptainDocVerifier({
   captainId,
   captainName,
+  vehicleModelBadge,
+  vehicleNumber,
   docs,
   onAdminUploadDoc,
   onApproveAll,
@@ -89,10 +93,22 @@ export function AdminCaptainDocVerifier({
 
   return (
     <div className="w-full rounded-2xl border border-slate-700 bg-[#0b1320] p-4 text-white space-y-4">
-      <div>
-        <h3 className="text-base font-bold text-amber-400">
-          డాక్యుమెంట్స్ వెరిఫికేషన్ — {captainName}
-        </h3>
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-base font-bold text-amber-400">
+            డాక్యుమెంట్స్ వెరిఫికేషన్ — {captainName}
+          </h3>
+          {vehicleModelBadge && (
+            <span className="inline-flex items-center rounded-md bg-sky-500/20 border border-sky-400/40 px-2 py-0.5 text-[11px] font-bold text-sky-200">
+              {vehicleModelBadge}
+            </span>
+          )}
+          {vehicleNumber && (
+            <span className="inline-flex items-center rounded-md bg-slate-800 border border-slate-600 px-2 py-0.5 text-[11px] font-mono font-semibold text-slate-200">
+              {vehicleNumber}
+            </span>
+          )}
+        </div>
         <p className="text-xs text-slate-400">
           డాక్యుమెంట్‌పై టచ్ చేసి జూమ్ చేసుకోవచ్చు. తప్పుగా ఉంటే అడ్మిన్ నుంచే కొత్తది అప్‌లోడ్ చేయవచ్చు.
         </p>

@@ -59,7 +59,11 @@ import type {
   PartnerProfile,
   ServiceCaptain,
 } from '../types';
-import {getCaptainDisplayLabels, resolveCaptainType} from '../utils/captainTypes';
+import {
+  formatVehicleModelBadge,
+  getCaptainDisplayLabels,
+  resolveCaptainType,
+} from '../utils/captainTypes';
 import {isPdfDocUrl, isSafeDocumentUrl} from '../utils/imageCompress';
 import {getPartnerPortalShareUrl, getTechnicianRegistrationShareUrl} from '../utils/routing';
 import {AdminCaptainDocVerifier, type CaptainDocItem, type DocKey} from './AdminCaptainDocVerifier';
@@ -1475,6 +1479,11 @@ export function CareAdminView({
                                   <Bike className="w-3.5 h-3.5 shrink-0" />
                                   <span>{p.bikeNumber}</span>
                                 </span>
+                                {formatVehicleModelBadge(p, lang) && (
+                                  <span className="inline-flex items-center gap-1 rounded-md bg-sky-100 border border-sky-200 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
+                                    {formatVehicleModelBadge(p, lang)}
+                                  </span>
+                                )}
                               </p>
                               <p className="text-xs text-slate-600 mt-1 flex items-center gap-2 flex-wrap">
                                 <span className="inline-flex items-center gap-1">
@@ -2625,7 +2634,7 @@ export function CareAdminView({
                         <span className="text-xs font-semibold text-orange-300">
                           {isTech
                             ? `(${lang === 'te' ? profile.specialtyTe || profile.specialty : profile.specialty})`
-                            : `(${profile.bikeNumber})`}
+                            : `(${profile.bikeNumber}${formatVehicleModelBadge(profile, lang) ? ` • ${formatVehicleModelBadge(profile, lang)}` : ''})`}
                         </span>
                       </h3>
                     </div>
@@ -2964,6 +2973,8 @@ export function CareAdminView({
                 <AdminCaptainDocVerifier
                   captainId={liveProfile.uid}
                   captainName={liveProfile.name}
+                  vehicleModelBadge={formatVehicleModelBadge(liveProfile, lang)}
+                  vehicleNumber={verifierTarget.isTech ? undefined : liveProfile.bikeNumber}
                   docs={docItems}
                   onAdminUploadDoc={onAdminUploadCaptainDoc}
                   onApproveAll={(id) => {

@@ -1405,11 +1405,11 @@
       "properties": {
         "smallTrolley": {
           "type": "object",
-          "description": "Pricing tier for small/medium goods auto trolley (baseFare, baseKm, perKm, extraCharge)."
+          "description": "Pricing tier for small/medium goods auto trolley (baseFare, baseKm, perKm, extraCharge, optional extraPerHour)."
         },
         "bigTruck": {
           "type": "object",
-          "description": "Pricing tier for big truck / full load transport (baseFare, baseKm, perKm, extraCharge)."
+          "description": "Pricing tier for big truck / full load transport (baseFare, baseKm, perKm, extraCharge, optional extraPerHour)."
         },
         "updatedBy": {
           "type": "string",

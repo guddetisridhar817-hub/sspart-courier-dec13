@@ -67,30 +67,6 @@ const BigTruckThumb: React.FC = () => (
   </svg>
 );
 
-const BikeDeliveryThumb: React.FC = () => (
-  <svg viewBox="0 0 48 32" className="h-6 w-9 shrink-0" fill="none" aria-hidden="true">
-    <rect
-      x="6"
-      y="8"
-      width="14"
-      height="10"
-      rx="2"
-      fill="#F59E0B"
-      stroke="#FDE68A"
-      strokeWidth="1.4"
-    />
-    <path
-      d="M20 18H31L36 12H40"
-      stroke="#E2E8F0"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <circle cx="14" cy="23" r="4.5" stroke="#38BDF8" strokeWidth="2" />
-    <circle cx="37" cy="23" r="4.5" stroke="#38BDF8" strokeWidth="2" />
-  </svg>
-);
-
 export const AutoTrolleyBookingButton: React.FC<AutoTrolleyBookingButtonProps> = ({
   onSelectService,
   lang = 'en',
@@ -183,22 +159,6 @@ export const AutoTrolleyBookingButton: React.FC<AutoTrolleyBookingButtonProps> =
               <div className="text-sm font-semibold">బిగ్ ట్రక్ బుకింగ్</div>
               <div className="text-[11px] font-bold text-[#FACC15]">Big Truck Booking</div>
               <div className="text-[11px] text-orange-100/80">పెద్ద ట్రక్ డెలివరీ • భారీ సరుకులు</div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => choose('bike_delivery')}
-            className="flex w-full min-h-[52px] items-center gap-3 rounded-xl px-3 py-2.5 text-left text-white transition hover:bg-[#3A1D0D] cursor-pointer"
-          >
-            <div className="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg bg-orange-500/25">
-              <BikeDeliveryThumb />
-            </div>
-            <div className="min-w-0 leading-snug">
-              <div className="text-sm font-semibold">బైక్ డెలివరీ</div>
-              <div className="text-[11px] font-bold text-[#FACC15]">Bike Delivery</div>
-              <div className="text-[11px] text-orange-100/80">పార్సెల్ &amp; కొరియర్ డెలివరీ</div>
             </div>
           </button>
         </div>
