@@ -216,20 +216,49 @@ export function App() {
   const t = translations[lang];
 
   const [view, setViewState] = useState<ViewMode>(() => resolveViewFromLocation());
+  const navStackRef = useRef<ViewMode[]>([resolveViewFromLocation()]);
   const isDeliveryPortal = view === 'partner' || view === 'tech-register';
   const setView = useCallback((nextView: ViewMode) => {
     setViewState(nextView);
+    const stack = navStackRef.current;
+    if (stack[stack.length - 1] !== nextView) {
+      stack.push(nextView);
+    }
     if (typeof window !== 'undefined') {
       const nextPath = getCanonicalPathForView(nextView, window.location.pathname);
-      if (normalizePathname(window.location.pathname) !== nextPath || window.location.search) {
-        window.history.pushState(null, '', nextPath);
+      if (
+        normalizePathname(window.location.pathname) !== nextPath ||
+        window.location.search ||
+        (window.history.state as {sspartView?: string} | null)?.sspartView !== nextView
+      ) {
+        window.history.pushState({sspartView: nextView}, '', nextPath);
       }
     }
   }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const handlePopState = () => {
+    if (!(window.history.state as {sspartView?: string} | null)?.sspartView) {
+      window.history.replaceState({sspartView: view}, '', window.location.href);
+    }
+    const handlePopState = (e: PopStateEvent) => {
+      const stateView = (e.state as {sspartView?: string} | null)?.sspartView;
+      if (
+        stateView === 'doc_viewer' ||
+        stateView === 'doc_viewer_fullscreen' ||
+        stateView === 'cargo_rates' ||
+        (typeof stateView === 'string' && stateView.startsWith('admin_'))
+      ) {
+        setViewState('admin');
+        return;
+      }
+      const stack = navStackRef.current;
+      if (stack.length > 1) {
+        stack.pop();
+        const prev = stack[stack.length - 1] || 'customer';
+        setViewState(prev);
+        return;
+      }
       const nextView = resolveViewFromLocation(window.location.pathname, window.location.search);
       setViewState(nextView);
       if (isCaptainDirectLink(window.location.pathname, window.location.search)) {

@@ -22,6 +22,7 @@ export default defineConfig(() => {
           'pwa-maskable-512x512.png',
           'assets/aistudio/pwa-maskable-512x512_225e0621.png',
           'courier_boy_app.html',
+          'firebase-messaging-sw.js',
         ],
         manifest: {
           id: '/',
@@ -62,7 +63,12 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           navigateFallback: 'index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/__\//, /^\/courier_boy_app\.html$/],
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/__\//,
+            /^\/courier_boy_app\.html$/,
+            /^\/firebase-messaging-sw\.js$/,
+          ],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

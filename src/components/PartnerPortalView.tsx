@@ -69,6 +69,7 @@ import {
   showBrowserNotification,
   startPartnerRingtone,
   stopPartnerRingtone,
+  triggerAlertVibration,
   unlockAudioContext,
 } from '../utils/audio';
 import {
@@ -80,6 +81,7 @@ import {
   type CaptainTypeId,
 } from '../utils/captainTypes';
 import {prepareKycDocument, type PreparedKycDocument} from '../utils/imageCompress';
+import {getCaptainLiveLinkUrl, getIncomingBookingIdFromSearch} from '../utils/routing';
 import {
   disableDriverScreenLockOnLogout,
   enableDriverScreenKeepAwake,
@@ -584,21 +586,62 @@ export function PartnerPortalView({
     return mapped;
   }, [safeAvailableDispatches, riderCoords]);
 
-  const incomingAlertItem = useMemo(
-    () =>
-      isApprovedPartner && isDutyOnline
-        ? nearbyAvailable.find(
-            (item) =>
-              !declinedBookingIds.includes(item.order.bookingId) &&
-              !acceptedLocalIds.includes(item.order.bookingId)
-          ) ?? null
-        : null,
-    [isApprovedPartner, isDutyOnline, nearbyAvailable, declinedBookingIds, acceptedLocalIds]
+  const [deepLinkBookingId, setDeepLinkBookingId] = useState<string | null>(() =>
+    getIncomingBookingIdFromSearch()
   );
+  const [copiedLiveLink, setCopiedLiveLink] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncBookingId = () => setDeepLinkBookingId(getIncomingBookingIdFromSearch());
+    window.addEventListener('popstate', syncBookingId);
+    return () => window.removeEventListener('popstate', syncBookingId);
+  }, []);
+
+  useEffect(() => {
+    if (!isApprovedPartner || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      return;
+    }
+    navigator.serviceWorker
+      .register('/firebase-messaging-sw.js', {scope: '/firebase-messaging/'})
+      .catch(() => {
+        // Ignore SW registration errors in restricted preview iframes
+      });
+  }, [isApprovedPartner]);
+
+  const incomingAlertItem = useMemo(() => {
+    if (!isApprovedPartner) return null;
+    if (deepLinkBookingId) {
+      const target = nearbyAvailable.find(
+        (item) =>
+          (item.order.bookingId === deepLinkBookingId ||
+            item.order.docId === deepLinkBookingId ||
+            String(item.order.orderNumber) === deepLinkBookingId) &&
+          !declinedBookingIds.includes(item.order.bookingId) &&
+          !acceptedLocalIds.includes(item.order.bookingId)
+      );
+      if (target) return target;
+    }
+    return isDutyOnline
+      ? nearbyAvailable.find(
+          (item) =>
+            !declinedBookingIds.includes(item.order.bookingId) &&
+            !acceptedLocalIds.includes(item.order.bookingId)
+        ) ?? null
+      : null;
+  }, [
+    isApprovedPartner,
+    isDutyOnline,
+    deepLinkBookingId,
+    nearbyAvailable,
+    declinedBookingIds,
+    acceptedLocalIds,
+  ]);
 
   useEffect(() => {
     if (incomingAlertItem) {
       startPartnerRingtone();
+      triggerAlertVibration([300, 120, 300, 120, 450]);
       const ord = incomingAlertItem.order;
       const isSvc = ord.bookingType === 'service';
       const isBike = !isSvc && ord.serviceId === 'spot_bike_ride';
@@ -616,7 +659,10 @@ export function PartnerPortalView({
         : isBike
           ? `#ORD-${ord.orderNumber} · ${ord.pickupLocality} → ${ord.dropLocality} · ₹${ord.estimatedAmount}`
           : `#ORD-${ord.orderNumber} · ${ord.pickupLocality} → ₹${ord.estimatedAmount}`;
-      showBrowserNotification(notifTitle, notifBody);
+      showBrowserNotification(notifTitle, notifBody, {
+        bookingId: ord.bookingId,
+        url: getCaptainLiveLinkUrl(ord.bookingId),
+      });
     } else {
       stopPartnerRingtone();
     }
@@ -2208,7 +2254,14 @@ export function PartnerPortalView({
                     type="button"
                     role="switch"
                     aria-checked={isDutyOnline}
-                    onClick={() => void onToggleDutyStatus(!isDutyOnline)}
+                    onClick={() => {
+                      const nextOnline = !isDutyOnline;
+                      if (nextOnline) {
+                        unlockAudioContext();
+                        void requestAlertPermissions();
+                      }
+                      void onToggleDutyStatus(nextOnline);
+                    }}
                     className={`min-h-[40px] px-3.5 py-2 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 transition-all cursor-pointer tap-spring whitespace-nowrap ${
                       isDutyOnline
                         ? 'bg-emerald-500 hover:bg-emerald-600 border-emerald-400 text-white shadow-sm shadow-emerald-500/30'
@@ -2256,6 +2309,63 @@ export function PartnerPortalView({
                 )}
               </div>
             </div>
+
+            {partnerProfile.status === 'approved' && (
+              <div className="rounded-2xl bg-[#1f120b]/90 border border-amber-500/35 p-3 sm:p-3.5 space-y-2.5 text-amber-50">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-amber-300">
+                      {lang === 'te'
+                        ? 'కెప్టెన్ లైవ్ డ్యూటీ లింక్ (YouTube / Facebook కోసం)'
+                        : 'Captain Live Duty Link (for YouTube / Facebook)'}
+                    </p>
+                    <p className="text-[11px] font-mono text-emerald-300 break-all mt-0.5">
+                      {getCaptainLiveLinkUrl()}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const liveUrl = getCaptainLiveLinkUrl();
+                      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                        void navigator.clipboard.writeText(liveUrl);
+                      }
+                      setCopiedLiveLink(true);
+                      window.setTimeout(() => setCopiedLiveLink(false), 1800);
+                    }}
+                    className="min-h-[34px] px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#1f120b] text-xs font-extrabold cursor-pointer shrink-0"
+                  >
+                    {copiedLiveLink
+                      ? lang === 'te'
+                        ? 'కాపీ అయింది ✓'
+                        : 'Copied ✓'
+                      : lang === 'te'
+                        ? 'లింక్ కాపీ చేయండి'
+                        : 'Copy Link'}
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[11px] text-amber-100/90">
+                  <div className="rounded-xl bg-[#2d1a10] border border-amber-500/20 px-2.5 py-1.5">
+                    🔔{' '}
+                    {lang === 'te'
+                      ? 'నోటిఫికేషన్లు & సౌండ్ Allow చేయండి'
+                      : 'Allow Notifications & Sound'}
+                  </div>
+                  <div className="rounded-xl bg-[#2d1a10] border border-amber-500/20 px-2.5 py-1.5">
+                    🔋{' '}
+                    {lang === 'te'
+                      ? 'బ్యాటరీని Unrestricted లో ఉంచండి'
+                      : 'Set Battery to Unrestricted'}
+                  </div>
+                  <div className="rounded-xl bg-[#2d1a10] border border-emerald-500/30 px-2.5 py-1.5 text-emerald-200">
+                    ℹ️{' '}
+                    {lang === 'te'
+                      ? 'YouTube/FB పై ఆటో-పాపప్ రావడానికి Play Store / APK లో "Display over other apps" అవసరం'
+                      : 'True auto-overlay popup over YouTube/Facebook requires the Play Store/APK build with "Display over other apps".'}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {partnerProfile.status === 'approved' && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-white/10">
@@ -4839,11 +4949,11 @@ export function PartnerPortalView({
         createPortal(
           <div
             role="dialog"
-            aria-modal="false"
+            aria-modal="true"
             aria-labelledby="incoming-rider-order-title"
-            className="fixed inset-x-0 top-0 z-[120] flex justify-center pt-3 sm:pt-6 px-3 pointer-events-none"
+            className="fixed inset-0 z-[130] bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 pointer-events-auto"
           >
-            <div className="pointer-events-auto w-full max-w-md bg-white rounded-3xl shadow-[0_24px_56px_-12px_rgba(15,23,42,0.42)] border-2 border-emerald-500 overflow-hidden max-h-[calc(100dvh-6.25rem)] flex flex-col animate-[slideUpModal_0.22s_cubic-bezier(0.16,1,0.3,1)]">
+            <div className="pointer-events-auto w-full max-w-md bg-white rounded-3xl shadow-[0_24px_56px_-12px_rgba(15,23,42,0.55)] border-2 border-emerald-500 overflow-hidden max-h-[calc(100dvh-2rem)] flex flex-col animate-[slideUpModal_0.22s_cubic-bezier(0.16,1,0.3,1)]">
               <div className="bg-gradient-to-br from-[#0B1120] via-[#172554] to-emerald-700 text-white px-4 py-3.5 sm:p-5 text-center space-y-1.5 shrink-0">
                 <div className="flex items-center justify-center gap-2">
                   <BrandLogo className="w-9 h-9 sm:w-11 sm:h-11 ring-2 ring-white/85 shadow-md" />
@@ -5082,6 +5192,18 @@ export function PartnerPortalView({
                         : t.partnerAcceptActionBtn}
                   </button>
                 </div>
+
+                <a
+                  href={`tel:${CARE_PHONE}`}
+                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
+                >
+                  <Phone className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {lang === 'te'
+                      ? `సపోర్ట్ కాల్: ${CARE_PHONE}`
+                      : `Support Call: ${CARE_PHONE}`}
+                  </span>
+                </a>
               </div>
             </div>
           </div>,

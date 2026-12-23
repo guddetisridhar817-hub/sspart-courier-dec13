@@ -69,16 +69,37 @@ export function AdminCaptainDocVerifier({
   useEffect(() => {
     if (!activeDoc) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setActiveDoc(null);
+      if (e.key === 'Escape') closeViewer();
+    };
+    const onPopState = () => {
+      setActiveDoc(null);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('popstate', onPopState);
+    };
   }, [activeDoc]);
 
   const openViewer = (doc: CaptainDocItem) => {
     setActiveDoc(doc);
     setZoom(1);
     setRotation(0);
+    if (typeof window !== 'undefined') {
+      window.history.pushState({sspartView: 'doc_viewer_fullscreen'}, '');
+    }
+  };
+
+  const closeViewer = () => {
+    setActiveDoc(null);
+    if (
+      typeof window !== 'undefined' &&
+      (window.history.state as {sspartView?: string} | null)?.sspartView ===
+        'doc_viewer_fullscreen'
+    ) {
+      window.history.back();
+    }
   };
 
   const handleFileChange = async (docKey: DocKey, file?: File) => {
@@ -233,16 +254,25 @@ export function AdminCaptainDocVerifier({
           <div
             role="dialog"
             aria-modal="true"
-            onClick={() => setActiveDoc(null)}
+            onClick={closeViewer}
             className="fixed inset-0 z-[140] flex flex-col bg-black/95 p-4"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800"
+              className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800 bg-black/95"
             >
-              <div>
-                <p className="text-sm font-bold text-white">{activeDoc.labelTe}</p>
-                <p className="text-xs text-slate-400">Zoom: {Math.round(zoom * 100)}%</p>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={closeViewer}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  ← Back
+                </button>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-white truncate">{activeDoc.labelTe}</p>
+                  <p className="text-xs text-slate-400">Zoom: {Math.round(zoom * 100)}%</p>
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 {!isPdfItem(activeDoc) && (
@@ -272,7 +302,7 @@ export function AdminCaptainDocVerifier({
                 )}
                 <button
                   type="button"
-                  onClick={() => setActiveDoc(null)}
+                  onClick={closeViewer}
                   className="rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
                 >
                   Close ✕

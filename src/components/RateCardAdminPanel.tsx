@@ -12,6 +12,8 @@ import {
 interface RateCardAdminPanelProps {
   currentUserPhone: string;
   onNotify?: (message: string) => void;
+  defaultExpanded?: boolean;
+  onBack?: () => void;
 }
 
 type TierKey = 'smallTrolley' | 'bigTruck';
@@ -40,13 +42,15 @@ const FIELD_META: {key: keyof RateTier; label: string; unit: string}[] = [
 export const RateCardAdminPanel: React.FC<RateCardAdminPanelProps> = ({
   currentUserPhone,
   onNotify,
+  defaultExpanded = false,
+  onBack,
 }) => {
   const cleanPhone = String(currentUserPhone || '').replace(/\D/g, '').slice(-10);
   const isAdmin = cleanPhone === CARE_PHONE;
 
   const {rateCard, saveRateCard} = useCourierAppConfig();
   const [draft, setDraft] = useState<RateCardConfig>(rateCard);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -102,11 +106,21 @@ export const RateCardAdminPanel: React.FC<RateCardAdminPanelProps> = ({
 
   return (
     <div className="rounded-2xl bg-white border border-slate-200 shadow-xs text-slate-900 overflow-hidden">
-      <button
-        type="button"
-        onClick={() => setExpanded((prev) => !prev)}
-        className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-slate-50 transition-colors"
-      >
+      <div className="flex items-center gap-2 px-3 py-2 border-b border-slate-100 bg-slate-50/70">
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-800 cursor-pointer shrink-0"
+          >
+            ← Back
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setExpanded((prev) => !prev)}
+          className="flex-1 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-slate-50/60 transition-colors min-w-0 py-0.5"
+        >
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
             <ReceiptIndianRupee className="w-4.5 h-4.5" aria-hidden="true" />
@@ -126,7 +140,8 @@ export const RateCardAdminPanel: React.FC<RateCardAdminPanelProps> = ({
         <span className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold shrink-0">
           {expanded ? 'Hide' : 'Edit'}
         </span>
-      </button>
+        </button>
+      </div>
 
       {expanded && (
         <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-100 space-y-3">

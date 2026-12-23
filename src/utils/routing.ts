@@ -30,7 +30,14 @@ export function isDeliveryPortalPathname(pathname: string, search = ''): boolean
   }
   const params = new URLSearchParams(search);
   const portal = params.get('portal')?.trim().toLowerCase();
-  return portal === 'delivery' || portal === 'partner';
+  const role = params.get('role')?.trim().toLowerCase();
+  const view = params.get('view')?.trim().toLowerCase();
+  return (
+    portal === 'delivery' ||
+    portal === 'partner' ||
+    role === 'captain' ||
+    view === 'sarathi'
+  );
 }
 
 export function isTechnicianRegisterPathname(pathname: string, search = ''): boolean {
@@ -136,6 +143,31 @@ export function getDriverRegistrationDirectUrl(): string {
   const origin =
     typeof window === 'undefined' ? 'https://www.sspartcourier.online' : window.location.origin;
   return `${origin}/?tab=captain`;
+}
+
+export function getCaptainLiveLinkUrl(bookingId?: string): string {
+  const origin =
+    typeof window === 'undefined' ? 'https://www.sspartcourier.online' : window.location.origin;
+  const params = new URLSearchParams({
+    role: 'captain',
+    view: 'sarathi',
+  });
+  if (bookingId) {
+    params.set('bookingId', bookingId);
+  }
+  return `${origin}/?${params.toString()}`;
+}
+
+export function getIncomingBookingIdFromSearch(
+  search = typeof window !== 'undefined' ? window.location.search : ''
+): string | null {
+  try {
+    const params = new URLSearchParams(search);
+    const id = params.get('bookingId')?.trim();
+    return id || null;
+  } catch {
+    return null;
+  }
 }
 
 export function getCustomerReferralShareUrl(referralCode: string): string {

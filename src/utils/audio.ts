@@ -92,17 +92,64 @@ export async function requestAlertPermissions(): Promise<NotificationPermission 
   return Notification.permission;
 }
 
-export function showBrowserNotification(title: string, body: string) {
+export function showBrowserNotification(
+  title: string,
+  body: string,
+  options?: {url?: string; bookingId?: string; vibrate?: number[]}
+) {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
-  if (Notification.permission === 'granted') {
-    try {
-      new Notification(title, {
-        body,
-        icon: '/assets/sspot_logo.png',
+  if (Notification.permission !== 'granted') return;
+
+  const vibratePattern = options?.vibrate ?? [300, 120, 300, 120, 450];
+  const tag = options?.bookingId
+    ? `sspart-booking-${options.bookingId}`
+    : 'sspart-booking-alert';
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => {
+        const reg = regs[0];
+        if (reg && 'showNotification' in reg) {
+          return reg.showNotification(title, {
+            body,
+            icon: '/pwa-192x192.png',
+            badge: '/pwa-192x192.png',
+            requireInteraction: true,
+            tag,
+            data: {url: options?.url || '', bookingId: options?.bookingId || ''},
+            ...(typeof navigator !== 'undefined' ? ({vibrate: vibratePattern} as NotificationOptions) : {}),
+          });
+        }
+        new Notification(title, {
+          body,
+          icon: '/pwa-192x192.png',
+          tag,
+        });
+        return undefined;
+      })
+      .catch(() => {
+        try {
+          new Notification(title, {
+            body,
+            icon: '/pwa-192x192.png',
+            tag,
+          });
+        } catch {
+          // Ignore notification errors in restricted contexts
+        }
       });
-    } catch {
-      // Ignore notification errors in restricted contexts
-    }
+    return;
+  }
+
+  try {
+    new Notification(title, {
+      body,
+      icon: '/pwa-192x192.png',
+      tag,
+    });
+  } catch {
+    // Ignore notification errors in restricted contexts
   }
 }
 

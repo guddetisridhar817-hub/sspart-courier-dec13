@@ -762,10 +762,88 @@ export function CareAdminView({
     pendingTechnicians: pendingTechsCount,
   };
 
+  const adminSubHistoryRef = useRef(false);
+
+  const pushAdminHistoryView = (viewName: string) => {
+    if (typeof window === 'undefined') return;
+    const current = (window.history.state as {sspartView?: string} | null)?.sspartView;
+    if (current === viewName) return;
+    window.history.pushState({sspartView: viewName}, '');
+    adminSubHistoryRef.current = true;
+  };
+
+  const openVerifierModal = (target: {uid: string; isTech: boolean}) => {
+    setVerifierTarget(target);
+    pushAdminHistoryView('doc_viewer');
+  };
+
+  const closeVerifierModal = () => {
+    setVerifierTarget(null);
+    if (
+      typeof window !== 'undefined' &&
+      (window.history.state as {sspartView?: string} | null)?.sspartView === 'doc_viewer'
+    ) {
+      window.history.back();
+    }
+  };
+
   const selectAdminTab = (tab: AdminSectionTab) => {
     setShowCustomers(false);
     setActiveAdminTab(tab);
+    if (tab === 'rates') {
+      pushAdminHistoryView('cargo_rates');
+    } else if (tab !== 'dashboard') {
+      pushAdminHistoryView(`admin_${tab}`);
+    }
   };
+
+  const handleAdminStepBack = () => {
+    if (verifierTarget) {
+      closeVerifierModal();
+      return;
+    }
+    if (showCustomers) {
+      setShowCustomers(false);
+      return;
+    }
+    if (activeAdminTab !== 'dashboard') {
+      const currentState = (
+        typeof window !== 'undefined'
+          ? (window.history.state as {sspartView?: string} | null)?.sspartView
+          : undefined
+      );
+      setActiveAdminTab('dashboard');
+      if (
+        currentState === 'cargo_rates' ||
+        (typeof currentState === 'string' && currentState.startsWith('admin_'))
+      ) {
+        window.history.back();
+      }
+      return;
+    }
+    onBackToCustomer();
+  };
+
+  useEffect(() => {
+    if (!isCareAuthenticated) return;
+    const handleAdminPopState = (e: PopStateEvent) => {
+      const stateView = (e.state as {sspartView?: string} | null)?.sspartView;
+      if (stateView === 'doc_viewer_fullscreen') return;
+      if (verifierTarget) {
+        setVerifierTarget(null);
+        return;
+      }
+      if (showCustomers) {
+        setShowCustomers(false);
+        return;
+      }
+      if (activeAdminTab !== 'dashboard' && stateView !== 'cargo_rates' && !(typeof stateView === 'string' && stateView.startsWith('admin_'))) {
+        setActiveAdminTab('dashboard');
+      }
+    };
+    window.addEventListener('popstate', handleAdminPopState);
+    return () => window.removeEventListener('popstate', handleAdminPopState);
+  }, [isCareAuthenticated, verifierTarget, showCustomers, activeAdminTab]);
 
   const openBookingsWithCategory = (
     cat: 'all' | 'parcel' | 'trolley' | 'big_truck' | 'technician' = 'all'
@@ -774,6 +852,7 @@ export function CareAdminView({
     setBookingCategoryFilter(cat);
     setStatusFilter('all');
     setActiveAdminTab('bookings');
+    pushAdminHistoryView('admin_bookings');
   };
 
   const openDriversWithFilter = (
@@ -783,6 +862,7 @@ export function CareAdminView({
     setDriverStatusFilter(filter);
     setDriversViewMode('table');
     setActiveAdminTab('drivers');
+    pushAdminHistoryView('admin_drivers');
   };
 
   const filteredBookings = safeBookings.filter((b) => {
@@ -830,6 +910,40 @@ export function CareAdminView({
 
   return (
     <div className="space-y-6">
+      <div className="sticky top-0 z-30 -mx-1 px-1 py-1.5 flex items-center justify-between gap-2 bg-[#160c06]/90 backdrop-blur-xs rounded-2xl border border-amber-500/25 shadow-sm">
+        <button
+          type="button"
+          onClick={handleAdminStepBack}
+          className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#2a1910] hover:bg-[#3a2215] border border-amber-400/45 text-amber-200 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+        >
+          <ArrowLeft className="w-4 h-4 shrink-0" />
+          <span>
+            {activeAdminTab !== 'dashboard' || showCustomers
+              ? lang === 'te'
+                ? 'వెనక్కి (Dashboard)'
+                : 'Back'
+              : lang === 'te'
+                ? 'హోమ్‌కు వెనక్కి'
+                : 'Back'}
+          </span>
+        </button>
+        <span className="text-[11px] font-bold text-amber-200/80 truncate pr-2">
+          {showCustomers
+            ? lang === 'te'
+              ? 'కస్టమర్లు'
+              : 'Customers'
+            : activeAdminTab === 'rates'
+              ? lang === 'te'
+                ? 'కార్గో రేట్ సెట్టింగ్స్'
+                : 'Cargo Rate Settings'
+              : activeAdminTab === 'dashboard'
+                ? lang === 'te'
+                  ? 'అడ్మిన్ డాష్‌బోర్డ్'
+                  : 'Admin Dashboard'
+                : activeAdminTab.toUpperCase()}
+        </span>
+      </div>
+
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] border border-[#FACC15]/30 text-white p-5 sm:p-6 shadow-[0_20px_48px_-18px_rgba(2,6,23,0.75)]">
         <div className="flex items-center gap-3.5 min-w-0">
           <BrandLogo className="w-12 h-12 sm:w-14 sm:h-14 ring-2 ring-[#FACC15]/85 shadow-md" />
@@ -1331,9 +1445,19 @@ export function CareAdminView({
       {!showCustomers && activeAdminTab === 'rates' && (
         <div className="space-y-4">
           <div className="rounded-2xl bg-[#1e120a] border border-amber-700/55 p-4 sm:p-5 text-white shadow-md">
-            <h2 className="text-base sm:text-lg font-extrabold text-[#FACC15]">
-              {lang === 'te' ? 'రేట్ కార్డ్ & ధరలు' : 'Rate Card & Pricing'}
-            </h2>
+            <div className="flex flex-wrap items-center gap-2.5 mb-2">
+              <button
+                type="button"
+                onClick={handleAdminStepBack}
+                className="min-h-[34px] px-3 py-1 rounded-lg bg-[#2f1d12] hover:bg-[#3f2719] border border-amber-500/45 text-amber-200 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{lang === 'te' ? 'వెనక్కి' : 'Back'}</span>
+              </button>
+              <h2 className="text-base sm:text-lg font-extrabold text-[#FACC15]">
+                {lang === 'te' ? 'రేట్ కార్డ్ & ధరలు' : 'Rate Card & Pricing'}
+              </h2>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3">
               <div className="rounded-xl bg-[#2a1a10] border border-amber-800/60 p-3">
                 <p className="text-[11px] text-amber-300 font-bold">
@@ -1365,7 +1489,12 @@ export function CareAdminView({
             </div>
           </div>
           <SpotBikeRideToggle currentUserPhone={CARE_PHONE} onNotify={onNotify} />
-          <RateCardAdminPanel currentUserPhone={CARE_PHONE} onNotify={onNotify} />
+          <RateCardAdminPanel
+            currentUserPhone={CARE_PHONE}
+            onNotify={onNotify}
+            defaultExpanded={true}
+            onBack={handleAdminStepBack}
+          />
         </div>
       )}
 
@@ -1493,7 +1622,7 @@ export function CareAdminView({
                 onEditDriver={(uid, updates) => onEditPartner?.(uid, updates)}
                 onDeleteDriver={(uid) => onDeletePartner?.(uid)}
                 onOpenFullVerifier={(driver) =>
-                  setVerifierTarget({uid: driver.uid, isTech: false})
+                  openVerifierModal({uid: driver.uid, isTech: false})
                 }
               />
             ) : (
@@ -3210,17 +3339,25 @@ export function CareAdminView({
             <div
               role="dialog"
               aria-modal="true"
-              onClick={() => setVerifierTarget(null)}
+              onClick={closeVerifierModal}
               className="fixed inset-0 z-[125] bg-slate-950/85 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-5 overflow-y-auto"
             >
               <div
                 onClick={(e) => e.stopPropagation()}
                 className="w-full max-w-3xl space-y-2 my-auto"
               >
-                <div className="flex justify-end">
+                <div className="sticky top-0 z-10 flex items-center justify-between gap-2 py-1">
                   <button
                     type="button"
-                    onClick={() => setVerifierTarget(null)}
+                    onClick={closeVerifierModal}
+                    className="min-h-[38px] px-3.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>{lang === 'te' ? 'వెనక్కి' : 'Back'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={closeVerifierModal}
                     className="min-h-[38px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <X className="w-4 h-4" />
@@ -3244,7 +3381,7 @@ export function CareAdminView({
                     } else {
                       onUpdatePartnerStatus(id, 'approved', '');
                     }
-                    setVerifierTarget(null);
+                    closeVerifierModal();
                   }}
                   onRejectAll={(id, reason) => {
                     const cleanReason =
@@ -3255,7 +3392,7 @@ export function CareAdminView({
                     } else {
                       onUpdatePartnerStatus(id, 'rejected', cleanReason);
                     }
-                    setVerifierTarget(null);
+                    closeVerifierModal();
                   }}
                 />
               </div>
