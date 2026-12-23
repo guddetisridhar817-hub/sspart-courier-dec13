@@ -1080,7 +1080,53 @@ export function PartnerPortalView({
   };
 
   const buildNewIdWhatsappUrl = (partner: PartnerProfile) => {
-    const msg = `🛵 *S Spot Courier - కొత్త డెలివరీ పార్టనర్ ID*\n🆔 ID: ${partner.partnerId}\n👤 పేరు: ${partner.name}\n📞 ఫోన్: ${partner.phone}\n📍 ప్రాంతం: ${partner.area}\n🏍️ బైక్: ${partner.bikeNumber}`;
+    const scopeHay = `${partner.role || ''} ${partner.serviceScope || ''} ${partner.specialty || ''} ${partner.specialtyTe || ''}`.toLowerCase();
+    const isTech = partner.role === 'technician' || scopeHay.includes('tech');
+    const isTrolley = !isTech && scopeHay.includes('trolley');
+    const isTruck = !isTech && !isTrolley && scopeHay.includes('truck');
+    const vehicleModel =
+      partner.vehicleModelLabelTe?.trim() || partner.vehicleModelLabel?.trim() || '';
+    const truckSizeSuffix = partner.truckSize ? ` • ${partner.truckSize}` : '';
+    const cleanVehicleNo = (partner.bikeNumber || '').trim();
+    const baseLines = [
+      `🆔 ID: ${partner.partnerId}`,
+      `👤 పేరు: ${partner.name}`,
+      `📞 ఫోన్: ${partner.phone}`,
+      `📍 ప్రాంతం: ${partner.area}`,
+    ];
+
+    let header = '🛵 *Sspart Courier - కొత్త డెలివరీ పార్టనర్ ID*';
+    const extraLines: string[] = [];
+
+    if (isTrolley) {
+      header = '🛺 *Sspart Courier - కొత్త ఆటో ట్రాలీ పార్టనర్ ID*';
+      const modelPart = vehicleModel ? ` (${vehicleModel})` : '';
+      if (cleanVehicleNo) {
+        extraLines.push(`🛺 ఆటో ట్రాలీ${modelPart}: ${cleanVehicleNo}`);
+      } else if (vehicleModel) {
+        extraLines.push(`🛺 ఆటో ట్రాలీ: ${vehicleModel}`);
+      }
+    } else if (isTruck) {
+      header = '🚚 *Sspart Courier - కొత్త బిగ్ ట్రక్ పార్టనర్ ID*';
+      const modelPart = vehicleModel ? ` (${vehicleModel}${truckSizeSuffix})` : truckSizeSuffix ? ` (${partner.truckSize})` : '';
+      if (cleanVehicleNo) {
+        extraLines.push(`🚚 బిగ్ ట్రక్${modelPart}: ${cleanVehicleNo}`);
+      } else if (vehicleModel) {
+        extraLines.push(`🚚 బిగ్ ట్రక్: ${vehicleModel}${truckSizeSuffix}`);
+      }
+    } else if (isTech) {
+      header = '🛠️ *Sspart Courier - కొత్త టెక్నీషియన్ ID*';
+      extraLines.push('🔧 సర్వీస్: హోమ్ టెక్నీషియన్');
+      if (cleanVehicleNo && cleanVehicleNo.toUpperCase() !== 'N/A') {
+        extraLines.push(`🛵 వాహనం: ${cleanVehicleNo}`);
+      }
+    } else {
+      if (cleanVehicleNo) {
+        extraLines.push(`🏍️ బైక్: ${cleanVehicleNo}`);
+      }
+    }
+
+    const msg = [header, ...baseLines, ...extraLines].join('\n');
     return `https://wa.me/91${CARE_PHONE}?text=${encodeURIComponent(msg)}`;
   };
 
