@@ -271,8 +271,14 @@ export interface BookingCreateInput {
   helperNeeded?: boolean;
   scheduleMode?: 'now' | 'scheduled';
   scheduledAt?: string;
+  senderName?: string;
   senderPhone?: string;
+  senderEmail?: string;
+  pickupAddress?: string;
+  receiverName?: string;
   receiverPhone?: string;
+  dropAddress?: string;
+  isSelfBooking?: boolean;
   fareBreakdown?: {
     baseFare: number;
     includedKm: number;
@@ -317,6 +323,34 @@ export function buildBookingPayload(input: BookingCreateInput, ownerUid: string)
     ? clampStr(input.bookingId.trim(), FIELD_LIMITS.ownerUidMax)
     : undefined;
 
+  const rawSenderPhone = (input.senderPhone || input.phone).replace(/\D/g, '').slice(-10);
+  const effectiveSenderPhone = FIELD_LIMITS.phonePattern.test(rawSenderPhone)
+    ? rawSenderPhone
+    : cleanPhone;
+  const cleanSenderName =
+    clampStr(input.senderName?.trim() || cleanCustomer, FIELD_LIMITS.customerMax) || 'Customer';
+  const cleanSenderEmail = input.senderEmail?.trim()
+    ? clampStr(input.senderEmail.trim(), FIELD_LIMITS.emailMax)
+    : undefined;
+  const cleanPickupAddress =
+    clampStr(input.pickupAddress?.trim() || cleanPickup, FIELD_LIMITS.addressMax) || cleanPickup;
+  const cleanDropAddress =
+    clampStr(input.dropAddress?.trim() || cleanDrop, FIELD_LIMITS.addressMax) || cleanDrop;
+  const isSelf = typeof input.isSelfBooking === 'boolean' ? input.isSelfBooking : undefined;
+  const rawReceiverPhone = input.receiverPhone?.replace(/\D/g, '').slice(-10) ?? '';
+  const cleanReceiverName =
+    isSelf === true
+      ? cleanSenderName
+      : input.receiverName?.trim()
+        ? clampStr(input.receiverName.trim(), FIELD_LIMITS.customerMax)
+        : undefined;
+  const cleanReceiverPhone =
+    isSelf === true
+      ? effectiveSenderPhone
+      : rawReceiverPhone.length === 10
+        ? rawReceiverPhone
+        : undefined;
+
   const payload: Record<string, unknown> = {
     id: orderNumber,
     orderNumber,
@@ -325,10 +359,18 @@ export function buildBookingPayload(input: BookingCreateInput, ownerUid: string)
     serviceId: clampStr(input.serviceId, FIELD_LIMITS.serviceIdMax),
     serviceTe: clampStr(input.serviceTe, FIELD_LIMITS.serviceTitleMax) || 'Service',
     serviceEn: clampStr(input.serviceEn, FIELD_LIMITS.serviceTitleMax) || 'Service',
-    customer: cleanCustomer,
-    customerName: cleanCustomer,
-    phone: cleanPhone,
-    customerPhone: cleanPhone,
+    customer: cleanSenderName,
+    customerName: cleanSenderName,
+    phone: effectiveSenderPhone,
+    customerPhone: effectiveSenderPhone,
+    senderName: cleanSenderName,
+    senderPhone: effectiveSenderPhone,
+    ...(cleanSenderEmail ? {senderEmail: cleanSenderEmail} : {}),
+    pickupAddress: cleanPickupAddress,
+    dropAddress: cleanDropAddress,
+    ...(cleanReceiverName ? {receiverName: cleanReceiverName} : {}),
+    ...(cleanReceiverPhone ? {receiverPhone: cleanReceiverPhone} : {}),
+    ...(typeof isSelf === 'boolean' ? {isSelfBooking: isSelf} : {}),
     address: cleanAddress,
     pickup: cleanPickup,
     drop: cleanDrop,
@@ -423,14 +465,7 @@ export function buildBookingPayload(input: BookingCreateInput, ownerUid: string)
   if (input.scheduledAt?.trim()) {
     payload.scheduledAt = clampStr(input.scheduledAt, 60);
   }
-  if (input.senderPhone) {
-    const cleanSender = input.senderPhone.replace(/\D/g, '').slice(-10);
-    if (cleanSender.length === 10) payload.senderPhone = cleanSender;
-  }
-  if (input.receiverPhone) {
-    const cleanReceiver = input.receiverPhone.replace(/\D/g, '').slice(-10);
-    if (cleanReceiver.length === 10) payload.receiverPhone = cleanReceiver;
-  }
+  // senderPhone and receiverPhone are normalized above in buildBookingPayload
   if (input.fareBreakdown && typeof input.fareBreakdown === 'object') {
     payload.fareBreakdown = {
       baseFare: Math.round(input.fareBreakdown.baseFare),
@@ -472,6 +507,35 @@ export function buildLegacyBookingPayload(
     ) || 'Hyderabad Drop';
   const fareAmount = Math.max(0, Math.min(100000, Math.round(input.estimatedAmount)));
 
+  const rawSenderPhone = (input.senderPhone || input.phone).replace(/\D/g, '').slice(-10);
+  const effectiveSenderPhone = FIELD_LIMITS.phonePattern.test(rawSenderPhone)
+    ? rawSenderPhone
+    : cleanPhone;
+  const cleanSenderName =
+    clampStr(input.senderName?.trim() || cleanCustomer, FIELD_LIMITS.customerMax) || 'Customer';
+  const cleanSenderEmail = input.senderEmail?.trim()
+    ? clampStr(input.senderEmail.trim(), FIELD_LIMITS.emailMax)
+    : undefined;
+  const cleanPickupAddress =
+    clampStr(input.pickupAddress?.trim() || input.pickupLocality?.trim() || cleanAddress, 300) ||
+    'Hyderabad';
+  const cleanDropAddress =
+    clampStr(input.dropAddress?.trim() || cleanDropLoc, 300) || 'Hyderabad';
+  const isSelf = typeof input.isSelfBooking === 'boolean' ? input.isSelfBooking : undefined;
+  const rawReceiverPhone = input.receiverPhone?.replace(/\D/g, '').slice(-10) ?? '';
+  const cleanReceiverName =
+    isSelf === true
+      ? cleanSenderName
+      : input.receiverName?.trim()
+        ? clampStr(input.receiverName.trim(), FIELD_LIMITS.customerMax)
+        : undefined;
+  const cleanReceiverPhone =
+    isSelf === true
+      ? effectiveSenderPhone
+      : rawReceiverPhone.length === 10
+        ? rawReceiverPhone
+        : undefined;
+
   const payload: Record<string, unknown> = {
     id: orderNumber,
     orderNumber,
@@ -482,16 +546,22 @@ export function buildLegacyBookingPayload(
     serviceEn: clampStr(input.serviceEn, 120) || 'Service',
     serviceTe: clampStr(input.serviceTe, 120) || 'Service',
     type: input.type,
-    customer: cleanCustomer,
-    customerName: cleanCustomer,
-    phone: cleanPhone,
-    customerPhone: cleanPhone,
+    customer: cleanSenderName,
+    customerName: cleanSenderName,
+    phone: effectiveSenderPhone,
+    customerPhone: effectiveSenderPhone,
+    senderName: cleanSenderName,
+    senderPhone: effectiveSenderPhone,
+    ...(cleanSenderEmail ? {senderEmail: cleanSenderEmail} : {}),
+    ...(cleanReceiverName ? {receiverName: cleanReceiverName} : {}),
+    ...(cleanReceiverPhone ? {receiverPhone: cleanReceiverPhone} : {}),
+    ...(typeof isSelf === 'boolean' ? {isSelfBooking: isSelf} : {}),
     pickup: cleanPickupLoc,
     drop: cleanDropLoc,
     pickupLocality: cleanPickupLoc,
     dropLocality: cleanDropLoc,
-    pickupAddress: clampStr(input.pickupLocality?.trim() || cleanAddress, 300) || 'Hyderabad',
-    dropAddress: clampStr(cleanDropLoc, 300) || 'Hyderabad',
+    pickupAddress: cleanPickupAddress,
+    dropAddress: cleanDropAddress,
     address: cleanAddress,
     estimatedAmount: fareAmount,
     ...(typeof input.originalAmount === 'number' && input.originalAmount > 0
@@ -574,14 +644,7 @@ export function buildLegacyBookingPayload(
   if (input.scheduledAt?.trim()) {
     payload.scheduledAt = clampStr(input.scheduledAt, 60);
   }
-  if (input.senderPhone) {
-    const cleanSender = input.senderPhone.replace(/\D/g, '').slice(-10);
-    if (cleanSender.length === 10) payload.senderPhone = cleanSender;
-  }
-  if (input.receiverPhone) {
-    const cleanReceiver = input.receiverPhone.replace(/\D/g, '').slice(-10);
-    if (cleanReceiver.length === 10) payload.receiverPhone = cleanReceiver;
-  }
+  // senderPhone and receiverPhone are normalized above in buildLegacyBookingPayload
   if (input.fareBreakdown && typeof input.fareBreakdown === 'object') {
     payload.fareBreakdown = {
       baseFare: Math.round(input.fareBreakdown.baseFare),
@@ -852,14 +915,51 @@ export function buildDispatchPayload(
   const cleanBookingId = clampStr(bookingId, FIELD_LIMITS.ownerUidMax);
   const cleanDispatchId = clampStr(dispatchId?.trim() || cleanBookingId, FIELD_LIMITS.ownerUidMax);
 
+  const rawSenderPhone = (input.senderPhone || input.phone).replace(/\D/g, '').slice(-10);
+  const effectiveSenderPhone = FIELD_LIMITS.phonePattern.test(rawSenderPhone)
+    ? rawSenderPhone
+    : cleanPhone;
+  const cleanSenderName =
+    clampStr(input.senderName?.trim() || cleanCustomer, FIELD_LIMITS.customerMax) || 'Customer';
+  const cleanSenderEmail = input.senderEmail?.trim()
+    ? clampStr(input.senderEmail.trim(), FIELD_LIMITS.emailMax)
+    : undefined;
+  const cleanPickupAddress =
+    clampStr(input.pickupAddress?.trim() || pickupLocality, FIELD_LIMITS.addressMax) ||
+    pickupLocality;
+  const cleanDropAddress =
+    clampStr(input.dropAddress?.trim() || dropLocality, FIELD_LIMITS.addressMax) || dropLocality;
+  const isSelf = typeof input.isSelfBooking === 'boolean' ? input.isSelfBooking : undefined;
+  const rawReceiverPhone = input.receiverPhone?.replace(/\D/g, '').slice(-10) ?? '';
+  const cleanReceiverName =
+    isSelf === true
+      ? cleanSenderName
+      : input.receiverName?.trim()
+        ? clampStr(input.receiverName.trim(), FIELD_LIMITS.customerMax)
+        : undefined;
+  const cleanReceiverPhone =
+    isSelf === true
+      ? effectiveSenderPhone
+      : rawReceiverPhone.length === 10
+        ? rawReceiverPhone
+        : undefined;
+
   const payload: Record<string, unknown> = {
     id: cleanDispatchId,
     orderNumber,
     bookingId: cleanBookingId,
     trackingId,
     ownerUid: cleanOwnerUid,
-    customerName: cleanCustomer,
-    customerPhone: cleanPhone,
+    customerName: cleanSenderName,
+    customerPhone: effectiveSenderPhone,
+    senderName: cleanSenderName,
+    senderPhone: effectiveSenderPhone,
+    ...(cleanSenderEmail ? {senderEmail: cleanSenderEmail} : {}),
+    pickupAddress: cleanPickupAddress,
+    dropAddress: cleanDropAddress,
+    ...(cleanReceiverName ? {receiverName: cleanReceiverName} : {}),
+    ...(cleanReceiverPhone ? {receiverPhone: cleanReceiverPhone} : {}),
+    ...(typeof isSelf === 'boolean' ? {isSelfBooking: isSelf} : {}),
     pickup: pickupLocality,
     drop: dropLocality,
     pickupLocality,
@@ -938,10 +1038,7 @@ export function buildDispatchPayload(
   if (input.scheduledAt?.trim()) {
     payload.scheduledAt = clampStr(input.scheduledAt, 60);
   }
-  if (input.receiverPhone) {
-    const cleanReceiver = input.receiverPhone.replace(/\D/g, '').slice(-10);
-    if (cleanReceiver.length === 10) payload.receiverPhone = cleanReceiver;
-  }
+  // receiverPhone is normalized above in buildDispatchPayload
 
   return payload;
 }
@@ -1223,8 +1320,14 @@ export function mapBookingDoc(snap?: DocumentSnapshot | null): Booking | null {
     scheduleMode:
       d.scheduleMode === 'now' || d.scheduleMode === 'scheduled' ? d.scheduleMode : undefined,
     scheduledAt: typeof d.scheduledAt === 'string' ? d.scheduledAt : undefined,
-    senderPhone: typeof d.senderPhone === 'string' ? d.senderPhone : undefined,
+    senderName: pickStr(d.senderName, d.customer, d.customerName),
+    senderPhone: pickStr(d.senderPhone, d.phone, d.customerPhone),
+    senderEmail: typeof d.senderEmail === 'string' ? d.senderEmail : undefined,
+    pickupAddress: pickStr(d.pickupAddress, d.pickupLocality, d.pickup),
+    receiverName: typeof d.receiverName === 'string' ? d.receiverName : undefined,
     receiverPhone: typeof d.receiverPhone === 'string' ? d.receiverPhone : undefined,
+    dropAddress: pickStr(d.dropAddress, d.dropLocality, d.drop),
+    isSelfBooking: typeof d.isSelfBooking === 'boolean' ? d.isSelfBooking : undefined,
     fareBreakdown:
       d.fareBreakdown && typeof d.fareBreakdown === 'object'
         ? (d.fareBreakdown as Booking['fareBreakdown'])
@@ -1476,8 +1579,16 @@ export function mapDispatchDoc(snap?: DocumentSnapshot | null): CourierDispatch 
     serviceTe: pickStr(d.serviceTe),
     timeSlot: pickStr(d.timeSlot),
     address: pickStr(d.address),
-    customerName: pickStr(d.customerName, d.customer),
-    customerPhone: pickStr(d.customerPhone, d.phone),
+    customerName: pickStr(d.customerName, d.customer, d.senderName),
+    customerPhone: pickStr(d.customerPhone, d.phone, d.senderPhone),
+    senderName: pickStr(d.senderName, d.customerName, d.customer),
+    senderPhone: pickStr(d.senderPhone, d.customerPhone, d.phone),
+    senderEmail: typeof d.senderEmail === 'string' ? d.senderEmail : undefined,
+    pickupAddress: pickStr(d.pickupAddress, d.pickupLocality, d.pickup),
+    receiverName: typeof d.receiverName === 'string' ? d.receiverName : undefined,
+    receiverPhone: typeof d.receiverPhone === 'string' ? d.receiverPhone : undefined,
+    dropAddress: pickStr(d.dropAddress, d.dropLocality, d.drop),
+    isSelfBooking: typeof d.isSelfBooking === 'boolean' ? d.isSelfBooking : undefined,
     pickup: pickupLocality,
     drop: dropLocality,
     pickupLocality,

@@ -1547,11 +1547,15 @@ export function App() {
 
       await batch.commit();
 
+      const resolvedSenderName = (payload.senderName || payload.customer).trim();
+      const resolvedSenderPhone = (payload.senderPhone || payload.phone).trim();
+      const resolvedSenderEmail = (payload.senderEmail || meta?.email || '').trim() || undefined;
+
       const nextProfile: UserProfile = {
         ...userProfile,
-        name: payload.customer.trim() || userProfile.name,
-        phone: payload.phone.trim() || userProfile.phone,
-        email: meta?.email?.trim() || userProfile.email,
+        name: resolvedSenderName || userProfile.name,
+        phone: resolvedSenderPhone || userProfile.phone,
+        email: resolvedSenderEmail || userProfile.email,
       };
       setUserProfile(nextProfile);
 
@@ -1561,7 +1565,7 @@ export function App() {
         phone: nextProfile.phone,
         email: nextProfile.email,
         location: payload.pickupLocality || nextProfile.defaultLocality || 'Hyderabad',
-        pickupAddress: payload.address,
+        pickupAddress: payload.pickupAddress || payload.address,
         lat: payload.pickupLat,
         lng: payload.pickupLng,
         source: 'booking',
@@ -1578,10 +1582,18 @@ export function App() {
         serviceId: payload.serviceId,
         serviceTe: payload.serviceTe,
         serviceEn: payload.serviceEn,
-        customer: payload.customer,
-        customerName: payload.customer,
-        phone: payload.phone,
-        customerPhone: payload.phone,
+        customer: resolvedSenderName,
+        customerName: resolvedSenderName,
+        phone: resolvedSenderPhone,
+        customerPhone: resolvedSenderPhone,
+        senderName: resolvedSenderName,
+        senderPhone: resolvedSenderPhone,
+        senderEmail: resolvedSenderEmail,
+        pickupAddress: payload.pickupAddress || payload.pickupLocality || payload.address,
+        receiverName: payload.receiverName,
+        receiverPhone: payload.receiverPhone,
+        dropAddress: payload.dropAddress || payload.dropLocality || payload.address,
+        isSelfBooking: payload.isSelfBooking,
         address: payload.address,
         pickup: payload.pickupLocality || payload.address,
         drop: payload.dropLocality || payload.address,

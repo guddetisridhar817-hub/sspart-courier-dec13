@@ -115,8 +115,14 @@ export interface Booking {
   helperNeeded?: boolean;
   scheduleMode?: AutoDeliveryScheduleMode;
   scheduledAt?: string;
+  senderName?: string;
   senderPhone?: string;
+  senderEmail?: string;
+  pickupAddress?: string;
+  receiverName?: string;
   receiverPhone?: string;
+  dropAddress?: string;
+  isSelfBooking?: boolean;
   fareBreakdown?: AutoDeliveryFareBreakdown;
 }
 
@@ -219,6 +225,14 @@ export interface CourierDispatch {
   address?: string;
   customerName?: string;
   customerPhone?: string;
+  senderName?: string;
+  senderPhone?: string;
+  senderEmail?: string;
+  pickupAddress?: string;
+  receiverName?: string;
+  receiverPhone?: string;
+  dropAddress?: string;
+  isSelfBooking?: boolean;
   pickup?: string;
   drop?: string;
   pickupLocality: string;

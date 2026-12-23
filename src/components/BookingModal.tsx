@@ -23,6 +23,14 @@ export interface BookingFormConfirmPayload {
   serviceEn: string;
   customer: string;
   phone: string;
+  senderName?: string;
+  senderPhone?: string;
+  senderEmail?: string;
+  pickupAddress?: string;
+  receiverName?: string;
+  receiverPhone?: string;
+  dropAddress?: string;
+  isSelfBooking?: boolean;
   address: string;
   pickupLocality?: string;
   dropLocality?: string;
@@ -80,6 +88,9 @@ export function BookingModal({
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [isSelfBooking, setIsSelfBooking] = useState(true);
+  const [receiverName, setReceiverName] = useState('');
+  const [receiverPhone, setReceiverPhone] = useState('');
   const [pickupLocality, setPickupLocality] = useState('');
   const [dropLocality, setDropLocality] = useState('');
   const [courierMode, setCourierMode] = useState<CourierMode>(initialCourierMode);
@@ -213,11 +224,25 @@ export function BookingModal({
     [applyModalPosition, lang, stopModalWatch]
   );
 
+  const primarySavedAddress = savedAddresses?.[0]?.fullAddress?.trim() || '';
+
   useEffect(() => {
-    setCustomerName(userProfile?.name || '');
-    setPhone(userProfile?.phone || '');
-    setEmail(userProfile?.email || '');
-    setPickupLocality(initialPickupLabel || '');
+    const profilePhoneDigits = (userProfile?.phone || loggedInPhone || '')
+      .replace(/\D/g, '')
+      .slice(-10);
+    const profilePickupFallback =
+      service?.type === 'courier'
+        ? primarySavedAddress || (userProfile?.defaultLocality || '').trim()
+        : '';
+    const resolvedInitialPickup = (initialPickupLabel || '').trim() || profilePickupFallback;
+
+    setCustomerName((userProfile?.name || '').trim());
+    setPhone(profilePhoneDigits);
+    setEmail((userProfile?.email || '').trim());
+    setIsSelfBooking(true);
+    setReceiverName('');
+    setReceiverPhone('');
+    setPickupLocality(resolvedInitialPickup);
     setDropLocality(initialDropLabel || '');
     setDistanceInput(
       typeof initialDistanceKm === 'number' && initialDistanceKm > 0
@@ -235,7 +260,8 @@ export function BookingModal({
     setErrorMsg('');
     setLivePickupCoord(initialPickupCoord ?? null);
     setGpsStatus('');
-    if (service?.type === 'courier' && !initialPickupLabel) {
+    manualPickupRef.current = Boolean(resolvedInitialPickup);
+    if (service?.type === 'courier' && !resolvedInitialPickup) {
       fetchLivePickupForModal(true);
     }
   }, [
@@ -249,6 +275,9 @@ export function BookingModal({
     userProfile?.name,
     userProfile?.phone,
     userProfile?.email,
+    userProfile?.defaultLocality,
+    loggedInPhone,
+    primarySavedAddress,
     fetchLivePickupForModal,
   ]);
 
@@ -309,13 +338,19 @@ export function BookingModal({
     : 199;
   const estimatedAmount = rawFareAmount;
 
+  const showSelfBookingToggle = isCourier && !isBikeRide;
+  const effectiveIsSelfBooking = showSelfBookingToggle ? isSelfBooking : true;
   const phoneDigitsCount = phone.replace(/\D/g, '').length;
+  const receiverPhoneDigits = receiverPhone.replace(/\D/g, '').slice(-10);
+  const receiverValid =
+    effectiveIsSelfBooking || (receiverName.trim().length > 0 && receiverPhoneDigits.length === 10);
   const step1Done = isCourier ? effectiveDistKm >= 1 : true;
   const step2Done =
     customerName.trim().length > 0 &&
     phoneDigitsCount >= 10 &&
     dropLocality.trim().length > 0 &&
-    (!isCourier || pickupLocality.trim().length > 0);
+    (!isCourier || pickupLocality.trim().length > 0) &&
+    receiverValid;
   const declarationSatisfied = !requiresParcelSafetyDeclaration || parcelSafetyAccepted;
   const step3Ready = step1Done && step2Done && Boolean(timeSlot) && declarationSatisfied;
   const progressPercent = step3Ready
@@ -339,6 +374,17 @@ export function BookingModal({
     ) {
       setErrorMsg(t.validationError);
       return;
+    }
+
+    if (!effectiveIsSelfBooking) {
+      if (!receiverName.trim() || receiverPhoneDigits.length !== 10) {
+        setErrorMsg(
+          lang === 'te'
+            ? 'దయచేసి రిసీవర్ పేరు మరియు 10 అంకెల మొబైల్ నంబర్ నమోదు చేయండి.'
+            : 'Please enter the Receiver Name and a valid 10-digit Receiver Mobile Number.'
+        );
+        return;
+      }
     }
 
     if (requiresParcelSafetyDeclaration && !parcelSafetyAccepted) {
@@ -388,14 +434,32 @@ export function BookingModal({
       .join(' · ')
       .slice(0, FIELD_LIMITS.notesMax);
 
+    const cleanSenderName = customerName.trim().slice(0, FIELD_LIMITS.customerMax);
+    const cleanSenderPhone = digits.slice(-10);
+    const cleanSenderEmail = email.trim() ? email.trim().slice(0, FIELD_LIMITS.emailMax) : undefined;
+    const cleanPickupAddress = (isCourier ? cleanPickup : cleanDrop).slice(0, FIELD_LIMITS.addressMax);
+    const cleanDropAddress = cleanDrop.slice(0, FIELD_LIMITS.addressMax);
+    const finalReceiverName = effectiveIsSelfBooking
+      ? cleanSenderName
+      : receiverName.trim().slice(0, FIELD_LIMITS.customerMax);
+    const finalReceiverPhone = effectiveIsSelfBooking ? cleanSenderPhone : receiverPhoneDigits;
+
     try {
       await onConfirm(
         {
           serviceId: service.id,
           serviceTe: service.te,
           serviceEn: service.en,
-          customer: customerName.trim().slice(0, FIELD_LIMITS.customerMax),
-          phone: digits.slice(-10),
+          customer: cleanSenderName,
+          phone: cleanSenderPhone,
+          senderName: cleanSenderName,
+          senderPhone: cleanSenderPhone,
+          senderEmail: cleanSenderEmail,
+          pickupAddress: cleanPickupAddress,
+          receiverName: finalReceiverName,
+          receiverPhone: finalReceiverPhone,
+          dropAddress: cleanDropAddress,
+          isSelfBooking: effectiveIsSelfBooking,
           address: formattedAddress.slice(0, FIELD_LIMITS.addressMax),
           pickupLocality: isCourier
             ? cleanPickup.slice(0, FIELD_LIMITS.localityMax)
@@ -412,7 +476,7 @@ export function BookingModal({
           notes: combinedNotes || undefined,
           type: service.type,
         },
-        {email: email.trim() || undefined}
+        {email: cleanSenderEmail}
       );
     } catch (err) {
       console.error('Booking submit UI error:', err);
@@ -644,8 +708,25 @@ export function BookingModal({
           )}
 
           <div className="space-y-4">
+            <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-700">
+                {lang === 'te' ? 'సెండర్ / బుక్ చేసిన వారి వివరాలు' : 'Sender / Booked By Details'}
+              </span>
+              {(userProfile?.name || userProfile?.phone || loggedInPhone) && (
+                <span className="text-[10px] font-bold text-emerald-700">
+                  {lang === 'te' ? 'ప్రొఫైల్ నుండి ఆటో-ఫిల్' : 'Auto-filled from profile'}
+                </span>
+              )}
+            </div>
+
             <div>
-              <label className="block text-xs font-bold text-slate-700">Full Name</label>
+              <label className="block text-xs font-bold text-slate-700">
+                {showSelfBookingToggle
+                  ? lang === 'te'
+                    ? 'సెండర్ పేరు (Sender Name)'
+                    : 'Sender / Full Name'
+                  : 'Full Name'}
+              </label>
               <input
                 type="text"
                 required
@@ -659,7 +740,11 @@ export function BookingModal({
 
             <div>
               <label className="block text-xs font-bold text-slate-700">
-                10-Digit Mobile Number
+                {showSelfBookingToggle
+                  ? lang === 'te'
+                    ? 'సెండర్ 10 అంకెల మొబైల్ నంబర్'
+                    : 'Sender 10-Digit Mobile Number'
+                  : '10-Digit Mobile Number'}
               </label>
               <input
                 type="tel"
@@ -684,6 +769,105 @@ export function BookingModal({
                 className="w-full p-3 border border-slate-200 rounded-xl mt-1 text-sm bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
               />
             </div>
+
+            {showSelfBookingToggle && (
+              <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-3.5 space-y-3">
+                <label
+                  htmlFor="self-booking-toggle"
+                  className="flex items-start gap-2.5 cursor-pointer select-none"
+                >
+                  <input
+                    id="self-booking-toggle"
+                    type="checkbox"
+                    checked={isSelfBooking}
+                    onChange={(e) => {
+                      const nextSelf = e.target.checked;
+                      setIsSelfBooking(nextSelf);
+                      setErrorMsg('');
+                      if (nextSelf) {
+                        setReceiverName('');
+                        setReceiverPhone('');
+                      }
+                    }}
+                    className="mt-0.5 h-5 w-5 shrink-0 rounded accent-[#2563EB] cursor-pointer"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-xs sm:text-sm font-extrabold text-slate-900">
+                      Self Booking (నేనే స్వయంగా తీసుకుంటాను)
+                    </span>
+                    <span className="block text-[11px] font-medium text-slate-600 mt-0.5">
+                      {isSelfBooking
+                        ? lang === 'te'
+                          ? 'రిసీవర్ వివరాలు మీ సెండర్ వివరాలే తీసుకుంటాయి.'
+                          : 'Receiver is same as Sender (booked by you).'
+                        : lang === 'te'
+                          ? 'వేరే వ్యక్తికి హ్యాండోవర్ చేయడానికి రిసీవర్ పేరు & నంబర్ నమోదు చేయండి.'
+                          : 'Enter separate Receiver Name & 10-Digit Mobile below.'}
+                    </span>
+                  </span>
+                </label>
+
+                {!isSelfBooking && (
+                  <div className="space-y-3 pt-2 border-t border-blue-200/80">
+                    <div>
+                      <label
+                        htmlFor="receiver-name-input"
+                        className="block text-xs font-bold text-slate-800"
+                      >
+                        {lang === 'te'
+                          ? 'రిసీవర్ పేరు (Receiver Name) *'
+                          : 'Receiver Name *'}
+                      </label>
+                      <input
+                        id="receiver-name-input"
+                        type="text"
+                        required
+                        maxLength={FIELD_LIMITS.customerMax}
+                        value={receiverName}
+                        onChange={(e) => {
+                          setReceiverName(e.target.value);
+                          if (errorMsg) setErrorMsg('');
+                        }}
+                        placeholder={
+                          lang === 'te'
+                            ? 'పార్సెల్ తీసుకునే వారి పేరు రాయండి'
+                            : 'Enter person receiving the parcel'
+                        }
+                        className="w-full p-3 border border-blue-200 rounded-xl mt-1 text-sm bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="receiver-phone-input"
+                        className="block text-xs font-bold text-slate-800"
+                      >
+                        {lang === 'te'
+                          ? 'రిసీవర్ 10 అంకెల మొబైల్ నంబర్ *'
+                          : 'Receiver 10-Digit Mobile Number *'}
+                      </label>
+                      <input
+                        id="receiver-phone-input"
+                        type="tel"
+                        inputMode="numeric"
+                        required
+                        maxLength={10}
+                        value={receiverPhone}
+                        onChange={(e) => {
+                          setReceiverPhone(e.target.value.replace(/\D/g, '').slice(0, 10));
+                          if (errorMsg) setErrorMsg('');
+                        }}
+                        placeholder={
+                          lang === 'te'
+                            ? 'రిసీవర్ 10 అంకెల మొబైల్ నంబర్'
+                            : 'Enter receiver 10-digit mobile number'
+                        }
+                        className="w-full p-3 border border-blue-200 rounded-xl mt-1 text-sm font-mono tabular-nums bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {isCourier && (
               <div>

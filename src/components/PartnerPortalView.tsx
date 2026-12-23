@@ -1031,8 +1031,50 @@ export function PartnerPortalView({
     const pickupLabel = matchedBooking?.pickupLocality || dispatch.pickupLocality || dispatch.pickup || '';
     const dropLabel = matchedBooking?.dropLocality || dispatch.dropLocality || dispatch.drop || '';
     const itemNotes = matchedBooking?.notes || dispatch.itemSummary || dispatch.courierMode;
-    const customerNameDisplay = matchedBooking?.customer || dispatch.customerName || 'Customer';
-    const customerPhoneDisplay = matchedBooking?.phone || dispatch.customerPhone || '';
+    const customerNameDisplay =
+      matchedBooking?.senderName ||
+      dispatch.senderName ||
+      matchedBooking?.customer ||
+      dispatch.customerName ||
+      'Customer';
+    const customerPhoneDisplay =
+      matchedBooking?.senderPhone ||
+      dispatch.senderPhone ||
+      matchedBooking?.phone ||
+      dispatch.customerPhone ||
+      '';
+    const senderPhoneDigits = customerPhoneDisplay.replace(/\D/g, '').slice(-10);
+    const rawReceiverName = (matchedBooking?.receiverName || dispatch.receiverName || '').trim();
+    const rawReceiverPhone = (matchedBooking?.receiverPhone || dispatch.receiverPhone || '')
+      .replace(/\D/g, '')
+      .slice(-10);
+    const explicitSelfBooking =
+      typeof matchedBooking?.isSelfBooking === 'boolean'
+        ? matchedBooking.isSelfBooking
+        : typeof dispatch.isSelfBooking === 'boolean'
+          ? dispatch.isSelfBooking
+          : undefined;
+    const isSelfBookingDisplay =
+      explicitSelfBooking !== undefined
+        ? explicitSelfBooking
+        : !rawReceiverPhone ||
+          (rawReceiverPhone === senderPhoneDigits &&
+            (!rawReceiverName ||
+              rawReceiverName.toLowerCase() === customerNameDisplay.trim().toLowerCase()));
+    const receiverNameDisplay = isSelfBookingDisplay
+      ? ''
+      : rawReceiverName && rawReceiverName.toLowerCase() !== customerNameDisplay.trim().toLowerCase()
+        ? rawReceiverName
+        : explicitSelfBooking === false && rawReceiverName
+          ? rawReceiverName
+          : '';
+    const receiverPhoneDisplay = isSelfBookingDisplay
+      ? ''
+      : rawReceiverPhone && rawReceiverPhone !== senderPhoneDigits
+        ? rawReceiverPhone
+        : explicitSelfBooking === false
+          ? rawReceiverPhone
+          : '';
     const isHighlighted = highlightedBookingId === dispatch.bookingId;
     const isServiceOrder = dispatch.bookingType === 'service';
     const isBikeRide =
@@ -1166,32 +1208,110 @@ export function PartnerPortalView({
               <span>{t.partnerCustomerDetailsHeading}</span>
             </div>
 
-            {matchedBooking || dispatch.customerName || dispatch.customerPhone ? (
+            {matchedBooking ||
+            dispatch.senderName ||
+            dispatch.senderPhone ||
+            dispatch.customerName ||
+            dispatch.customerPhone ||
+            dispatch.receiverName ||
+            dispatch.receiverPhone ? (
               <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-emerald-200 rounded-lg p-2.5">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-medium text-slate-500">
-                      {lang === 'te' ? 'కస్టమర్ పేరు' : 'Customer Name'}
-                    </p>
-                    <p className="text-sm font-bold text-slate-900 truncate">
-                      {customerNameDisplay}
-                    </p>
-                    {customerPhoneDisplay && (
-                      <p className="font-mono text-xs font-semibold text-slate-700 mt-0.5">
-                        {t.partnerSenderReceiverPhoneLabel}: {customerPhoneDisplay}
+                {!isServiceOrder && !isBikeRide ? (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-emerald-200 rounded-lg p-2.5">
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-bold text-emerald-800 uppercase tracking-wide">
+                          {lang === 'te' ? 'పికప్ (సెండర్)' : 'Pickup From (Sender)'}
+                        </p>
+                        <p className="text-sm font-bold text-slate-900 truncate">
+                          {customerNameDisplay}
+                        </p>
+                        {senderPhoneDigits && (
+                          <p className="font-mono text-xs font-semibold text-slate-700 mt-0.5">
+                            <a
+                              href={`tel:${senderPhoneDigits}`}
+                              className="hover:underline text-emerald-800"
+                            >
+                              {senderPhoneDigits}
+                            </a>
+                          </p>
+                        )}
+                      </div>
+                      {senderPhoneDigits && (
+                        <a
+                          href={`tel:${senderPhoneDigits}`}
+                          className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                        >
+                          <Phone className="w-3.5 h-3.5" />
+                          <span>{lang === 'te' ? 'సెండర్‌కి కాల్' : 'Call Sender'}</span>
+                        </a>
+                      )}
+                    </div>
+
+                    {isSelfBookingDisplay ? (
+                      <p className="px-2.5 py-2 rounded-lg bg-sky-50 border border-sky-200 text-xs font-bold text-sky-900">
+                        {lang === 'te'
+                          ? 'హ్యాండోవర్: స్వయంగా (Self — సెండరే)'
+                          : 'Handover: Self (same as sender)'}
                       </p>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-between gap-2 bg-blue-50/80 border border-blue-200 rounded-lg p-2.5">
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-bold text-blue-900 uppercase tracking-wide">
+                            {lang === 'te' ? 'హ్యాండోవర్ (రిసీవర్)' : 'Handover To (Receiver)'}
+                          </p>
+                          <p className="text-sm font-bold text-slate-900 truncate">
+                            {receiverNameDisplay || (lang === 'te' ? 'రిసీవర్ వివరాలు' : 'Receiver')}
+                          </p>
+                          {receiverPhoneDisplay && (
+                            <p className="font-mono text-xs font-semibold text-blue-900 mt-0.5">
+                              <a
+                                href={`tel:${receiverPhoneDisplay}`}
+                                className="hover:underline"
+                              >
+                                {receiverPhoneDisplay}
+                              </a>
+                            </p>
+                          )}
+                        </div>
+                        {receiverPhoneDisplay && (
+                          <a
+                            href={`tel:${receiverPhoneDisplay}`}
+                            className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                            <span>{lang === 'te' ? 'రిసీవర్‌కి కాల్' : 'Call Receiver'}</span>
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-emerald-200 rounded-lg p-2.5">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-medium text-slate-500">
+                        {lang === 'te' ? 'కస్టమర్ పేరు' : 'Customer Name'}
+                      </p>
+                      <p className="text-sm font-bold text-slate-900 truncate">
+                        {customerNameDisplay}
+                      </p>
+                      {customerPhoneDisplay && (
+                        <p className="font-mono text-xs font-semibold text-slate-700 mt-0.5">
+                          {t.partnerSenderReceiverPhoneLabel}: {customerPhoneDisplay}
+                        </p>
+                      )}
+                    </div>
+                    {customerPhoneDisplay && (
+                      <a
+                        href={`tel:${customerPhoneDisplay}`}
+                        className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                        <span>{t.partnerCallCustomerBtn}</span>
+                      </a>
                     )}
                   </div>
-                  {customerPhoneDisplay && (
-                    <a
-                      href={`tel:${customerPhoneDisplay}`}
-                      className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-                    >
-                      <Phone className="w-3.5 h-3.5" />
-                      <span>{t.partnerCallCustomerBtn}</span>
-                    </a>
-                  )}
-                </div>
+                )}
 
                 {isServiceOrder ? (
                   <div className="space-y-2 text-slate-800">
@@ -3031,14 +3151,87 @@ export function PartnerPortalView({
                             )}
 
                             <div className="space-y-2 text-xs sm:text-sm text-slate-700">
-                              {(order.customerName || order.customerPhone) && (
-                                <p className="flex items-center gap-2 text-slate-800 font-semibold">
-                                  <User className="w-4 h-4 text-[#1D6FB8] shrink-0" />
-                                  <span className="truncate">
-                                    {order.customerName || 'Customer'}
-                                    {order.customerPhone ? ` · ${order.customerPhone}` : ''}
-                                  </span>
-                                </p>
+                              {!isServiceOrder && !isBikeRide ? (
+                                (() => {
+                                  const ordSenderName =
+                                    order.senderName || order.customerName || 'Customer';
+                                  const ordSenderPhone = (
+                                    order.senderPhone ||
+                                    order.customerPhone ||
+                                    ''
+                                  )
+                                    .replace(/\D/g, '')
+                                    .slice(-10);
+                                  const ordReceiverName = (order.receiverName || '').trim();
+                                  const ordReceiverPhone = (order.receiverPhone || '')
+                                    .replace(/\D/g, '')
+                                    .slice(-10);
+                                  const ordIsSelf =
+                                    typeof order.isSelfBooking === 'boolean'
+                                      ? order.isSelfBooking
+                                      : !ordReceiverPhone ||
+                                        (ordReceiverPhone === ordSenderPhone &&
+                                          (!ordReceiverName ||
+                                            ordReceiverName.toLowerCase() ===
+                                              ordSenderName.trim().toLowerCase()));
+                                  return (
+                                    <div className="space-y-1.5">
+                                      <p className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-800 bg-emerald-50/70 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                                        <span className="truncate">
+                                          <strong className="text-emerald-900">
+                                            {lang === 'te' ? 'పికప్ (సెండర్):' : 'Pickup From (Sender):'}
+                                          </strong>{' '}
+                                          {ordSenderName}
+                                        </span>
+                                        {ordSenderPhone && (
+                                          <a
+                                            href={`tel:${ordSenderPhone}`}
+                                            className="font-mono text-emerald-800 font-bold underline shrink-0"
+                                          >
+                                            {ordSenderPhone}
+                                          </a>
+                                        )}
+                                      </p>
+                                      {ordIsSelf ? (
+                                        <p className="text-[11px] font-bold text-sky-900 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1">
+                                          {lang === 'te'
+                                            ? 'హ్యాండోవర్: స్వయంగా (Self — సెండరే)'
+                                            : 'Handover: Self (same as sender)'}
+                                        </p>
+                                      ) : (
+                                        <p className="flex items-center justify-between gap-2 text-xs font-semibold text-blue-950 bg-blue-50/80 border border-blue-200 rounded-lg px-2.5 py-1.5">
+                                          <span className="truncate">
+                                            <strong>
+                                              {lang === 'te'
+                                                ? 'హ్యాండోవర్ (రిసీవర్):'
+                                                : 'Handover To (Receiver):'}
+                                            </strong>{' '}
+                                            {ordReceiverName ||
+                                              (lang === 'te' ? 'రిసీవర్' : 'Receiver')}
+                                          </span>
+                                          {ordReceiverPhone && (
+                                            <a
+                                              href={`tel:${ordReceiverPhone}`}
+                                              className="font-mono text-[#1D4ED8] font-bold underline shrink-0"
+                                            >
+                                              {ordReceiverPhone}
+                                            </a>
+                                          )}
+                                        </p>
+                                      )}
+                                    </div>
+                                  );
+                                })()
+                              ) : (
+                                (order.customerName || order.customerPhone) && (
+                                  <p className="flex items-center gap-2 text-slate-800 font-semibold">
+                                    <User className="w-4 h-4 text-[#1D6FB8] shrink-0" />
+                                    <span className="truncate">
+                                      {order.customerName || 'Customer'}
+                                      {order.customerPhone ? ` · ${order.customerPhone}` : ''}
+                                    </span>
+                                  </p>
+                                )
                               )}
                               {isServiceOrder ? (
                                 <>
@@ -4530,16 +4723,82 @@ export function PartnerPortalView({
                 </div>
 
                 <div className="p-3 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs sm:text-sm">
-                  {incomingAlertItem.order.customerName && (
-                    <p className="flex items-center gap-2 text-xs font-bold text-slate-800 pb-1.5 border-b border-slate-200">
-                      <User className="w-4 h-4 text-[#1D6FB8] shrink-0" />
-                      <span>
-                        {incomingAlertItem.order.customerName}
-                        {incomingAlertItem.order.customerPhone
-                          ? ` · ${incomingAlertItem.order.customerPhone}`
-                          : ''}
-                      </span>
-                    </p>
+                  {incomingAlertItem.order.bookingType !== 'service' &&
+                  incomingAlertItem.order.serviceId !== 'spot_bike_ride' ? (
+                    (() => {
+                      const inc = incomingAlertItem.order;
+                      const incSenderName = inc.senderName || inc.customerName || 'Customer';
+                      const incSenderPhone = (inc.senderPhone || inc.customerPhone || '')
+                        .replace(/\D/g, '')
+                        .slice(-10);
+                      const incRecName = (inc.receiverName || '').trim();
+                      const incRecPhone = (inc.receiverPhone || '').replace(/\D/g, '').slice(-10);
+                      const incIsSelf =
+                        typeof inc.isSelfBooking === 'boolean'
+                          ? inc.isSelfBooking
+                          : !incRecPhone ||
+                            (incRecPhone === incSenderPhone &&
+                              (!incRecName ||
+                                incRecName.toLowerCase() === incSenderName.trim().toLowerCase()));
+                      return (
+                        <div className="space-y-1.5 pb-1.5 border-b border-slate-200 text-xs">
+                          <p className="flex items-center justify-between gap-2 font-bold text-slate-900">
+                            <span className="truncate">
+                              <strong className="text-emerald-800">
+                                {lang === 'te' ? 'పికప్ (సెండర్):' : 'Pickup From (Sender):'}
+                              </strong>{' '}
+                              {incSenderName}
+                            </span>
+                            {incSenderPhone && (
+                              <a
+                                href={`tel:${incSenderPhone}`}
+                                className="font-mono text-emerald-700 underline shrink-0"
+                              >
+                                {incSenderPhone}
+                              </a>
+                            )}
+                          </p>
+                          {incIsSelf ? (
+                            <p className="font-bold text-sky-900">
+                              {lang === 'te'
+                                ? 'హ్యాండోవర్: స్వయంగా (Self — సెండరే)'
+                                : 'Handover: Self (same as sender)'}
+                            </p>
+                          ) : (
+                            <p className="flex items-center justify-between gap-2 font-bold text-blue-950">
+                              <span className="truncate">
+                                <strong>
+                                  {lang === 'te'
+                                    ? 'హ్యాండోవర్ (రిసీవర్):'
+                                    : 'Handover To (Receiver):'}
+                                </strong>{' '}
+                                {incRecName || (lang === 'te' ? 'రిసీవర్' : 'Receiver')}
+                              </span>
+                              {incRecPhone && (
+                                <a
+                                  href={`tel:${incRecPhone}`}
+                                  className="font-mono text-[#1D4ED8] underline shrink-0"
+                                >
+                                  {incRecPhone}
+                                </a>
+                              )}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()
+                  ) : (
+                    incomingAlertItem.order.customerName && (
+                      <p className="flex items-center gap-2 text-xs font-bold text-slate-800 pb-1.5 border-b border-slate-200">
+                        <User className="w-4 h-4 text-[#1D6FB8] shrink-0" />
+                        <span>
+                          {incomingAlertItem.order.customerName}
+                          {incomingAlertItem.order.customerPhone
+                            ? ` · ${incomingAlertItem.order.customerPhone}`
+                            : ''}
+                        </span>
+                      </p>
+                    )
                   )}
                   {incomingAlertItem.order.bookingType === 'service' ? (
                     <p className="flex items-start gap-2">
