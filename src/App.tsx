@@ -242,6 +242,14 @@ export function App() {
       window.history.replaceState({sspartView: view}, '', window.location.href);
     }
     const handlePopState = (e: PopStateEvent) => {
+      const params = new URLSearchParams(window.location.search);
+      if (
+        params.get('role') === 'captain' ||
+        params.get('view') === 'sarathi' ||
+        params.get('source') === 'homescreen'
+      ) {
+        return;
+      }
       const stateView = (e.state as {sspartView?: string} | null)?.sspartView;
       if (
         stateView === 'doc_viewer' ||
