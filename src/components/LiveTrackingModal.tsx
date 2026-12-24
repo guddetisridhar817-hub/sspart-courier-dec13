@@ -26,6 +26,7 @@ import {
   getDocs,
   limit,
   query,
+  SERVICE_CAPTAINS_COLLECTION,
   SSPART_PARTNERS_COLLECTION,
   SSPART_TECHNICIANS_COLLECTION,
   where,
@@ -151,9 +152,11 @@ export function LiveTrackingModal({booking, lang, onClose}: LiveTrackingModalPro
       }
 
       const targetCollection =
-        booking?.type === 'service' || partnerCode.toUpperCase().startsWith('TECH-')
-          ? SSPART_TECHNICIANS_COLLECTION
-          : SSPART_PARTNERS_COLLECTION;
+        partnerUid.startsWith('cap_') || partnerCode.toUpperCase().startsWith('CAP-')
+          ? SERVICE_CAPTAINS_COLLECTION
+          : booking?.type === 'service' || partnerCode.toUpperCase().startsWith('TECH-')
+            ? SSPART_TECHNICIANS_COLLECTION
+            : SSPART_PARTNERS_COLLECTION;
 
       isLoadingRef.current = true;
       setIsRefreshing(true);

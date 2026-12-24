@@ -1,8 +1,8 @@
 {
   "id": "/?role=captain&view=sarathi&source=homescreen",
-  "name": "Sspart Captain",
-  "short_name": "Sspart Captain",
-  "description": "Sspart Courier Captain Portal — live duty alerts and trip management.",
+  "name": "S Spot Courier Captain (Sarathi)",
+  "short_name": "Sspart Cap",
+  "description": "S Spot Courier / RideGo Sarathi Captain App — live duty alerts and GPS trip tracking.",
   "theme_color": "#0B1120",
   "background_color": "#0B1120",
   "display": "standalone",

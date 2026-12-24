@@ -1491,40 +1491,66 @@ export function App() {
         ? SSPART_TECHNICIANS_COLLECTION
         : SSPART_PARTNERS_COLLECTION;
 
-    setRiderGpsStatus('acquiring');
-    const watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        const coord = {
-          lat: Number(pos.coords.latitude.toFixed(6)),
-          lng: Number(pos.coords.longitude.toFixed(6)),
-        };
-        setRiderCoords(coord);
-        setRiderGpsStatus('active');
-        const now = Date.now();
-        if (now - lastPartnerGpsWriteRef.current >= 10000) {
-          lastPartnerGpsWriteRef.current = now;
-          void updateDoc(doc(db, targetCollection, partnerSessionDocId), {
-            lat: coord.lat,
-            lng: coord.lng,
-            isOnline: true,
-            lastLocationAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          }).catch((err) => {
-            console.error('Partner GPS update Firestore error:', err);
-          });
-        }
-      },
-      () => {
-        setRiderGpsStatus('denied');
-        setRiderCoords((prev) => prev ?? resolveLocalityCoord(partnerSessionArea));
-      },
-      {enableHighAccuracy: true, timeout: 10000, maximumAge: 10000}
-    );
+    const writeCaptainLocation = (coord: {lat: number; lng: number}, force = false) => {
+      setRiderCoords(coord);
+      setRiderGpsStatus('active');
+      const now = Date.now();
+      if (force || now - lastPartnerGpsWriteRef.current >= 10000) {
+        lastPartnerGpsWriteRef.current = now;
+        void updateDoc(doc(db, targetCollection, partnerSessionDocId), {
+          lat: coord.lat,
+          lng: coord.lng,
+          isOnline: true,
+          lastLocationAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }).catch((err) => {
+          console.error('Partner GPS update Firestore error:', err);
+        });
+      }
+    };
 
-    return () => navigator.geolocation.clearWatch(watchId);
+    let watchId: number | null = null;
+    const startWatch = () => {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+      }
+      setRiderGpsStatus('acquiring');
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          writeCaptainLocation({
+            lat: Number(pos.coords.latitude.toFixed(6)),
+            lng: Number(pos.coords.longitude.toFixed(6)),
+          });
+        },
+        () => {
+          setRiderGpsStatus('denied');
+          setRiderCoords((prev) => prev ?? resolveLocalityCoord(partnerSessionArea));
+        },
+        {enableHighAccuracy: true, timeout: 10000, maximumAge: 10000}
+      );
+    };
+
+    const handleCaptainGpsGranted = (evt: Event) => {
+      const detail = (evt as CustomEvent<{lat?: number; lng?: number}>).detail;
+      if (typeof detail?.lat === 'number' && typeof detail?.lng === 'number') {
+        writeCaptainLocation({lat: detail.lat, lng: detail.lng}, true);
+        startWatch();
+      }
+    };
+
+    startWatch();
+    window.addEventListener('sspart-captain-gps', handleCaptainGpsGranted);
+
+    return () => {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+      }
+      window.removeEventListener('sspart-captain-gps', handleCaptainGpsGranted);
+    };
   }, [
     isDeliveryPortal,
     partnerSessionDocId,
+    partnerSessionUid,
     partnerSessionStatus,
     partnerSessionIsOnline,
     partnerSessionRole,
