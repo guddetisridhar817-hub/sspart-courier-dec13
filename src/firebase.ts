@@ -13,7 +13,6 @@ import {
   getFirestore,
   initializeFirestore,
   limit,
-  onSnapshot,
   orderBy,
   query,
   runTransaction,
@@ -284,6 +283,7 @@ export interface BookingCreateInput {
   isSelfBooking?: boolean;
   fareBreakdown?: {
     baseFare: number;
+    baseKm?: number;
     includedKm: number;
     distanceKm: number;
     extraKm: number;
@@ -291,6 +291,10 @@ export interface BookingCreateInput {
     distanceCharge: number;
     loadSurcharge: number;
     helperCharge: number;
+    extraHours?: number;
+    extraPerHour?: number;
+    extraHourAmount?: number;
+    routeSource?: 'osrm' | 'haversine' | 'default';
     totalFare: number;
     isEstimatedDistance: boolean;
   };
@@ -445,7 +449,7 @@ export function buildBookingPayload(input: BookingCreateInput, ownerUid: string)
     payload.courierMode = input.courierMode;
   }
   if (typeof input.distanceKm === 'number' && !Number.isNaN(input.distanceKm)) {
-    payload.distanceKm = Math.max(1, Math.min(200, Math.round(input.distanceKm * 10) / 10));
+    payload.distanceKm = Math.max(1, Math.min(1500, Math.round(input.distanceKm * 10) / 10));
   }
   if (input.notes?.trim()) {
     payload.notes = clampStr(input.notes, FIELD_LIMITS.notesMax);
@@ -475,6 +479,7 @@ export function buildBookingPayload(input: BookingCreateInput, ownerUid: string)
   if (input.fareBreakdown && typeof input.fareBreakdown === 'object') {
     payload.fareBreakdown = {
       baseFare: Math.round(input.fareBreakdown.baseFare),
+      baseKm: Math.round(input.fareBreakdown.baseKm ?? input.fareBreakdown.includedKm),
       includedKm: Math.round(input.fareBreakdown.includedKm),
       distanceKm: Number(input.fareBreakdown.distanceKm.toFixed(1)),
       extraKm: Math.round(input.fareBreakdown.extraKm),
@@ -482,6 +487,16 @@ export function buildBookingPayload(input: BookingCreateInput, ownerUid: string)
       distanceCharge: Math.round(input.fareBreakdown.distanceCharge),
       loadSurcharge: Math.round(input.fareBreakdown.loadSurcharge),
       helperCharge: Math.round(input.fareBreakdown.helperCharge),
+      ...(typeof input.fareBreakdown.extraHours === 'number'
+        ? {extraHours: Number(input.fareBreakdown.extraHours.toFixed(1))}
+        : {}),
+      ...(typeof input.fareBreakdown.extraPerHour === 'number'
+        ? {extraPerHour: Math.round(input.fareBreakdown.extraPerHour)}
+        : {}),
+      ...(typeof input.fareBreakdown.extraHourAmount === 'number'
+        ? {extraHourAmount: Math.round(input.fareBreakdown.extraHourAmount)}
+        : {}),
+      ...(input.fareBreakdown.routeSource ? {routeSource: input.fareBreakdown.routeSource} : {}),
       totalFare: Math.round(input.fareBreakdown.totalFare),
       isEstimatedDistance: Boolean(input.fareBreakdown.isEstimatedDistance),
     };
@@ -627,7 +642,7 @@ export function buildLegacyBookingPayload(
     payload.courierMode = input.courierMode;
   }
   if (typeof input.distanceKm === 'number' && !Number.isNaN(input.distanceKm)) {
-    payload.distanceKm = Math.max(0, Math.min(500, Math.round(input.distanceKm * 10) / 10));
+    payload.distanceKm = Math.max(0, Math.min(1500, Math.round(input.distanceKm * 10) / 10));
   }
   if (input.notes?.trim()) {
     payload.notes = clampStr(input.notes, 600);
@@ -657,6 +672,7 @@ export function buildLegacyBookingPayload(
   if (input.fareBreakdown && typeof input.fareBreakdown === 'object') {
     payload.fareBreakdown = {
       baseFare: Math.round(input.fareBreakdown.baseFare),
+      baseKm: Math.round(input.fareBreakdown.baseKm ?? input.fareBreakdown.includedKm),
       includedKm: Math.round(input.fareBreakdown.includedKm),
       distanceKm: Number(input.fareBreakdown.distanceKm.toFixed(1)),
       extraKm: Math.round(input.fareBreakdown.extraKm),
@@ -664,6 +680,16 @@ export function buildLegacyBookingPayload(
       distanceCharge: Math.round(input.fareBreakdown.distanceCharge),
       loadSurcharge: Math.round(input.fareBreakdown.loadSurcharge),
       helperCharge: Math.round(input.fareBreakdown.helperCharge),
+      ...(typeof input.fareBreakdown.extraHours === 'number'
+        ? {extraHours: Number(input.fareBreakdown.extraHours.toFixed(1))}
+        : {}),
+      ...(typeof input.fareBreakdown.extraPerHour === 'number'
+        ? {extraPerHour: Math.round(input.fareBreakdown.extraPerHour)}
+        : {}),
+      ...(typeof input.fareBreakdown.extraHourAmount === 'number'
+        ? {extraHourAmount: Math.round(input.fareBreakdown.extraHourAmount)}
+        : {}),
+      ...(input.fareBreakdown.routeSource ? {routeSource: input.fareBreakdown.routeSource} : {}),
       totalFare: Math.round(input.fareBreakdown.totalFare),
       isEstimatedDistance: Boolean(input.fareBreakdown.isEstimatedDistance),
     };
@@ -1850,7 +1876,6 @@ export {
   getDocFromServer,
   getDocs,
   limit,
-  onSnapshot,
   orderBy,
   query,
   runTransaction,

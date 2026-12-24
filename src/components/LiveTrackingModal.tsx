@@ -1,6 +1,16 @@
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import L from 'leaflet';
-import {Bike, ExternalLink, KeyRound, MapPin, Navigation, Phone, ShieldCheck, X} from 'lucide-react';
+import {
+  Bike,
+  ExternalLink,
+  KeyRound,
+  MapPin,
+  Navigation,
+  Phone,
+  RefreshCw,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import {
   buildDirectionsUrl,
   buildSearchUrl,
@@ -11,8 +21,10 @@ import {
 import {
   collection,
   db,
+  doc,
+  getDoc,
+  getDocs,
   limit,
-  onSnapshot,
   query,
   SSPART_PARTNERS_COLLECTION,
   SSPART_TECHNICIANS_COLLECTION,
@@ -20,6 +32,7 @@ import {
 } from '../firebase';
 import {translations} from '../i18n';
 import type {Booking, Coord, Lang, PartnerProfile} from '../types';
+import {CACHE_KEYS, readCache, writeCache} from '../utils/firestoreCache';
 
 function createTrackingPinIcon(color: 'blue' | 'red') {
   const fill = color === 'blue' ? '#2563EB' : '#DC2626';
@@ -61,58 +74,151 @@ export function LiveTrackingModal({booking, lang, onClose}: LiveTrackingModalPro
   const riderMarkerRef = useRef<L.Marker | null>(null);
   const polylineRef = useRef<L.Polyline | null>(null);
 
-  useEffect(() => {
-    const partnerUid = booking?.acceptedByUid?.trim() || '';
-    const partnerCode = booking?.acceptedByPartnerId?.trim() || '';
-    if (!partnerUid && !partnerCode) {
-      setPartner(null);
-      return;
-    }
-    const targetCollection =
-      booking?.type === 'service' || partnerCode.toUpperCase().startsWith('TECH-')
-        ? SSPART_TECHNICIANS_COLLECTION
-        : SSPART_PARTNERS_COLLECTION;
-    const qPartners = query(
-      collection(db, targetCollection),
-      where('status', '==', 'approved'),
-      limit(150)
-    );
-    const unsubscribe = onSnapshot(
-      qPartners,
-      (snap) => {
-        const matched = snap.docs.find((docSnap) => {
-          const d = docSnap.data() || {};
-          if (partnerUid && (docSnap.id === partnerUid || d.uid === partnerUid)) return true;
-          if (partnerCode && d.partnerId === partnerCode) return true;
-          return false;
-        });
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const fetchedKeyRef = useRef<string | null>(null);
+  const isLoadingRef = useRef(false);
+
+  const mapTrackedPartnerData = useCallback(
+    (
+      id: string,
+      d: Record<string, unknown>,
+      fallbackCode: string
+    ): Pick<
+      PartnerProfile,
+      | 'uid'
+      | 'partnerId'
+      | 'name'
+      | 'phone'
+      | 'area'
+      | 'bikeNumber'
+      | 'status'
+      | 'isOnline'
+      | 'lat'
+      | 'lng'
+    > => ({
+      uid: typeof d.uid === 'string' ? d.uid : id,
+      partnerId: typeof d.partnerId === 'string' ? d.partnerId : fallbackCode,
+      name: typeof d.name === 'string' ? d.name : '',
+      phone: typeof d.phone === 'string' ? d.phone : '',
+      area: typeof d.area === 'string' ? d.area : '',
+      bikeNumber: typeof d.bikeNumber === 'string' ? d.bikeNumber : '',
+      status:
+        d.status === 'approved' || d.status === 'active'
+          ? 'approved'
+          : d.status === 'rejected'
+            ? 'rejected'
+            : 'pending',
+      isOnline: d.isOnline === true,
+      lat: typeof d.lat === 'number' ? d.lat : undefined,
+      lng: typeof d.lng === 'number' ? d.lng : undefined,
+    }),
+    []
+  );
+
+  const fetchTrackedPartner = useCallback(
+    async (forceRefresh = false) => {
+      const partnerUid = booking?.acceptedByUid?.trim() || '';
+      const partnerCode = booking?.acceptedByPartnerId?.trim() || '';
+      const lookupKey = partnerUid || partnerCode;
+      if (!lookupKey) {
+        setPartner(null);
+        return;
+      }
+      if (isLoadingRef.current) return;
+
+      const cacheKey = CACHE_KEYS.trackingPartner(lookupKey);
+      if (!forceRefresh) {
+        const hit = readCache<
+          Pick<
+            PartnerProfile,
+            | 'uid'
+            | 'partnerId'
+            | 'name'
+            | 'phone'
+            | 'area'
+            | 'bikeNumber'
+            | 'status'
+            | 'isOnline'
+            | 'lat'
+            | 'lng'
+          >
+        >(cacheKey);
+        if (hit) {
+          setPartner(hit.data);
+          fetchedKeyRef.current = lookupKey;
+          return;
+        }
+      }
+
+      const targetCollection =
+        booking?.type === 'service' || partnerCode.toUpperCase().startsWith('TECH-')
+          ? SSPART_TECHNICIANS_COLLECTION
+          : SSPART_PARTNERS_COLLECTION;
+
+      isLoadingRef.current = true;
+      setIsRefreshing(true);
+      try {
+        // Prefer direct 1-read getDoc by UID before falling back to limit(1) query
+        if (partnerUid) {
+          const directSnap = await getDoc(doc(db, targetCollection, partnerUid));
+          if (directSnap.exists()) {
+            const mapped = mapTrackedPartnerData(
+              directSnap.id,
+              (directSnap.data() || {}) as Record<string, unknown>,
+              partnerCode
+            );
+            setPartner(mapped);
+            writeCache(cacheKey, mapped);
+            fetchedKeyRef.current = lookupKey;
+            return;
+          }
+        }
+        const qByField = partnerCode
+          ? query(
+              collection(db, targetCollection),
+              where('partnerId', '==', partnerCode),
+              limit(1)
+            )
+          : query(
+              collection(db, targetCollection),
+              where('uid', '==', partnerUid),
+              limit(1)
+            );
+        const snap = await getDocs(qByField);
+        const matched = snap.docs[0];
         if (!matched) {
           setPartner(null);
           return;
         }
-        const d = matched.data() || {};
-        setPartner({
-          uid: typeof d.uid === 'string' ? d.uid : matched.id,
-          partnerId: typeof d.partnerId === 'string' ? d.partnerId : partnerCode,
-          name: typeof d.name === 'string' ? d.name : '',
-          phone: typeof d.phone === 'string' ? d.phone : '',
-          area: typeof d.area === 'string' ? d.area : '',
-          bikeNumber: typeof d.bikeNumber === 'string' ? d.bikeNumber : '',
-          status:
-            d.status === 'approved' || d.status === 'active'
-              ? 'approved'
-              : d.status === 'rejected'
-                ? 'rejected'
-                : 'pending',
-          isOnline: d.isOnline === true,
-          lat: typeof d.lat === 'number' ? d.lat : undefined,
-          lng: typeof d.lng === 'number' ? d.lng : undefined,
-        });
-      },
-      () => {}
-    );
-    return () => unsubscribe();
-  }, [booking?.acceptedByUid, booking?.acceptedByPartnerId, booking?.type]);
+        const mapped = mapTrackedPartnerData(
+          matched.id,
+          (matched.data() || {}) as Record<string, unknown>,
+          partnerCode
+        );
+        setPartner(mapped);
+        writeCache(cacheKey, mapped);
+        fetchedKeyRef.current = lookupKey;
+      } catch (err) {
+        console.warn('Live tracking partner fetch error:', err);
+      } finally {
+        isLoadingRef.current = false;
+        setIsRefreshing(false);
+      }
+    },
+    [booking?.acceptedByUid, booking?.acceptedByPartnerId, booking?.type, mapTrackedPartnerData]
+  );
+
+  useEffect(() => {
+    const lookupKey =
+      booking?.acceptedByUid?.trim() || booking?.acceptedByPartnerId?.trim() || '';
+    if (!lookupKey) {
+      setPartner(null);
+      fetchedKeyRef.current = null;
+      return;
+    }
+    if (fetchedKeyRef.current === lookupKey) return;
+    void fetchTrackedPartner(false);
+  }, [booking?.acceptedByUid, booking?.acceptedByPartnerId, fetchTrackedPartner]);
 
   useEffect(() => {
     if (!booking) return;
@@ -294,14 +400,26 @@ export function LiveTrackingModal({booking, lang, onClose}: LiveTrackingModalPro
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t.cancelBtn}
-            className="min-h-[40px] min-w-[40px] rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void fetchTrackedPartner(true)}
+              disabled={isRefreshing}
+              title={lang === 'te' ? 'లొకేషన్ రీఫ్రెష్ చేయండి' : 'Refresh location'}
+              aria-label={lang === 'te' ? 'లొకేషన్ రీఫ్రెష్ చేయండి' : 'Refresh location'}
+              className="min-h-[40px] min-w-[40px] rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t.cancelBtn}
+              className="min-h-[40px] min-w-[40px] rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         <div className="overflow-y-auto p-5 space-y-4">

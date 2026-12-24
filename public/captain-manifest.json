@@ -1,0 +1,31 @@
+{
+  "id": "/?role=captain&view=sarathi&source=homescreen",
+  "name": "Sspart Captain",
+  "short_name": "Sspart Captain",
+  "description": "Sspart Courier Captain Portal — live duty alerts and trip management.",
+  "theme_color": "#0B1120",
+  "background_color": "#0B1120",
+  "display": "standalone",
+  "start_url": "/?role=captain&view=sarathi&source=homescreen",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/aistudio/pwa-maskable-512x512_225e0621.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -133,6 +133,7 @@ export type AutoDeliveryScheduleMode = 'now' | 'scheduled';
 
 export interface AutoDeliveryFareBreakdown {
   baseFare: number;
+  baseKm?: number;
   includedKm: number;
   distanceKm: number;
   extraKm: number;
@@ -140,6 +141,10 @@ export interface AutoDeliveryFareBreakdown {
   distanceCharge: number;
   loadSurcharge: number;
   helperCharge: number;
+  extraHours?: number;
+  extraPerHour?: number;
+  extraHourAmount?: number;
+  routeSource?: 'osrm' | 'haversine' | 'default';
   totalFare: number;
   isEstimatedDistance: boolean;
 }

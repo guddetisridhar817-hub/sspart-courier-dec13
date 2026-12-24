@@ -12,6 +12,7 @@ import {
 interface RateCardAdminPanelProps {
   currentUserPhone: string;
   onNotify?: (message: string) => void;
+  onRatesSaved?: () => Promise<void> | void;
   defaultExpanded?: boolean;
   onBack?: () => void;
 }
@@ -42,13 +43,14 @@ const FIELD_META: {key: keyof RateTier; label: string; unit: string}[] = [
 export const RateCardAdminPanel: React.FC<RateCardAdminPanelProps> = ({
   currentUserPhone,
   onNotify,
+  onRatesSaved,
   defaultExpanded = false,
   onBack,
 }) => {
   const cleanPhone = String(currentUserPhone || '').replace(/\D/g, '').slice(-10);
   const isAdmin = cleanPhone === CARE_PHONE;
 
-  const {rateCard, saveRateCard} = useCourierAppConfig();
+  const {rateCard, saveRateCard, refreshConfig} = useCourierAppConfig();
   const [draft, setDraft] = useState<RateCardConfig>(rateCard);
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [saving, setSaving] = useState(false);
@@ -83,9 +85,11 @@ export const RateCardAdminPanel: React.FC<RateCardAdminPanelProps> = ({
     setErrorMsg(null);
     try {
       await saveRateCard(draft);
+      await refreshConfig(true);
+      await onRatesSaved?.();
       const timeLabel = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
       setSavedAt(timeLabel);
-      onNotify?.('Cargo rate settings saved to Firestore.');
+      onNotify?.('Cargo rate settings saved & cache refreshed.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to save cargo rates.';
       setErrorMsg(msg);

@@ -27,6 +27,7 @@ import {
   MessageCircle,
   Phone,
   Power,
+  RefreshCw,
   Search,
   Share2,
   ShieldCheck,
@@ -41,6 +42,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import {CARE_PHONE} from '../constants';
+import {formatCacheTime} from '../utils/firestoreCache';
 import {
   ADMIN_VERIFIED_EMAIL,
   DEFAULT_ADMIN_EMAIL,
@@ -123,6 +125,12 @@ interface CareAdminViewProps {
   onCopyPhone: (phone: string) => void;
   onNotify?: (msg: string) => void;
   onBackToCustomer: () => void;
+  isRefreshing?: boolean;
+  lastUpdatedMs?: number | null;
+  onRefreshData?: (scope?: 'all' | 'drivers' | 'orders' | 'customers') => Promise<void> | void;
+  onDriverStatusFilterChange?: (status: 'all' | 'pending' | 'approved' | 'rejected') => void;
+  onBookingStatusFilterChange?: (status: 'all' | 'pending' | 'accepted' | 'completed') => void;
+  onCargoRatesSaved?: () => Promise<void> | void;
 }
 
 export function CareAdminView({
@@ -158,6 +166,12 @@ export function CareAdminView({
   onCopyPhone,
   onNotify,
   onBackToCustomer,
+  isRefreshing = false,
+  lastUpdatedMs = null,
+  onRefreshData,
+  onDriverStatusFilterChange,
+  onBookingStatusFilterChange,
+  onCargoRatesSaved,
 }: CareAdminViewProps) {
   const t = translations[lang];
   const [searchTerm, setSearchTerm] = useState('');
@@ -996,6 +1010,27 @@ export function CareAdminView({
             </button>
           )}
 
+          {onRefreshData && (
+            <button
+              type="button"
+              disabled={isRefreshing}
+              onClick={() => void onRefreshData('all')}
+              title={formatCacheTime(lastUpdatedMs, lang) || undefined}
+              className="min-h-[42px] px-3.5 py-2 rounded-xl border border-amber-400/60 bg-[#231107] hover:bg-[#3A1D0D] disabled:opacity-60 text-[#FACC15] text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <span>
+                {isRefreshing
+                  ? lang === 'te'
+                    ? 'రీఫ్రెష్...'
+                    : 'Refreshing...'
+                  : lang === 'te'
+                    ? 'రీఫ్రెష్'
+                    : 'Refresh'}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onCareLogout}
@@ -1122,6 +1157,17 @@ export function CareAdminView({
                 >
                   <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                   <span className="hidden sm:inline">{lang === 'te' ? 'ధృవీకరించబడింది' : 'Verified'}</span>
+                </button>
+              )}
+              {onRefreshData && (
+                <button
+                  type="button"
+                  disabled={isRefreshing}
+                  onClick={() => void onRefreshData('customers')}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl border border-amber-300 bg-[#231107] hover:bg-[#3A1D0D] disabled:opacity-60 text-[#FACC15] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isRefreshing ? 'animate-spin' : ''}`} />
+                  <span>{lang === 'te' ? 'రీఫ్రెష్' : 'Refresh'}</span>
                 </button>
               )}
               <button
@@ -1492,6 +1538,7 @@ export function CareAdminView({
           <RateCardAdminPanel
             currentUserPhone={CARE_PHONE}
             onNotify={onNotify}
+            onRatesSaved={onCargoRatesSaved}
             defaultExpanded={true}
             onBack={handleAdminStepBack}
           />
@@ -1535,6 +1582,17 @@ export function CareAdminView({
                       {pendingPartnersCount} {t.partnerStatusPending}
                     </span>
                   </span>
+                )}
+                {onRefreshData && (
+                  <button
+                    type="button"
+                    disabled={isRefreshing}
+                    onClick={() => void onRefreshData('drivers')}
+                    className="min-h-[32px] px-3 py-1 rounded-xl border border-amber-400/50 bg-[#231107] hover:bg-[#3A1D0D] disabled:opacity-60 text-[#FACC15] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                    <span>{lang === 'te' ? 'రీఫ్రెష్' : 'Refresh'}</span>
+                  </button>
                 )}
                 {(drivers.length > 0 || partners.length > 0) && (
                   <div className="inline-flex rounded-lg border border-amber-700/40 bg-[#1e120a] p-0.5 text-xs font-bold">
@@ -1584,7 +1642,10 @@ export function CareAdminView({
                   <button
                     key={pill.id}
                     type="button"
-                    onClick={() => setDriverStatusFilter(pill.id)}
+                    onClick={() => {
+                      setDriverStatusFilter(pill.id);
+                      onDriverStatusFilterChange?.(pill.id);
+                    }}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
                       active
                         ? 'bg-[#1e120a] border-amber-500 text-[#FACC15]'
@@ -2621,7 +2682,10 @@ export function CareAdminView({
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setStatusFilter(tab.id)}
+                  onClick={() => {
+                    setStatusFilter(tab.id);
+                    onBookingStatusFilterChange?.(tab.id);
+                  }}
                   className={`min-h-[38px] px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     statusFilter === tab.id
                       ? 'bg-[#FACC15] text-slate-950 shadow-xs'
@@ -2635,9 +2699,22 @@ export function CareAdminView({
           </div>
 
           <section aria-labelledby="leads-heading">
-            <h2 id="leads-heading" className="text-base font-bold text-white mb-3">
-              {t.newBookings} ({filteredBookings.length})
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h2 id="leads-heading" className="text-base font-bold text-white">
+                {t.newBookings} ({filteredBookings.length})
+              </h2>
+              {onRefreshData && (
+                <button
+                  type="button"
+                  disabled={isRefreshing}
+                  onClick={() => void onRefreshData('orders')}
+                  className="min-h-[34px] px-3 py-1.5 rounded-xl border border-amber-400/50 bg-[#231107] hover:bg-[#3A1D0D] disabled:opacity-60 text-[#FACC15] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                  <span>{lang === 'te' ? 'రీఫ్రెష్ ఆర్డర్లు' : 'Refresh Orders'}</span>
+                </button>
+              )}
+            </div>
 
             {filteredBookings.length === 0 ? (
               <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-10 text-center text-sm text-slate-500">

@@ -1,16 +1,21 @@
-import {type FormEvent, useEffect, useMemo, useState} from 'react';
+import {type FormEvent, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {
   CalendarClock,
   CheckCircle2,
   ClipboardList,
+  Clock,
   Copy,
+  Crosshair,
   ExternalLink,
   Loader2,
   MapPin,
+  Navigation,
   Package,
   Phone,
   ReceiptIndianRupee,
+  RefreshCw,
+  Route,
   Truck,
   User,
   Users,
@@ -23,17 +28,24 @@ import {
   calculateAutoDeliveryFare,
   CARE_PHONE,
   GOODS_AUTO_TROLLEY_BANNER_URL,
-  haversineKm,
-  tryResolveLocalityCoord,
 } from '../constants';
 import {DEFAULT_RATE_CARD, type RateCardConfig} from '../hooks/useCourierAppConfig';
 import {BIG_TRUCK_SIZE_OPTIONS, formatTruckSizeLabel} from '../utils/captainTypes';
+import {
+  calculateTsApRoadDistance,
+  formatCoordLabel,
+  isWithinTsApBounds,
+  resolveTsApCoord,
+  reverseGeocodeLiveGps,
+  TS_AP_CITY_SUGGESTIONS,
+} from '../utils/tsApGeo';
 import type {
   AutoDeliveryFareBreakdown,
   AutoDeliveryLoadSize,
   AutoDeliveryScheduleMode,
   BigTruckSize,
   Booking,
+  Coord,
   Lang,
 } from '../types';
 
@@ -41,16 +53,22 @@ export interface AutoDeliverySubmitPayload {
   customerName: string;
   pickup: string;
   drop: string;
+  pickupLat?: number;
+  pickupLng?: number;
+  dropLat?: number;
+  dropLng?: number;
   goodsCategory: string;
   loadSize: AutoDeliveryLoadSize;
   truckSize?: BigTruckSize;
   helperNeeded: boolean;
+  extraHours?: number;
   scheduleMode: AutoDeliveryScheduleMode;
   scheduledAt?: string;
   senderPhone: string;
   receiverPhone: string;
   distanceKm: number;
   isEstimatedDistance: boolean;
+  routeSource?: 'osrm' | 'haversine' | 'default';
   fareBreakdown: AutoDeliveryFareBreakdown;
   notes?: string;
 }
@@ -107,10 +125,42 @@ export function GoodsAutoTrolleySection({
     initialLoadSize === 'full' ? '10-16 ft' : ''
   );
   const [helperNeeded, setHelperNeeded] = useState(false);
+  const [extraHours, setExtraHours] = useState(0);
   const [scheduleMode, setScheduleMode] = useState<AutoDeliveryScheduleMode>('now');
   const [scheduleDate, setScheduleDate] = useState(getTodayDateString());
   const [scheduleTime, setScheduleTime] = useState('10:00');
   const [notes, setNotes] = useState('');
+
+  const [liveGpsStatus, setLiveGpsStatus] = useState<'idle' | 'loading' | 'captured' | 'error'>(
+    'idle'
+  );
+  const [liveGpsCoord, setLiveGpsCoord] = useState<Coord | null>(null);
+  const [liveGpsAddress, setLiveGpsAddress] = useState('');
+  const [liveGpsError, setLiveGpsError] = useState<string | null>(null);
+  const [pickupIsLiveGps, setPickupIsLiveGps] = useState(false);
+
+  const [routeState, setRouteState] = useState<{
+    loading: boolean;
+    distanceKm: number;
+    durationMin: number | null;
+    source: 'osrm' | 'haversine' | 'default';
+    isEstimatedDistance: boolean;
+    outsideTsAp: boolean;
+    pickupCoord: Coord | null;
+    dropCoord: Coord | null;
+  }>({
+    loading: false,
+    distanceKm: AUTO_DELIVERY_DEFAULT_DISTANCE_KM,
+    durationMin: null,
+    source: 'default',
+    isEstimatedDistance: true,
+    outsideTsAp: false,
+    pickupCoord: null,
+    dropCoord: null,
+  });
+
+  const gpsReqRef = useRef(0);
+  const routeReqRef = useRef(0);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -125,10 +175,65 @@ export function GoodsAutoTrolleySection({
     loadSize: AutoDeliveryLoadSize;
     truckSize?: BigTruckSize;
     helperNeeded: boolean;
+    extraHours: number;
     scheduleLabel: string;
     senderPhone: string;
     receiverPhone: string;
   } | null>(null);
+
+  const captureLiveGps = useCallback(
+    (options?: {overwritePickup?: boolean}) => {
+      const overwritePickup = Boolean(options?.overwritePickup);
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        setLiveGpsStatus('error');
+        setLiveGpsError(
+          lang === 'te'
+            ? 'ఈ బ్రౌజర్‌లో Live GPS అందుబాటులో లేదు. దయచేసి పికప్ లొకేషన్ టైప్ చేయండి.'
+            : 'Live GPS is not supported in this browser. Please type your pickup location.'
+        );
+        return;
+      }
+
+      const reqId = ++gpsReqRef.current;
+      setLiveGpsStatus('loading');
+      setLiveGpsError(null);
+
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          if (reqId !== gpsReqRef.current) return;
+          const coord: Coord = {
+            lat: Number(pos.coords.latitude.toFixed(6)),
+            lng: Number(pos.coords.longitude.toFixed(6)),
+          };
+          setLiveGpsCoord(coord);
+          setLiveGpsStatus('captured');
+          setPickupIsLiveGps(true);
+
+          const coordText = `Live GPS (${formatCoordLabel(coord.lat, coord.lng)})`;
+          setLiveGpsAddress(coordText);
+          setPickupLocation((prev) => (overwritePickup || !prev.trim() ? coordText : prev));
+
+          const resolvedAddress = await reverseGeocodeLiveGps(coord.lat, coord.lng);
+          if (reqId !== gpsReqRef.current) return;
+          setLiveGpsAddress(resolvedAddress);
+          setPickupLocation((prev) =>
+            overwritePickup || !prev.trim() || prev === coordText ? resolvedAddress : prev
+          );
+        },
+        () => {
+          if (reqId !== gpsReqRef.current) return;
+          setLiveGpsStatus('error');
+          setLiveGpsError(
+            lang === 'te'
+              ? 'Live GPS పర్మిషన్ అందుబాటులో లేదు. తెలంగాణ / ఆంధ్రప్రదేశ్ పికప్ ఊరు లేదా అడ్రస్ టైప్ చేయండి.'
+              : 'Live GPS permission denied or unavailable. You can type any TS / AP pickup address.'
+          );
+        },
+        {enableHighAccuracy: true, timeout: 10000, maximumAge: 15000}
+      );
+    },
+    [lang]
+  );
 
   useEffect(() => {
     if (defaultName && !customerName) {
@@ -160,6 +265,13 @@ export function GoodsAutoTrolleySection({
   }, [isModalOpen, isSubmitting]);
 
   useEffect(() => {
+    if (!isModalOpen) return;
+    if (liveGpsStatus === 'idle') {
+      captureLiveGps({overwritePickup: false});
+    }
+  }, [isModalOpen, liveGpsStatus, captureLiveGps]);
+
+  useEffect(() => {
     if (!openModalNonce) return;
     setFormError(null);
     setConfirmedResult(null);
@@ -170,36 +282,103 @@ export function GoodsAutoTrolleySection({
       setSenderPhone((prev) => prev || cleanDefault);
     }
     setIsModalOpen(true);
-  }, [openModalNonce, defaultPhone, initialLoadSize]);
+    captureLiveGps({overwritePickup: false});
+  }, [openModalNonce, defaultPhone, initialLoadSize, captureLiveGps]);
 
-  const distanceInfo = useMemo(() => {
-    const pCoord = tryResolveLocalityCoord(pickupLocation);
-    const dCoord = tryResolveLocalityCoord(dropLocation);
-    if (pCoord && dCoord) {
-      const straightKm = haversineKm(pCoord.lat, pCoord.lng, dCoord.lat, dCoord.lng);
-      const roadKm = Math.max(1, Math.round(straightKm * 1.25 * 10) / 10);
-      return {distanceKm: roadKm, isEstimatedDistance: false};
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const trimmedPickup = pickupLocation.trim();
+    const trimmedDrop = dropLocation.trim();
+
+    if (!trimmedDrop || (!trimmedPickup && !liveGpsCoord)) {
+      routeReqRef.current += 1;
+      setRouteState({
+        loading: false,
+        distanceKm: AUTO_DELIVERY_DEFAULT_DISTANCE_KM,
+        durationMin: null,
+        source: 'default',
+        isEstimatedDistance: true,
+        outsideTsAp: false,
+        pickupCoord: pickupIsLiveGps ? liveGpsCoord : null,
+        dropCoord: null,
+      });
+      return;
     }
-    return {
-      distanceKm: AUTO_DELIVERY_DEFAULT_DISTANCE_KM,
-      isEstimatedDistance: true,
+
+    const reqId = ++routeReqRef.current;
+    setRouteState((prev) => ({...prev, loading: true}));
+
+    const timer = window.setTimeout(async () => {
+      const pResolved =
+        pickupIsLiveGps && liveGpsCoord
+          ? {coord: liveGpsCoord, source: 'gps' as const}
+          : await resolveTsApCoord(trimmedPickup);
+      const dResolved = await resolveTsApCoord(trimmedDrop);
+
+      if (reqId !== routeReqRef.current) return;
+
+      if (!pResolved?.coord || !dResolved?.coord) {
+        setRouteState({
+          loading: false,
+          distanceKm: AUTO_DELIVERY_DEFAULT_DISTANCE_KM,
+          durationMin: null,
+          source: 'default',
+          isEstimatedDistance: true,
+          outsideTsAp: false,
+          pickupCoord: pResolved?.coord ?? null,
+          dropCoord: dResolved?.coord ?? null,
+        });
+        return;
+      }
+
+      const route = await calculateTsApRoadDistance(pResolved.coord, dResolved.coord);
+      if (reqId !== routeReqRef.current) return;
+
+      const outsideTsAp =
+        !isWithinTsApBounds(pResolved.coord) || !isWithinTsApBounds(dResolved.coord);
+
+      setRouteState({
+        loading: false,
+        distanceKm: route.distanceKm,
+        durationMin: route.durationMin,
+        source: route.source,
+        isEstimatedDistance: route.source !== 'osrm',
+        outsideTsAp,
+        pickupCoord: pResolved.coord,
+        dropCoord: dResolved.coord,
+      });
+    }, 450);
+
+    return () => {
+      window.clearTimeout(timer);
     };
-  }, [pickupLocation, dropLocation]);
+  }, [isModalOpen, pickupLocation, dropLocation, pickupIsLiveGps, liveGpsCoord]);
 
   const fareBreakdown = useMemo(
     () =>
       calculateAutoDeliveryFare({
-        distanceKm: distanceInfo.distanceKm,
+        distanceKm: routeState.distanceKm,
         loadSize,
         helperNeeded,
-        isEstimatedDistance: distanceInfo.isEstimatedDistance,
+        extraHours,
+        isEstimatedDistance: routeState.isEstimatedDistance,
+        routeSource: routeState.source,
         rateCard,
       }),
-    [distanceInfo.distanceKm, distanceInfo.isEstimatedDistance, helperNeeded, loadSize, rateCard]
+    [
+      routeState.distanceKm,
+      routeState.isEstimatedDistance,
+      routeState.source,
+      extraHours,
+      helperNeeded,
+      loadSize,
+      rateCard,
+    ]
   );
 
-  const activeHelperCharge =
-    loadSize === 'full' ? rateCard.bigTruck.extraCharge : rateCard.smallTrolley.extraCharge;
+  const activeTier = loadSize === 'full' ? rateCard.bigTruck : rateCard.smallTrolley;
+  const activeHelperCharge = activeTier.extraCharge;
+  const activeExtraPerHour = activeTier.extraPerHour;
 
   const openModal = () => {
     setFormError(null);
@@ -209,6 +388,7 @@ export function GoodsAutoTrolleySection({
       setSenderPhone(cleanDefault);
     }
     setIsModalOpen(true);
+    captureLiveGps({overwritePickup: false});
   };
 
   const closeModal = () => {
@@ -220,14 +400,17 @@ export function GoodsAutoTrolleySection({
   const resetForNewBooking = () => {
     setPickupLocation('');
     setDropLocation('');
+    setPickupIsLiveGps(false);
     setNotes('');
     setReceiverPhone('');
     setHelperNeeded(false);
+    setExtraHours(0);
     setLoadSize('small');
     setTruckSize('');
     setScheduleMode('now');
     setFormError(null);
     setConfirmedResult(null);
+    captureLiveGps({overwritePickup: true});
   };
 
   const getLoadLabel = (id: AutoDeliveryLoadSize) => {
@@ -307,16 +490,22 @@ export function GoodsAutoTrolleySection({
           customerName: trimmedName,
           pickup: trimmedPickup,
           drop: trimmedDrop,
+          pickupLat: routeState.pickupCoord?.lat ?? (pickupIsLiveGps ? liveGpsCoord?.lat : undefined),
+          pickupLng: routeState.pickupCoord?.lng ?? (pickupIsLiveGps ? liveGpsCoord?.lng : undefined),
+          dropLat: routeState.dropCoord?.lat,
+          dropLng: routeState.dropCoord?.lng,
           goodsCategory,
           loadSize,
           truckSize: effectiveTruckSize,
           helperNeeded,
+          extraHours,
           scheduleMode,
           scheduledAt: scheduleMode === 'scheduled' ? scheduledAt : undefined,
           senderPhone: cleanSender,
           receiverPhone: cleanReceiver,
           distanceKm: fareBreakdown.distanceKm,
           isEstimatedDistance: fareBreakdown.isEstimatedDistance,
+          routeSource: routeState.source,
           fareBreakdown,
           notes: trimmedNotes || undefined,
         });
@@ -342,28 +531,42 @@ export function GoodsAutoTrolleySection({
       const trackingLine = savedBooking?.trackingId
         ? `• Tracking ID: ${savedBooking.trackingId}`
         : null;
+      const gpsCoordLine =
+        pickupIsLiveGps && liveGpsCoord
+          ? `• Live GPS: ${formatCoordLabel(liveGpsCoord.lat, liveGpsCoord.lng)}`
+          : null;
+      const routeSourceLabel =
+        routeState.source === 'osrm'
+          ? 'OSRM Road'
+          : routeState.source === 'haversine'
+            ? 'Est. Haversine × 1.25'
+            : 'Est. default';
 
       const summaryText = [
         loadSize === 'full'
           ? lang === 'te'
-            ? 'కొత్త బిగ్ ట్రక్ బుకింగ్:'
-            : 'New Big Truck Booking:'
+            ? 'కొత్త బిగ్ ట్రక్ బుకింగ్ (TS & AP):'
+            : 'New Big Truck Booking (TS & AP):'
           : lang === 'te'
-            ? 'కొత్త గూడ్స్ ఆటో ట్రాలీ బుకింగ్:'
-            : 'New Goods Auto Trolley Booking:',
+            ? 'కొత్త గూడ్స్ ఆటో ట్రాలీ బుకింగ్ (TS & AP):'
+            : 'New Goods Auto Trolley Booking (TS & AP):',
         trackingLine,
         `• Service: ${loadSize === 'full' ? 'Big Truck Booking' : SERVICE_LABEL_EN} (auto_delivery)`,
         trimmedName ? `• Name: ${trimmedName}` : null,
         `• Pickup: ${trimmedPickup}`,
+        gpsCoordLine,
         `• Drop: ${trimmedDrop}`,
         `• Category: ${goodsCategory}`,
         `• Load Size: ${loadSize.toUpperCase()}`,
         effectiveTruckSize ? `• Truck Size: ${effectiveTruckSize}` : null,
         `• Helper Needed: ${helperNeeded ? `Yes (+₹${activeHelperCharge})` : 'No'}`,
+        extraHours > 0
+          ? `• Extra Waiting: ${extraHours} hr (+₹${fareBreakdown.extraHourAmount ?? 0})`
+          : null,
         `• Schedule: ${scheduleLabel}`,
         `• Sender Phone: ${cleanSender}`,
         `• Receiver Phone: ${cleanReceiver}`,
-        `• Distance: ${fareBreakdown.distanceKm} km${fareBreakdown.isEstimatedDistance ? ' (est.)' : ''}`,
+        `• Distance: ${fareBreakdown.distanceKm} km (${routeSourceLabel})`,
         `• Estimated Total: ₹${fareBreakdown.totalFare}`,
         trimmedNotes ? `• Notes: ${trimmedNotes}` : null,
       ]
@@ -383,6 +586,7 @@ export function GoodsAutoTrolleySection({
         loadSize,
         truckSize: effectiveTruckSize,
         helperNeeded,
+        extraHours,
         scheduleLabel,
         senderPhone: cleanSender,
         receiverPhone: cleanReceiver,
@@ -464,8 +668,8 @@ export function GoodsAutoTrolleySection({
 
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                 {lang === 'te'
-                  ? 'ఎస్ స్పాట్ ట్రాన్స్‌పోర్ట్ సర్వీసెస్ - నమ్మకమైన మరియు వేగవంతమైన రవాణా సేవలు (24/7 అందుబాటులో ఉంటుంది).'
-                  : 'S Spot Transport Services — Reliable and fast commercial goods transport available 24/7 across Hyderabad.'}
+                  ? 'తెలంగాణ & ఆంధ్రప్రదేశ్ (TS & AP) అంతటా 24/7 నమ్మకమైన మరియు వేగవంతమైన గూడ్స్ రవాణా సేవలు.'
+                  : 'Reliable commercial goods transport available 24/7 across all of Telangana & Andhra Pradesh (TS & AP).'}
               </p>
             </div>
           </div>
@@ -473,12 +677,12 @@ export function GoodsAutoTrolleySection({
           <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <p className="text-[11px] font-medium text-slate-500">
-                {lang === 'te' ? 'రవాణా ఛార్జీలు' : 'Transport Tariff'}
+                {lang === 'te' ? 'రవాణా ఛార్జీలు (TS & AP)' : 'Transport Tariff (TS & AP)'}
               </p>
               <p className="text-sm font-extrabold text-emerald-700">
                 {lang === 'te'
-                  ? 'బేస్ ఛార్జ్ ₹250 నుండి / కి.మీ ప్రకారం'
-                  : 'Starts at ₹250 Base / per km'}
+                  ? `బేస్ ₹${rateCard.smallTrolley.baseFare} (${rateCard.smallTrolley.baseKm} కి.మీ వరకు) + ₹${rateCard.smallTrolley.perKm}/కి.మీ`
+                  : `Starts at ₹${rateCard.smallTrolley.baseFare} (${rateCard.smallTrolley.baseKm} km) + ₹${rateCard.smallTrolley.perKm}/km`}
               </p>
             </div>
 
@@ -536,11 +740,11 @@ export function GoodsAutoTrolleySection({
                     <p className="text-[11px] sm:text-xs text-[#FDE047] mt-0.5 truncate">
                       {loadSize === 'full'
                         ? lang === 'te'
-                          ? '10-16 ఫీట్ లేదా 16-20 ఫీట్ ట్రక్ సైజు ఎంచుకోండి'
-                          : 'Select 10-16 ft or 16-20 ft Big Truck size'
+                          ? 'TS & AP అంతటా · 10-16 ఫీట్ లేదా 16-20 ఫీట్ ట్రక్'
+                          : 'All TS & AP · Select 10-16 ft or 16-20 ft Big Truck'
                         : lang === 'te'
-                          ? 'చిన్న ట్రాలీ / పెద్ద ట్రక్ ఎంచుకొని బుక్ చేయండి'
-                          : 'Pick vehicle size, helper & schedule below'}
+                          ? 'తెలంగాణ & ఆంధ్రప్రదేశ్ (TS & AP) అంతటా అందుబాటులో'
+                          : 'Available across all of Telangana & Andhra Pradesh'}
                     </p>
                   </div>
                 </div>
@@ -634,6 +838,26 @@ export function GoodsAutoTrolleySection({
                           : 'No'}
                     </span>
                   </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500 font-medium">
+                      {lang === 'te' ? 'దూరం' : 'Distance'}
+                    </span>
+                    <span className="text-slate-900 font-mono font-bold">
+                      {confirmedResult.fareBreakdown.routeSource === 'osrm' ? '' : '~'}
+                      {confirmedResult.fareBreakdown.distanceKm} km
+                    </span>
+                  </div>
+                  {confirmedResult.extraHours > 0 && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 font-medium">
+                        {lang === 'te' ? 'వెయిటింగ్ గంటలు' : 'Waiting Hours'}
+                      </span>
+                      <span className="text-slate-900 font-bold">
+                        {confirmedResult.extraHours} hr (+₹
+                        {confirmedResult.fareBreakdown.extraHourAmount ?? 0})
+                      </span>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-500 font-medium">
                       {lang === 'te' ? 'సమయం' : 'Schedule'}
@@ -730,33 +954,99 @@ export function GoodsAutoTrolleySection({
                 className="flex-1 min-h-0 flex flex-col overflow-hidden"
               >
                 <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4">
-                <section className="space-y-2.5">
-                  <div>
-                    <label
-                      htmlFor="trolley-pickup-location"
-                      className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1"
-                    >
-                      <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-[#231107] border border-[#FACC15]/40 px-3 py-2 text-white">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Navigation className="w-3.5 h-3.5 text-[#FACC15] shrink-0" />
+                      <span className="text-[11px] font-extrabold tracking-tight truncate">
                         {lang === 'te'
-                          ? 'పికప్ లొకేషన్'
-                          : 'Pickup Location'}{' '}
-                        *
+                          ? 'సర్వీస్ ఏరియా: తెలంగాణ & ఆంధ్రప్రదేశ్ (TS & AP)'
+                          : 'Service Area: All Telangana & Andhra Pradesh (TS & AP)'}
                       </span>
-                    </label>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label
+                        htmlFor="trolley-pickup-location"
+                        className="flex items-center gap-1.5 text-xs font-bold text-slate-700"
+                      >
+                        <MapPin className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>
+                          {lang === 'te' ? 'పికప్ లొకేషన్' : 'Pickup Location'} *
+                        </span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => captureLiveGps({overwritePickup: true})}
+                        disabled={liveGpsStatus === 'loading'}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-1 text-[10px] font-extrabold text-emerald-800 cursor-pointer disabled:opacity-60"
+                      >
+                        {liveGpsStatus === 'loading' ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <RefreshCw className="w-3 h-3" />
+                        )}
+                        <span>{lang === 'te' ? 'లైవ్ GPS తీసుకోండి' : 'Refresh Live GPS'}</span>
+                      </button>
+                    </div>
+
                     <input
                       id="trolley-pickup-location"
                       type="text"
+                      list="ts-ap-cities-list"
                       required
                       value={pickupLocation}
-                      onChange={(e) => setPickupLocation(e.target.value)}
+                      onChange={(e) => {
+                        setPickupLocation(e.target.value);
+                        setPickupIsLiveGps(false);
+                      }}
                       placeholder={
                         lang === 'te'
-                          ? 'ఉదా: Kukatpally, Hyderabad'
-                          : 'e.g. Kukatpally, Hyderabad'
+                          ? 'ఉదా: Hyderabad / Warangal / Vijayawada / Vizag'
+                          : 'e.g. Hyderabad / Warangal / Vijayawada / Vizag'
                       }
                       className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
                     />
+
+                    {liveGpsStatus === 'loading' && (
+                      <div className="mt-1.5 flex items-center gap-1.5 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                        <span>
+                          {lang === 'te'
+                            ? 'లైవ్ GPS లొకేషన్ తీసుకుంటోంది...'
+                            : 'Capturing Live GPS Location...'}
+                        </span>
+                      </div>
+                    )}
+
+                    {liveGpsStatus === 'captured' && liveGpsCoord && (
+                      <div className="mt-1.5 flex items-start gap-2 rounded-lg bg-emerald-50 border border-emerald-300 px-2.5 py-2 text-[11px] text-emerald-950">
+                        <Crosshair className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                        <div className="min-w-0 leading-snug">
+                          <p className="font-extrabold text-emerald-800">
+                            {lang === 'te'
+                              ? 'Live Location Captured (Google Live GPS)'
+                              : 'Live Location Captured (Google Live GPS)'}
+                          </p>
+                          <p className="text-[10px] text-emerald-700 font-mono truncate">
+                            {formatCoordLabel(liveGpsCoord.lat, liveGpsCoord.lng)}
+                          </p>
+                          {liveGpsAddress && (
+                            <p className="text-[10px] text-slate-700 truncate">
+                              {liveGpsAddress}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {liveGpsStatus === 'error' && liveGpsError && (
+                      <div className="mt-1.5 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[10px] font-semibold text-amber-900">
+                        {liveGpsError}
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -767,25 +1057,76 @@ export function GoodsAutoTrolleySection({
                       <MapPin className="w-3.5 h-3.5 text-orange-600" />
                       <span>
                         {lang === 'te'
-                          ? 'డ్రాప్ లొకేషన్'
-                          : 'Drop Location'}{' '}
+                          ? 'డ్రాప్ లొకేషన్ (TS & AP)'
+                          : 'Drop Location (TS & AP)'}{' '}
                         *
                       </span>
                     </label>
                     <input
                       id="trolley-drop-location"
                       type="text"
+                      list="ts-ap-cities-list"
                       required
                       value={dropLocation}
                       onChange={(e) => setDropLocation(e.target.value)}
                       placeholder={
                         lang === 'te'
-                          ? 'ఉదా: Madhapur, Hyderabad'
-                          : 'e.g. Madhapur, Hyderabad'
+                          ? 'ఉదా: Vijayawada / Guntur / Tirupati / Karimnagar'
+                          : 'e.g. Vijayawada / Guntur / Tirupati / Karimnagar'
                       }
                       className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
                     />
                   </div>
+
+                  <datalist id="ts-ap-cities-list">
+                    {TS_AP_CITY_SUGGESTIONS.map((city) => (
+                      <option key={city} value={city} />
+                    ))}
+                  </datalist>
+
+                  {dropLocation.trim().length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-[11px]">
+                      <div className="flex items-center gap-1.5 font-bold text-slate-700 min-w-0">
+                        {routeState.loading ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600 shrink-0" />
+                        ) : (
+                          <Route className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        )}
+                        <span className="truncate">
+                          {routeState.loading
+                            ? lang === 'te'
+                              ? 'రోడ్ దూరం లెక్కిస్తోంది...'
+                              : 'Calculating road distance...'
+                            : routeState.source === 'osrm'
+                              ? lang === 'te'
+                                ? `${routeState.distanceKm} కి.మీ · OSRM రోడ్ దూరం`
+                                : `${routeState.distanceKm} km · Road Distance (OSRM)`
+                              : routeState.source === 'haversine'
+                                ? lang === 'te'
+                                  ? `~${routeState.distanceKm} కి.మీ · అంచనా రోడ్ దూరం (Haversine × 1.25)`
+                                  : `~${routeState.distanceKm} km · Est. Road Distance (Haversine × 1.25)`
+                                : lang === 'te'
+                                  ? `~${routeState.distanceKm} కి.మీ · డ్రాప్ ఊరు పేరు స్పష్టంగా నమోదు చేయండి`
+                                  : `~${routeState.distanceKm} km · Enter TS/AP city for exact route`}
+                        </span>
+                      </div>
+                      {!routeState.loading && routeState.durationMin !== null && (
+                        <span className="font-mono font-bold text-emerald-700 shrink-0">
+                          ~{routeState.durationMin >= 60
+                            ? `${Math.floor(routeState.durationMin / 60)}h ${routeState.durationMin % 60}m`
+                            : `${routeState.durationMin}m`}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {routeState.outsideTsAp && (
+                    <p className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                      {lang === 'te'
+                        ? 'గమనిక: ఆటో ట్రాలీ & బిగ్ ట్రక్ ప్రధానంగా తెలంగాణ & ఆంధ్రప్రదేశ్ (TS & AP) ప్రాంతానికే.'
+                        : 'Note: Auto Trolley & Big Truck service is scoped for Telangana & Andhra Pradesh (TS & AP).'}
+                    </p>
+                  )}
                 </section>
 
                 <section className="space-y-1.5">
@@ -928,7 +1269,7 @@ export function GoodsAutoTrolleySection({
                   </section>
                 )}
 
-                <section>
+                <section className="space-y-2.5">
                   <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-3 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
@@ -961,6 +1302,59 @@ export function GoodsAutoTrolleySection({
                         }`}
                       />
                     </button>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-3 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                        <Clock className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-slate-900">
+                          {lang === 'te'
+                            ? 'అదనపు వెయిటింగ్ గంటలు (ఐచ్ఛికం)'
+                            : 'Extra Waiting Hours (Optional)'}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {lang === 'te'
+                            ? `₹${activeExtraPerHour} / గంట (లోడింగ్ వెయిటింగ్)`
+                            : `₹${activeExtraPerHour} / hr waiting charge`}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        aria-label={lang === 'te' ? 'గంటలు తగ్గించండి' : 'Decrease hours'}
+                        onClick={() => setExtraHours((h) => Math.max(0, h - 1))}
+                        className="w-8 h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-extrabold text-sm cursor-pointer"
+                      >
+                        -
+                      </button>
+                      <input
+                        id="trolley-extra-hours"
+                        type="number"
+                        min={0}
+                        max={24}
+                        step={1}
+                        value={extraHours}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          setExtraHours(
+                            Number.isFinite(v) ? Math.max(0, Math.min(24, Math.floor(v))) : 0
+                          );
+                        }}
+                        className="w-12 h-8 rounded-lg border border-slate-300 bg-white text-center text-xs font-mono font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                      />
+                      <button
+                        type="button"
+                        aria-label={lang === 'te' ? 'గంటలు పెంచండి' : 'Increase hours'}
+                        onClick={() => setExtraHours((h) => Math.min(24, h + 1))}
+                        className="w-8 h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-extrabold text-sm cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
                 </section>
 
@@ -1137,11 +1531,11 @@ export function GoodsAutoTrolleySection({
                       <span>
                         {lang === 'te'
                           ? 'అంచనా ఛార్జీ వివరాలు'
-                          : 'Estimated Fare Breakdown'}
+                          : 'Transparent Fare Breakdown'}
                       </span>
                     </div>
-                    <span className="text-[11px] font-bold text-slate-500 font-mono">
-                      {fareBreakdown.isEstimatedDistance ? '~' : ''}
+                    <span className="text-[11px] font-bold text-emerald-800 font-mono">
+                      {fareBreakdown.routeSource === 'osrm' ? '' : '~'}
                       {fareBreakdown.distanceKm} km
                     </span>
                   </div>
@@ -1150,35 +1544,49 @@ export function GoodsAutoTrolleySection({
                     <div className="flex items-center justify-between">
                       <span>
                         {lang === 'te'
-                          ? `బేస్ ఛార్జ్ (${fareBreakdown.includedKm} కి.మీ వరకు)`
-                          : `Base Charge (incl. ${fareBreakdown.includedKm} km)`}
+                          ? `బేస్ ఫేర్ (${fareBreakdown.includedKm} కి.మీ వరకు)`
+                          : `Base Fare (up to ${fareBreakdown.includedKm} km)`}
                       </span>
                       <span className="font-mono font-semibold">₹{fareBreakdown.baseFare}</span>
                     </div>
                     <div className="flex items-center justify-between">
                       <span>
                         {lang === 'te'
-                          ? `దూరం ఛార్జ్ (${fareBreakdown.extraKm} కి.మీ × ₹${fareBreakdown.perKmRate})`
-                          : `Distance (${fareBreakdown.extraKm} extra km × ₹${fareBreakdown.perKmRate})`}
+                          ? `అదనపు దూరం (${fareBreakdown.extraKm} కి.మీ × ₹${fareBreakdown.perKmRate})`
+                          : `Extra Distance (${fareBreakdown.extraKm} km × ₹${fareBreakdown.perKmRate}/km)`}
                       </span>
                       <span className="font-mono font-semibold">
                         ₹{fareBreakdown.distanceCharge}
                       </span>
                     </div>
+                    {fareBreakdown.loadSurcharge > 0 && (
+                      <div className="flex items-center justify-between">
+                        <span>
+                          {lang === 'te' ? 'మీడియం లోడ్ ఛార్జ్' : 'Medium Load Surcharge'}
+                        </span>
+                        <span className="font-mono font-semibold">
+                          ₹{fareBreakdown.loadSurcharge}
+                        </span>
+                      </div>
+                    )}
+                    {fareBreakdown.helperCharge > 0 && (
+                      <div className="flex items-center justify-between">
+                        <span>
+                          {lang === 'te' ? 'హెల్పర్ ఛార్జ్' : 'Helper Charge'}
+                        </span>
+                        <span className="font-mono font-semibold">
+                          ₹{fareBreakdown.helperCharge}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between">
                       <span>
-                        {lang === 'te' ? 'లోడ్ సైజు ఛార్జ్' : 'Load Size Surcharge'}
+                        {lang === 'te'
+                          ? `అదనపు వెయిటింగ్ (${fareBreakdown.extraHours ?? 0} గం × ₹${fareBreakdown.extraPerHour ?? activeExtraPerHour})`
+                          : `Extra Waiting Hours (${fareBreakdown.extraHours ?? 0} hr × ₹${fareBreakdown.extraPerHour ?? activeExtraPerHour}/hr)`}
                       </span>
                       <span className="font-mono font-semibold">
-                        ₹{fareBreakdown.loadSurcharge}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span>
-                        {lang === 'te' ? 'హెల్పర్ ఛార్జ్' : 'Helper Charge'}
-                      </span>
-                      <span className="font-mono font-semibold">
-                        ₹{fareBreakdown.helperCharge}
+                        ₹{fareBreakdown.extraHourAmount ?? 0}
                       </span>
                     </div>
                     <div className="pt-2 border-t border-emerald-200/80 flex items-center justify-between">
@@ -1191,13 +1599,19 @@ export function GoodsAutoTrolleySection({
                     </div>
                   </div>
 
-                  {fareBreakdown.isEstimatedDistance && (
-                    <p className="text-[10px] text-slate-500">
-                      {lang === 'te'
-                        ? 'ఖచ్చితమైన దూరం ఆధారంగా తుది ఛార్జీ స్వల్పంగా మారవచ్చు.'
-                        : 'Estimated using standard 5 km local route; final fare adjusts to actual km.'}
-                    </p>
-                  )}
+                  <p className="text-[10px] text-slate-500">
+                    {fareBreakdown.routeSource === 'osrm'
+                      ? lang === 'te'
+                        ? 'OSRM / OpenStreetMap రోడ్ దూరం మరియు Admin కార్గో రేట్ల ఆధారంగా లెక్కించబడింది.'
+                        : 'Calculated from live OSRM road route & Admin-configured cargo rates.'
+                      : fareBreakdown.routeSource === 'haversine'
+                        ? lang === 'te'
+                          ? 'Haversine × 1.25 రోడ్ అంచనా ఆధారంగా లెక్కించబడింది.'
+                          : 'Calculated using Haversine × 1.25 road estimate & Admin cargo rates.'
+                        : lang === 'te'
+                          ? 'ప్రామాణిక 5 కి.మీ అంచనా. ఖచ్చితమైన TS & AP ఊరు పేరు ఎంచుకుంటే దూరం ఆటోమేటిక్‌గా వస్తుంది.'
+                          : 'Using default 5 km estimate. Enter TS & AP pickup/drop cities for auto route distance.'}
+                  </p>
                 </section>
 
                 {formError && (

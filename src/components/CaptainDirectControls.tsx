@@ -19,6 +19,15 @@ export function isCaptainDirectExitSearch(
   }
 }
 
+export function exitCaptainDirectApp() {
+  try {
+    window.close();
+  } catch {
+    // ignore
+  }
+  window.location.replace('about:blank');
+}
+
 export function useCaptainDirectExit() {
   const [locked, setLocked] = useState(false);
 
@@ -27,13 +36,13 @@ export function useCaptainDirectExit() {
     setLocked(isCaptainLink);
     if (!isCaptainLink) return;
 
+    const currentState = window.history.state as {sspartCaptainLock?: boolean} | null;
+    if (!currentState?.sspartCaptainLock) {
+      window.history.pushState({sspartCaptainLock: true}, '', window.location.href);
+    }
+
     const onPopState = () => {
-      try {
-        window.close();
-      } catch {
-        // ignore
-      }
-      window.location.replace('about:blank');
+      exitCaptainDirectApp();
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);

@@ -1,5 +1,5 @@
-import {useCallback, useEffect, useState} from 'react';
-import {doc, onSnapshot, serverTimestamp, setDoc} from 'firebase/firestore';
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {doc, getDoc, serverTimestamp, setDoc} from 'firebase/firestore';
 import {CARE_PHONE} from '../constants';
 import {
   APP_CONFIG_DOC_ID,
@@ -8,6 +8,7 @@ import {
   RATE_CARD_DOC_ID,
   SETTINGS_COLLECTION,
 } from '../firebase';
+import {CACHE_KEYS, readCache, writeCache} from '../utils/firestoreCache';
 
 export interface RateTier {
   baseFare: number;
@@ -62,66 +63,111 @@ function sanitizeRateTier(tier: Partial<RateTier> | undefined, fallback: RateTie
 }
 
 export function useCourierAppConfig() {
-  const [spotBikeRideEnabled, setSpotBikeRideEnabled] = useState(false);
-  const [configLoaded, setConfigLoaded] = useState(false);
-  const [rateCard, setRateCard] = useState<RateCardConfig>(DEFAULT_RATE_CARD);
+  const cachedAppConfig = readCache<{spotBikeRideEnabled: boolean}>(CACHE_KEYS.appConfig());
+  const cachedRates = readCache<RateCardConfig>(CACHE_KEYS.rateCard());
 
-  useEffect(() => {
-    const unsubConfig = onSnapshot(
-      doc(db, SETTINGS_COLLECTION, APP_CONFIG_DOC_ID),
-      (snap) => {
-        setSpotBikeRideEnabled(Boolean(snap.data()?.spotBikeRideEnabled));
-        setConfigLoaded(true);
-      },
-      (err) => {
-        console.warn('Firestore Error:', {
-          operationType: OperationType.GET,
-          path: `${SETTINGS_COLLECTION}/${APP_CONFIG_DOC_ID}`,
-          error: err instanceof Error ? err.message : String(err),
-        });
-        setSpotBikeRideEnabled(false);
-        setConfigLoaded(true);
-      }
-    );
-
-    const unsubRates = onSnapshot(
-      doc(db, SETTINGS_COLLECTION, RATE_CARD_DOC_ID),
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data() as Partial<RateCardConfig>;
-          setRateCard({
-            smallTrolley: sanitizeRateTier(data.smallTrolley, DEFAULT_RATE_CARD.smallTrolley),
-            bigTruck: sanitizeRateTier(data.bigTruck, DEFAULT_RATE_CARD.bigTruck),
-          });
-        } else {
-          setRateCard(DEFAULT_RATE_CARD);
+  const [spotBikeRideEnabled, setSpotBikeRideEnabled] = useState<boolean>(
+    Boolean(cachedAppConfig?.data?.spotBikeRideEnabled)
+  );
+  const [configLoaded, setConfigLoaded] = useState<boolean>(Boolean(cachedAppConfig));
+  const [rateCard, setRateCard] = useState<RateCardConfig>(
+    cachedRates?.data
+      ? {
+          smallTrolley: sanitizeRateTier(
+            cachedRates.data.smallTrolley,
+            DEFAULT_RATE_CARD.smallTrolley
+          ),
+          bigTruck: sanitizeRateTier(cachedRates.data.bigTruck, DEFAULT_RATE_CARD.bigTruck),
         }
-      },
-      (err) => {
-        console.warn('Firestore Error:', {
-          operationType: OperationType.GET,
-          path: `${SETTINGS_COLLECTION}/${RATE_CARD_DOC_ID}`,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    );
+      : DEFAULT_RATE_CARD
+  );
 
-    return () => {
-      unsubConfig();
-      unsubRates();
-    };
+  const fetchedRef = useRef(false);
+  const isLoadingRef = useRef(false);
+
+  const fetchConfig = useCallback(async (forceRefresh = false) => {
+    if (isLoadingRef.current) return;
+
+    const appCache = !forceRefresh
+      ? readCache<{spotBikeRideEnabled: boolean}>(CACHE_KEYS.appConfig())
+      : null;
+    const rateCache = !forceRefresh ? readCache<RateCardConfig>(CACHE_KEYS.rateCard()) : null;
+
+    if (!forceRefresh && appCache && rateCache) {
+      setSpotBikeRideEnabled(Boolean(appCache.data?.spotBikeRideEnabled));
+      setRateCard({
+        smallTrolley: sanitizeRateTier(
+          rateCache.data.smallTrolley,
+          DEFAULT_RATE_CARD.smallTrolley
+        ),
+        bigTruck: sanitizeRateTier(rateCache.data.bigTruck, DEFAULT_RATE_CARD.bigTruck),
+      });
+      setConfigLoaded(true);
+      fetchedRef.current = true;
+      return;
+    }
+
+    isLoadingRef.current = true;
+    try {
+      const [configSnap, rateSnap] = await Promise.all([
+        appCache ? Promise.resolve(null) : getDoc(doc(db, SETTINGS_COLLECTION, APP_CONFIG_DOC_ID)),
+        rateCache ? Promise.resolve(null) : getDoc(doc(db, SETTINGS_COLLECTION, RATE_CARD_DOC_ID)),
+      ]);
+
+      if (configSnap) {
+        const nextEnabled = Boolean(configSnap.data()?.spotBikeRideEnabled);
+        setSpotBikeRideEnabled(nextEnabled);
+        writeCache(CACHE_KEYS.appConfig(), {spotBikeRideEnabled: nextEnabled});
+      }
+
+      if (rateSnap) {
+        const nextRates: RateCardConfig = rateSnap.exists()
+          ? {
+              smallTrolley: sanitizeRateTier(
+                (rateSnap.data() as Partial<RateCardConfig>).smallTrolley,
+                DEFAULT_RATE_CARD.smallTrolley
+              ),
+              bigTruck: sanitizeRateTier(
+                (rateSnap.data() as Partial<RateCardConfig>).bigTruck,
+                DEFAULT_RATE_CARD.bigTruck
+              ),
+            }
+          : DEFAULT_RATE_CARD;
+        setRateCard(nextRates);
+        writeCache(CACHE_KEYS.rateCard(), nextRates);
+      }
+
+      fetchedRef.current = true;
+    } catch (err) {
+      console.warn('Firestore Error:', {
+        operationType: OperationType.GET,
+        path: `${SETTINGS_COLLECTION}/${APP_CONFIG_DOC_ID}`,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setConfigLoaded(true);
+      isLoadingRef.current = false;
+    }
   }, []);
 
+  useEffect(() => {
+    if (fetchedRef.current) return;
+    void fetchConfig(false);
+  }, [fetchConfig]);
+
   const setSpotBikeRide = useCallback(async (nextEnabled: boolean) => {
+    const val = Boolean(nextEnabled);
     await setDoc(
       doc(db, SETTINGS_COLLECTION, APP_CONFIG_DOC_ID),
       {
-        spotBikeRideEnabled: Boolean(nextEnabled),
+        spotBikeRideEnabled: val,
         updatedBy: CARE_PHONE,
         updatedAt: serverTimestamp(),
       },
       {merge: true}
     );
+    setSpotBikeRideEnabled(val);
+    writeCache(CACHE_KEYS.appConfig(), {spotBikeRideEnabled: val});
   }, []);
 
   const saveRateCard = useCallback(async (nextRates: RateCardConfig) => {
@@ -139,12 +185,15 @@ export function useCourierAppConfig() {
       },
       {merge: true}
     );
+    setRateCard(sanitized);
+    writeCache(CACHE_KEYS.rateCard(), sanitized);
   }, []);
 
   return {
     spotBikeRideEnabled,
     configLoaded,
     rateCard,
+    refreshConfig: fetchConfig,
     setSpotBikeRide,
     saveRateCard,
   };

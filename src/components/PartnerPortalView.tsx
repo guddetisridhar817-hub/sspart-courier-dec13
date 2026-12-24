@@ -29,6 +29,7 @@ import {
   Package,
   Phone,
   Power,
+  RefreshCw,
   ShieldCheck,
   Trash2,
   Truck,
@@ -87,11 +88,13 @@ import {
   enableDriverScreenKeepAwake,
 } from '../utils/screenWakeLock';
 import {loadFromStorage, STORAGE_KEYS} from '../utils/storage';
+import {formatCacheTime} from '../utils/firestoreCache';
 import {isTestBookingRecord} from '../utils/testBookings';
 import {BrandLogo} from './BrandLogo';
 import {
   CAPTAIN_LINK,
   CaptainDownloadButton,
+  exitCaptainDirectApp,
   useCaptainDirectExit,
 } from './CaptainDirectControls';
 import {PartnerRouteMap} from './PartnerRouteMap';
@@ -188,6 +191,9 @@ interface PartnerPortalViewProps {
     dispatch: CourierDispatch,
     cancelMeta: {cancelledBy: 'customer' | 'rider'; reason: string}
   ) => Promise<void>;
+  onRefreshJobs?: () => Promise<void> | void;
+  isRefreshingJobs?: boolean;
+  lastJobsUpdatedMs?: number | null;
   onOpenTechRegister?: () => void;
   onBackToCustomer?: () => void;
   onNotify?: (msg: string) => void;
@@ -251,6 +257,9 @@ export function PartnerPortalView({
   onChangeTestPortalRole,
   onClearTestBookings,
   isClearingTestBookings = false,
+  onRefreshJobs,
+  isRefreshingJobs = false,
+  lastJobsUpdatedMs = null,
 }: PartnerPortalViewProps) {
   const t = translations[lang];
   const [authTab, setAuthTab] = useState<Exclude<PartnerAuthPortalTab, 'captain'> | null>(() => {
@@ -2115,16 +2124,6 @@ export function PartnerPortalView({
             <div className="sm:w-56">
               <CaptainDownloadButton />
             </div>
-            {onBackToCustomer && !isCaptainDirectLocked && (
-              <button
-                type="button"
-                onClick={onBackToCustomer}
-                className="min-h-[42px] px-4 py-2 rounded-2xl bg-white/12 hover:bg-white/22 border border-white/15 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 self-start sm:self-auto transition-colors whitespace-nowrap shrink-0 cursor-pointer tap-spring"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>{t.backToCustomer}</span>
-              </button>
-            )}
           </div>
         </section>
       )}
@@ -2283,6 +2282,29 @@ export function PartnerPortalView({
                     <span>
                       {t.partnerDutyStatusLabel}:{' '}
                       {isDutyOnline ? t.partnerDutyOnLabel : t.partnerDutyOffLabel}
+                    </span>
+                  </button>
+                )}
+
+                {onRefreshJobs && (
+                  <button
+                    type="button"
+                    disabled={isRefreshingJobs}
+                    onClick={() => void onRefreshJobs()}
+                    title={formatCacheTime(lastJobsUpdatedMs, lang) || undefined}
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl border border-amber-400/50 bg-[#231107] hover:bg-[#3A1D0D] disabled:opacity-60 text-[#FACC15] text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 shrink-0 ${isRefreshingJobs ? 'animate-spin' : ''}`}
+                    />
+                    <span>
+                      {isRefreshingJobs
+                        ? lang === 'te'
+                          ? 'రీఫ్రెష్...'
+                          : 'Refreshing...'
+                        : lang === 'te'
+                          ? 'రీఫ్రెష్'
+                          : 'Refresh'}
                     </span>
                   </button>
                 )}
@@ -3924,7 +3946,11 @@ export function PartnerPortalView({
                       setAuthTab('tech_login');
                       setTechAuthError('');
                     }}
-                    onBackToHome={() => onBackToCustomer?.()}
+                    onBackToHome={() =>
+                      isCaptainDirectLocked
+                        ? exitCaptainDirectApp()
+                        : onBackToCustomer?.()
+                    }
                     onNotify={(msg) => onNotify?.(msg)}
                   />
                 )}

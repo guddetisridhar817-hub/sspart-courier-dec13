@@ -1,8 +1,9 @@
-import React, {useEffect, useState} from 'react';
-import {doc, onSnapshot, serverTimestamp, setDoc} from 'firebase/firestore';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {doc, getDoc, serverTimestamp, setDoc} from 'firebase/firestore';
 import {Bike} from 'lucide-react';
 import {CARE_PHONE} from '../constants';
 import {APP_CONFIG_DOC_ID, db, OperationType, SETTINGS_COLLECTION} from '../firebase';
+import {CACHE_KEYS, readCache, writeCache} from '../utils/firestoreCache';
 
 interface SpotBikeRideToggleProps {
   currentUserPhone: string;
@@ -13,31 +14,48 @@ export const SpotBikeRideToggle: React.FC<SpotBikeRideToggleProps> = ({
   currentUserPhone,
   onNotify,
 }) => {
-  const [enabled, setEnabled] = useState(false);
+  const cached = readCache<{spotBikeRideEnabled: boolean}>(CACHE_KEYS.appConfig());
+  const [enabled, setEnabled] = useState(Boolean(cached?.data?.spotBikeRideEnabled));
   const [saving, setSaving] = useState(false);
+  const fetchedRef = useRef(false);
+  const isLoadingRef = useRef(false);
 
   // 9491954341 అడ్మిన్/డెవలపర్‌కు మాత్రమే ఈ స్విచ్ కనిపిస్తుంది
   const cleanPhone = String(currentUserPhone || '').replace(/\D/g, '').slice(-10);
   const isAdmin = cleanPhone === CARE_PHONE;
 
-  useEffect(() => {
-    if (!isAdmin) return;
-    const ref = doc(db, SETTINGS_COLLECTION, APP_CONFIG_DOC_ID);
-    const unsub = onSnapshot(
-      ref,
-      (snap) => {
-        setEnabled(Boolean(snap.data()?.spotBikeRideEnabled));
-      },
-      (err) => {
-        console.warn('Firestore Error:', {
-          operationType: OperationType.GET,
-          path: `${SETTINGS_COLLECTION}/${APP_CONFIG_DOC_ID}`,
-          error: err instanceof Error ? err.message : String(err),
-        });
+  const loadConfig = useCallback(async (forceRefresh = false) => {
+    if (isLoadingRef.current) return;
+    if (!forceRefresh) {
+      const hit = readCache<{spotBikeRideEnabled: boolean}>(CACHE_KEYS.appConfig());
+      if (hit) {
+        setEnabled(Boolean(hit.data?.spotBikeRideEnabled));
+        fetchedRef.current = true;
+        return;
       }
-    );
-    return () => unsub();
-  }, [isAdmin]);
+    }
+    isLoadingRef.current = true;
+    try {
+      const snap = await getDoc(doc(db, SETTINGS_COLLECTION, APP_CONFIG_DOC_ID));
+      const nextVal = Boolean(snap.data()?.spotBikeRideEnabled);
+      setEnabled(nextVal);
+      writeCache(CACHE_KEYS.appConfig(), {spotBikeRideEnabled: nextVal});
+      fetchedRef.current = true;
+    } catch (err) {
+      console.warn('Firestore Error:', {
+        operationType: OperationType.GET,
+        path: `${SETTINGS_COLLECTION}/${APP_CONFIG_DOC_ID}`,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      isLoadingRef.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isAdmin || fetchedRef.current) return;
+    void loadConfig(false);
+  }, [isAdmin, loadConfig]);
 
   if (!isAdmin) return null;
 
@@ -55,6 +73,8 @@ export const SpotBikeRideToggle: React.FC<SpotBikeRideToggleProps> = ({
         },
         {merge: true}
       );
+      setEnabled(nextValue);
+      writeCache(CACHE_KEYS.appConfig(), {spotBikeRideEnabled: nextValue});
       onNotify?.(
         nextValue
           ? 'Spot Bike Ride ఆన్ చేయబడింది — కస్టమర్లకు కనిపిస్తుంది'

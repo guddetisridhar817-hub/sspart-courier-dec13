@@ -8,6 +8,32 @@ import {ErrorBoundary} from './components/ErrorBoundary';
 import './index.css';
 
 if (typeof window !== 'undefined') {
+  const params = new URLSearchParams(window.location.search);
+  const isCaptainSarathi =
+    params.get('role') === 'captain' ||
+    params.get('view') === 'sarathi' ||
+    params.get('source') === 'homescreen';
+  if (isCaptainSarathi) {
+    const applyCaptainManifest = () => {
+      let manifestLink = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+      if (!manifestLink) {
+        manifestLink = document.createElement('link');
+        manifestLink.rel = 'manifest';
+        document.head.appendChild(manifestLink);
+      }
+      if (manifestLink.getAttribute('href') !== '/captain-manifest.json') {
+        manifestLink.setAttribute('href', '/captain-manifest.json');
+      }
+      document.title = 'Sspart Captain — sspartcourier.online';
+      const appleTitle = document.querySelector<HTMLMetaElement>(
+        'meta[name="apple-mobile-web-app-title"]'
+      );
+      if (appleTitle) appleTitle.setAttribute('content', 'Sspart Captain');
+    };
+    applyCaptainManifest();
+    document.addEventListener('DOMContentLoaded', applyCaptainManifest);
+  }
+
   window.addEventListener('beforeinstallprompt', (e: Event) => {
     e.preventDefault();
     window.__sspartDeferredInstallPrompt = e as BeforeInstallPromptEvent;

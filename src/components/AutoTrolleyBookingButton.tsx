@@ -128,6 +128,11 @@ export const AutoTrolleyBookingButton: React.FC<AutoTrolleyBookingButtonProps> =
           role="menu"
           className="absolute left-0 z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-[#FACC15]/45 bg-[#231107] p-2 shadow-[0_24px_48px_-12px_rgba(24,9,2,0.85)] space-y-1"
         >
+          <div className="px-3 py-1.5 text-[10px] font-extrabold text-[#FACC15] border-b border-amber-400/20">
+            {lang === 'te'
+              ? 'తెలంగాణ & ఆంధ్రప్రదేశ్ (TS & AP) అంతటా'
+              : 'All Telangana & Andhra Pradesh (TS & AP)'}
+          </div>
           <button
             type="button"
             role="menuitem"

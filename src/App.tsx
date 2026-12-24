@@ -1,6 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {
-  ArrowLeft,
   Bike,
   CheckCircle2,
   ClipboardList,
@@ -21,6 +20,7 @@ import {
 import {AppInfoRatesModal} from './components/AppInfoRatesModal';
 import {BookingModal, type BookingFormConfirmPayload} from './components/BookingModal';
 import {BrandLogo} from './components/BrandLogo';
+import {isCaptainDirectExitSearch} from './components/CaptainDirectControls';
 import {CareAdminView} from './components/CareAdminView';
 import {CourierModeChooserModal} from './components/CourierModeChooserModal';
 import {CustomerLoginModal} from './components/CustomerLoginModal';
@@ -93,7 +93,6 @@ import {
   mapDriverDoc,
   mapPartnerDoc,
   mapServiceCaptainDoc,
-  onSnapshot,
   OperationType,
   orderBy,
   query,
@@ -144,6 +143,18 @@ import {
   stopIncomingRingtone,
   triggerAlertVibration,
 } from './utils/audio';
+import {
+  CACHE_KEYS,
+  CACHE_PREFIX,
+  FIRESTORE_PAGE_LIMIT,
+  getBookingStatusQueryValues,
+  getDriverStatusQueryValues,
+  readCache,
+  updateCachePrefix,
+  writeCache,
+  type BookingStatusFilter,
+  type DriverStatusFilter,
+} from './utils/firestoreCache';
 import {
   disableDriverScreenLockOnLogout,
   enableDriverScreenKeepAwake,
@@ -215,30 +226,45 @@ export function App() {
   const [lang, setLang] = useState<Lang>(() => loadFromStorage<Lang>(STORAGE_KEYS.lang, 'en'));
   const t = translations[lang];
 
-  const [view, setViewState] = useState<ViewMode>(() => resolveViewFromLocation());
-  const navStackRef = useRef<ViewMode[]>([resolveViewFromLocation()]);
-  const isDeliveryPortal = view === 'partner' || view === 'tech-register';
-  const setView = useCallback((nextView: ViewMode) => {
-    setViewState(nextView);
-    const stack = navStackRef.current;
-    if (stack[stack.length - 1] !== nextView) {
-      stack.push(nextView);
-    }
-    if (typeof window !== 'undefined') {
-      const nextPath = getCanonicalPathForView(nextView, window.location.pathname);
-      if (
-        normalizePathname(window.location.pathname) !== nextPath ||
-        window.location.search ||
-        (window.history.state as {sspartView?: string} | null)?.sspartView !== nextView
-      ) {
-        window.history.pushState({sspartView: nextView}, '', nextPath);
+  const [isCaptainSarathiMode] = useState<boolean>(() => isCaptainDirectExitSearch());
+  const [view, setViewState] = useState<ViewMode>(() =>
+    isCaptainDirectExitSearch() ? 'partner' : resolveViewFromLocation()
+  );
+  const navStackRef = useRef<ViewMode[]>([
+    isCaptainDirectExitSearch() ? 'partner' : resolveViewFromLocation(),
+  ]);
+  const isDeliveryPortal = isCaptainSarathiMode || view === 'partner' || view === 'tech-register';
+  const setView = useCallback(
+    (nextView: ViewMode) => {
+      if (isCaptainSarathiMode && nextView !== 'partner' && nextView !== 'tech-register') {
+        setViewState('partner');
+        return;
       }
-    }
-  }, []);
+      setViewState(nextView);
+      const stack = navStackRef.current;
+      if (stack[stack.length - 1] !== nextView) {
+        stack.push(nextView);
+      }
+      if (typeof window !== 'undefined') {
+        const nextPath = getCanonicalPathForView(nextView, window.location.pathname);
+        if (isCaptainSarathiMode) {
+          return;
+        }
+        if (
+          normalizePathname(window.location.pathname) !== nextPath ||
+          window.location.search ||
+          (window.history.state as {sspartView?: string} | null)?.sspartView !== nextView
+        ) {
+          window.history.pushState({sspartView: nextView}, '', nextPath);
+        }
+      }
+    },
+    [isCaptainSarathiMode]
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (!(window.history.state as {sspartView?: string} | null)?.sspartView) {
+    if (!isCaptainSarathiMode && !(window.history.state as {sspartView?: string} | null)?.sspartView) {
       window.history.replaceState({sspartView: view}, '', window.location.href);
     }
     const handlePopState = (e: PopStateEvent) => {
@@ -277,7 +303,7 @@ export function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const [showSplash, setShowSplash] = useState(true);
+  const [showSplash, setShowSplash] = useState(() => !isCaptainDirectExitSearch());
   const [showCelebration, setShowCelebration] = useState(false);
   const [showRegistrationChoice, setShowRegistrationChoice] = useState(false);
   const hasEvaluatedRegChoiceRef = useRef(false);
@@ -451,12 +477,15 @@ export function App() {
   const [toastMsg, setToastMsg] = useState('');
   const toastTimerRef = useRef<number | null>(null);
 
-  const {spotBikeRideEnabled, rateCard} = useCourierAppConfig();
+  const {spotBikeRideEnabled, rateCard, refreshConfig} = useCourierAppConfig();
 
   const [alertsReady, setAlertsReady] = useState(false);
   const [isRinging, setIsRinging] = useState(false);
   const [activeAlertBooking, setActiveAlertBooking] = useState<Booking | null>(null);
   const knownPendingIdsRef = useRef<Set<string>>(new Set());
+  const alertedPendingIdsRef = useRef<Set<string>>(new Set());
+  const isPollingPendingRef = useRef(false);
+  const livePendingBookingsRef = useRef<CourierDispatch[]>([]);
   const firstBookingsLoadRef = useRef(true);
   const lastPartnerGpsWriteRef = useRef(0);
   const previousMyBookingsStatusRef = useRef<Map<string, BookingStatus>>(new Map());
@@ -576,241 +605,25 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId]);
 
-  useEffect(() => {
-    const qBookings = query(
-      collection(db, SSPART_BOOKINGS_COLLECTION),
-      where('status', 'in', VALID_BOOKING_STATUSES),
-      limit(250)
-    );
-    const unsub = onSnapshot(
-      qBookings,
-      (snap) => {
-        const mapped = snap.docs
-          .map((d) => mapBookingDoc(d))
-          .filter(
-            (b): b is Booking =>
-              Boolean(b && typeof b === 'object') && (b?.bookingEpoch ?? 0) >= BOOKING_EPOCH
-          )
-          .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
-        setBookings(mapped);
+  const [adminDriverStatusFilter, setAdminDriverStatusFilter] =
+    useState<DriverStatusFilter>('all');
+  const [adminBookingStatusFilter, setAdminBookingStatusFilter] =
+    useState<BookingStatusFilter>('all');
+  const [isRefreshingAdmin, setIsRefreshingAdmin] = useState(false);
+  const [isRefreshingCaptain, setIsRefreshingCaptain] = useState(false);
+  const [isRefreshingBookings, setIsRefreshingBookings] = useState(false);
+  const [lastAdminUpdatedMs, setLastAdminUpdatedMs] = useState<number | null>(null);
+  const [lastCaptainUpdatedMs, setLastCaptainUpdatedMs] = useState<number | null>(null);
+  const [lastBookingsUpdatedMs, setLastBookingsUpdatedMs] = useState<number | null>(null);
 
-        if (firstBookingsLoadRef.current) {
-          firstBookingsLoadRef.current = false;
-          mapped.forEach((b) => {
-            if (b && (b.status === 'pending' || b.status === 'available')) {
-              const key = b?.docId || b?.bookingId || String(b?.id ?? '');
-              if (key) knownPendingIdsRef.current.add(key);
-            }
-          });
-          return;
-        }
-
-        const newlyPending = mapped.find((b) => {
-          if (!b || typeof b !== 'object') return false;
-          const key = b?.docId || b?.bookingId || String(b?.id ?? '');
-          if (!key) return false;
-          if ((b.status === 'pending' || b.status === 'available') && !knownPendingIdsRef.current.has(key)) {
-            knownPendingIdsRef.current.add(key);
-            return true;
-          }
-          return false;
-        });
-
-        if (newlyPending && isCareAuthenticated) {
-          setActiveAlertBooking(newlyPending);
-          setIsRinging(true);
-          playIncomingRingtone();
-          triggerAlertVibration([300, 120, 300, 120, 420]);
-          showBrowserNotification(
-            t.incomingAlertTitle,
-            `${newlyPending.customer} · #${newlyPending.orderNumber}`
-          );
-        }
-      },
-      (err) => {
-        console.error('Firestore bookings listener error (sspart_bookings):', err);
-      }
-    );
-    return () => unsub();
-  }, [isCareAuthenticated, t.incomingAlertTitle]);
-
-  useEffect(() => {
-    const qLegacyBookings = query(
-      collection(db, BOOKINGS_COLLECTION),
-      where('status', 'in', VALID_BOOKING_STATUSES),
-      limit(250)
-    );
-    const unsub = onSnapshot(
-      qLegacyBookings,
-      (snap) => {
-        const mapped = snap.docs
-          .map((d) => mapBookingDoc(d))
-          .filter(
-            (b): b is Booking =>
-              Boolean(b && typeof b === 'object') && (b?.bookingEpoch ?? 0) >= BOOKING_EPOCH
-          )
-          .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
-        setLegacyBookings(mapped);
-      },
-      (err) => {
-        console.error('Firestore bookings collection listener error (bookings):', err);
-      }
-    );
-    return () => unsub();
-  }, []);
+  const inFlightFetchesRef = useRef<Set<string>>(new Set());
+  const fetchedKeysRef = useRef<Set<string>>(new Set());
 
   const partnerSessionKey = partnerSession?.uid || partnerSession?.partnerId || '';
   const isLocalSyntheticPartnerSession =
     partnerSessionKey === PARTNER_TEST_UID ||
     partnerSessionKey === DEV_DELIVERY_UID ||
     partnerSessionKey === DEV_TECH_UID;
-
-  useEffect(() => {
-    if (!isDeliveryPortal && !(view === 'admin' && isCareAuthenticated)) {
-      return;
-    }
-    const qPartners = query(
-      collection(db, SSPART_PARTNERS_COLLECTION),
-      where('status', 'in', VALID_PARTNER_STATUSES),
-      limit(150)
-    );
-    const unsub = onSnapshot(
-      qPartners,
-      (snap) => {
-        const list = snap.docs
-          .map((d) => mapPartnerDoc(d, 'partner'))
-          .filter((p): p is PartnerProfile => Boolean(p));
-        setPartners(list);
-        if (partnerSessionKey && !isLocalSyntheticPartnerSession) {
-          const updated = list.find(
-            (p) => p.uid === partnerSessionKey || p.partnerId === partnerSessionKey
-          );
-          if (updated) {
-            setPartnerSession(updated);
-            try {
-              localStorage.setItem(
-                STORAGE_KEYS.partnerSession,
-                JSON.stringify(stripDataUrlDocs(updated))
-              );
-            } catch {
-              // Ignore storage errors
-            }
-          }
-        }
-      },
-      (err) => {
-        console.error('Firestore partners listener error (sspart_partners):', err);
-      }
-    );
-    return () => unsub();
-  }, [isDeliveryPortal, view, isCareAuthenticated, partnerSessionKey, isLocalSyntheticPartnerSession]);
-
-  useEffect(() => {
-    if (!isDeliveryPortal && !(view === 'admin' && isCareAuthenticated)) {
-      return;
-    }
-    const qTechs = query(
-      collection(db, SSPART_TECHNICIANS_COLLECTION),
-      where('status', 'in', VALID_PARTNER_STATUSES),
-      limit(150)
-    );
-    const unsub = onSnapshot(
-      qTechs,
-      (snap) => {
-        const list = snap.docs
-          .map((d) => mapPartnerDoc(d, 'technician'))
-          .filter((p): p is PartnerProfile => Boolean(p));
-        setTechnicians(list);
-        if (partnerSessionKey && !isLocalSyntheticPartnerSession) {
-          const updated = list.find(
-            (p) => p.uid === partnerSessionKey || p.partnerId === partnerSessionKey
-          );
-          if (updated) {
-            setPartnerSession(updated);
-            try {
-              localStorage.setItem(
-                STORAGE_KEYS.partnerSession,
-                JSON.stringify(stripDataUrlDocs(updated))
-              );
-            } catch {
-              // Ignore storage errors
-            }
-          }
-        }
-      },
-      (err) => {
-        console.error('Firestore technicians listener error (sspart_technicians):', err);
-      }
-    );
-    return () => unsub();
-  }, [isDeliveryPortal, view, isCareAuthenticated, partnerSessionKey, isLocalSyntheticPartnerSession]);
-
-  useEffect(() => {
-    if (!isDeliveryPortal && !(view === 'admin' && isCareAuthenticated)) {
-      return;
-    }
-    const qCaptains = query(
-      collection(db, SERVICE_CAPTAINS_COLLECTION),
-      where('status', 'in', VALID_PARTNER_STATUSES),
-      limit(150)
-    );
-    const unsub = onSnapshot(
-      qCaptains,
-      (snap) => {
-        const list = snap.docs
-          .map((d) => mapServiceCaptainDoc(d))
-          .filter((c): c is ServiceCaptain => Boolean(c));
-        setServiceCaptains(list);
-        if (
-          partnerSessionKey &&
-          !isLocalSyntheticPartnerSession &&
-          (partnerSessionKey.startsWith('cap_') || partnerSessionKey.toUpperCase().startsWith('CAP-'))
-        ) {
-          const updatedCap = list.find(
-            (c) => c.uid === partnerSessionKey || c.captainId === partnerSessionKey
-          );
-          if (updatedCap) {
-            const converted = serviceCaptainToPartnerProfile(updatedCap);
-            setPartnerSession(converted);
-            try {
-              localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(converted));
-            } catch {
-              // Ignore storage errors
-            }
-          }
-        }
-      },
-      (err) => {
-        console.error('Firestore service_captains listener error:', err);
-      }
-    );
-    return () => unsub();
-  }, [isDeliveryPortal, view, isCareAuthenticated, partnerSessionKey, isLocalSyntheticPartnerSession]);
-
-  useEffect(() => {
-    const qDispatches = query(
-      collection(db, SSPART_COURIER_DISPATCH_COLLECTION),
-      where('status', 'in', VALID_BOOKING_STATUSES),
-      limit(250)
-    );
-    const unsub = onSnapshot(
-      qDispatches,
-      (snap) => {
-        const mapped = snap.docs
-          .map((d) => mapDispatchDoc(d))
-          .filter(
-            (d): d is CourierDispatch =>
-              Boolean(d && typeof d === 'object') && (d?.bookingEpoch ?? 0) >= BOOKING_EPOCH
-          )
-          .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
-        setDispatches(mapped);
-      },
-      (err) => {
-        console.error('Firestore dispatches listener error (sspart_courier_dispatch):', err);
-      }
-    );
-    return () => unsub();
-  }, []);
 
   const partnerSessionUid = partnerSession?.uid;
   const partnerSessionIdCode = partnerSession?.partnerId;
@@ -820,46 +633,448 @@ export function App() {
   const partnerSessionRole = partnerSession?.role;
   const partnerSessionArea = partnerSession?.area;
 
-  useEffect(() => {
-    if (!isDeliveryPortal || !partnerSessionUid || partnerSessionStatus !== 'approved') {
-      setLivePendingBookingsDispatches([]);
-      setLiveMyLegacyDispatches([]);
-      setBookingsListenerError(null);
-      return;
-    }
-    const qPendingBookings = query(
-      collection(db, BOOKINGS_COLLECTION),
-      where('status', 'in', ['pending', 'available', 'searching_rider']),
-      limit(200)
-    );
-    const unsubPending = onSnapshot(
-      qPendingBookings,
-      (snap) => {
-        setBookingsListenerError(null);
+  const fetchBookings = useCallback(
+    async (forceRefresh = false, statusFilter: BookingStatusFilter = 'all') => {
+      const cacheKey = CACHE_KEYS.bookings(statusFilter);
+      if (inFlightFetchesRef.current.has(cacheKey)) return;
+
+      if (!forceRefresh) {
+        const hit = readCache<Booking[]>(cacheKey);
+        if (hit) {
+          setBookings(hit.data);
+          setLastBookingsUpdatedMs(hit.savedAt);
+          setLastAdminUpdatedMs((prev) => prev ?? hit.savedAt);
+          fetchedKeysRef.current.add(cacheKey);
+          return;
+        }
+        if (fetchedKeysRef.current.has(cacheKey)) return;
+      }
+
+      inFlightFetchesRef.current.add(cacheKey);
+      try {
+        const allowedStatuses =
+          statusFilter === 'all'
+            ? VALID_BOOKING_STATUSES
+            : getBookingStatusQueryValues(statusFilter);
+        const qBookings = query(
+          collection(db, SSPART_BOOKINGS_COLLECTION),
+          where('status', 'in', allowedStatuses),
+          limit(FIRESTORE_PAGE_LIMIT)
+        );
+        const snap = await getDocs(qBookings);
         const mapped = snap.docs
+          .map((d) => mapBookingDoc(d))
+          .filter(
+            (b): b is Booking =>
+              Boolean(b && typeof b === 'object') && (b?.bookingEpoch ?? 0) >= BOOKING_EPOCH
+          )
+          .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
+        setBookings(mapped);
+        const savedAt = writeCache(cacheKey, mapped);
+        setLastBookingsUpdatedMs(savedAt);
+        setLastAdminUpdatedMs(savedAt);
+        fetchedKeysRef.current.add(cacheKey);
+        firstBookingsLoadRef.current = false;
+      } catch (err) {
+        console.error('Firestore bookings getDocs error (sspart_bookings):', err);
+      } finally {
+        inFlightFetchesRef.current.delete(cacheKey);
+      }
+    },
+    []
+  );
+
+  const fetchLegacyBookings = useCallback(
+    async (forceRefresh = false, statusFilter: BookingStatusFilter = 'all') => {
+      const cacheKey = CACHE_KEYS.legacyBookings(statusFilter);
+      if (inFlightFetchesRef.current.has(cacheKey)) return;
+
+      if (!forceRefresh) {
+        const hit = readCache<Booking[]>(cacheKey);
+        if (hit) {
+          setLegacyBookings(hit.data);
+          fetchedKeysRef.current.add(cacheKey);
+          return;
+        }
+        if (fetchedKeysRef.current.has(cacheKey)) return;
+      }
+
+      inFlightFetchesRef.current.add(cacheKey);
+      try {
+        const allowedStatuses =
+          statusFilter === 'all'
+            ? VALID_BOOKING_STATUSES
+            : getBookingStatusQueryValues(statusFilter);
+        const qLegacy = query(
+          collection(db, BOOKINGS_COLLECTION),
+          where('status', 'in', allowedStatuses),
+          limit(FIRESTORE_PAGE_LIMIT)
+        );
+        const snap = await getDocs(qLegacy);
+        const mapped = snap.docs
+          .map((d) => mapBookingDoc(d))
+          .filter(
+            (b): b is Booking =>
+              Boolean(b && typeof b === 'object') && (b?.bookingEpoch ?? 0) >= BOOKING_EPOCH
+          )
+          .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
+        setLegacyBookings(mapped);
+        writeCache(cacheKey, mapped);
+        fetchedKeysRef.current.add(cacheKey);
+      } catch (err) {
+        console.error('Firestore bookings getDocs error (bookings):', err);
+      } finally {
+        inFlightFetchesRef.current.delete(cacheKey);
+      }
+    },
+    []
+  );
+
+  const fetchDispatches = useCallback(async (forceRefresh = false) => {
+    const cacheKey = CACHE_KEYS.dispatches();
+    if (inFlightFetchesRef.current.has(cacheKey)) return;
+
+    if (!forceRefresh) {
+      const hit = readCache<CourierDispatch[]>(cacheKey);
+      if (hit) {
+        setDispatches(hit.data);
+        setLastCaptainUpdatedMs((prev) => prev ?? hit.savedAt);
+        fetchedKeysRef.current.add(cacheKey);
+        return;
+      }
+      if (fetchedKeysRef.current.has(cacheKey)) return;
+    }
+
+    inFlightFetchesRef.current.add(cacheKey);
+    try {
+      const qDispatches = query(
+        collection(db, SSPART_COURIER_DISPATCH_COLLECTION),
+        where('status', 'in', VALID_BOOKING_STATUSES),
+        limit(FIRESTORE_PAGE_LIMIT)
+      );
+      const snap = await getDocs(qDispatches);
+      const mapped = snap.docs
+        .map((d) => mapDispatchDoc(d))
+        .filter(
+          (d): d is CourierDispatch =>
+            Boolean(d && typeof d === 'object') && (d?.bookingEpoch ?? 0) >= BOOKING_EPOCH
+        )
+        .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
+      setDispatches(mapped);
+      const savedAt = writeCache(cacheKey, mapped);
+      setLastCaptainUpdatedMs(savedAt);
+      fetchedKeysRef.current.add(cacheKey);
+    } catch (err) {
+      console.error('Firestore dispatches getDocs error (sspart_courier_dispatch):', err);
+    } finally {
+      inFlightFetchesRef.current.delete(cacheKey);
+    }
+  }, []);
+
+  const fetchPartners = useCallback(
+    async (forceRefresh = false, statusFilter: DriverStatusFilter = 'all') => {
+      const cacheKey = CACHE_KEYS.partners(statusFilter);
+      if (inFlightFetchesRef.current.has(cacheKey)) return;
+
+      if (!forceRefresh) {
+        const hit = readCache<PartnerProfile[]>(cacheKey);
+        if (hit) {
+          setPartners(hit.data);
+          setLastAdminUpdatedMs((prev) => prev ?? hit.savedAt);
+          fetchedKeysRef.current.add(cacheKey);
+          return;
+        }
+        if (fetchedKeysRef.current.has(cacheKey)) return;
+      }
+
+      inFlightFetchesRef.current.add(cacheKey);
+      try {
+        const statuses =
+          statusFilter === 'all'
+            ? VALID_PARTNER_STATUSES
+            : getDriverStatusQueryValues(statusFilter);
+        const qPartners = query(
+          collection(db, SSPART_PARTNERS_COLLECTION),
+          where('status', 'in', statuses),
+          limit(FIRESTORE_PAGE_LIMIT)
+        );
+        const snap = await getDocs(qPartners);
+        const list = snap.docs
+          .map((d) => mapPartnerDoc(d, 'partner'))
+          .filter((p): p is PartnerProfile => Boolean(p));
+        setPartners(list);
+        const savedAt = writeCache(cacheKey, list);
+        setLastAdminUpdatedMs(savedAt);
+        fetchedKeysRef.current.add(cacheKey);
+      } catch (err) {
+        console.error('Firestore partners getDocs error (sspart_partners):', err);
+      } finally {
+        inFlightFetchesRef.current.delete(cacheKey);
+      }
+    },
+    []
+  );
+
+  const fetchTechnicians = useCallback(
+    async (forceRefresh = false, statusFilter: DriverStatusFilter = 'all') => {
+      const cacheKey = CACHE_KEYS.technicians(statusFilter);
+      if (inFlightFetchesRef.current.has(cacheKey)) return;
+
+      if (!forceRefresh) {
+        const hit = readCache<PartnerProfile[]>(cacheKey);
+        if (hit) {
+          setTechnicians(hit.data);
+          fetchedKeysRef.current.add(cacheKey);
+          return;
+        }
+        if (fetchedKeysRef.current.has(cacheKey)) return;
+      }
+
+      inFlightFetchesRef.current.add(cacheKey);
+      try {
+        const statuses =
+          statusFilter === 'all'
+            ? VALID_PARTNER_STATUSES
+            : getDriverStatusQueryValues(statusFilter);
+        const qTechs = query(
+          collection(db, SSPART_TECHNICIANS_COLLECTION),
+          where('status', 'in', statuses),
+          limit(FIRESTORE_PAGE_LIMIT)
+        );
+        const snap = await getDocs(qTechs);
+        const list = snap.docs
+          .map((d) => mapPartnerDoc(d, 'technician'))
+          .filter((p): p is PartnerProfile => Boolean(p));
+        setTechnicians(list);
+        writeCache(cacheKey, list);
+        fetchedKeysRef.current.add(cacheKey);
+      } catch (err) {
+        console.error('Firestore technicians getDocs error (sspart_technicians):', err);
+      } finally {
+        inFlightFetchesRef.current.delete(cacheKey);
+      }
+    },
+    []
+  );
+
+  const fetchServiceCaptains = useCallback(
+    async (forceRefresh = false, statusFilter: DriverStatusFilter = 'all') => {
+      const cacheKey = CACHE_KEYS.captains(statusFilter);
+      if (inFlightFetchesRef.current.has(cacheKey)) return;
+
+      if (!forceRefresh) {
+        const hit = readCache<ServiceCaptain[]>(cacheKey);
+        if (hit) {
+          setServiceCaptains(hit.data);
+          fetchedKeysRef.current.add(cacheKey);
+          return;
+        }
+        if (fetchedKeysRef.current.has(cacheKey)) return;
+      }
+
+      inFlightFetchesRef.current.add(cacheKey);
+      try {
+        const statuses =
+          statusFilter === 'all'
+            ? VALID_PARTNER_STATUSES
+            : getDriverStatusQueryValues(statusFilter);
+        const qCaptains = query(
+          collection(db, SERVICE_CAPTAINS_COLLECTION),
+          where('status', 'in', statuses),
+          limit(FIRESTORE_PAGE_LIMIT)
+        );
+        const snap = await getDocs(qCaptains);
+        const list = snap.docs
+          .map((d) => mapServiceCaptainDoc(d))
+          .filter((c): c is ServiceCaptain => Boolean(c));
+        setServiceCaptains(list);
+        writeCache(cacheKey, list);
+        fetchedKeysRef.current.add(cacheKey);
+      } catch (err) {
+        console.error('Firestore service_captains getDocs error:', err);
+      } finally {
+        inFlightFetchesRef.current.delete(cacheKey);
+      }
+    },
+    []
+  );
+
+  const fetchDrivers = useCallback(
+    async (forceRefresh = false, statusFilter: DriverStatusFilter = 'all') => {
+      const cacheKey = CACHE_KEYS.drivers(statusFilter);
+      if (inFlightFetchesRef.current.has(cacheKey)) return;
+
+      if (!forceRefresh) {
+        const hit = readCache<PartnerProfile[]>(cacheKey);
+        if (hit) {
+          setDriversError(null);
+          setDrivers(hit.data);
+          setLastAdminUpdatedMs((prev) => prev ?? hit.savedAt);
+          fetchedKeysRef.current.add(cacheKey);
+          return;
+        }
+        if (fetchedKeysRef.current.has(cacheKey)) return;
+      }
+
+      inFlightFetchesRef.current.add(cacheKey);
+      try {
+        setDriversError(null);
+        const qDrivers =
+          statusFilter === 'all'
+            ? query(
+                collection(db, DRIVERS_COLLECTION),
+                orderBy('createdAt', 'desc'),
+                limit(FIRESTORE_PAGE_LIMIT)
+              )
+            : query(
+                collection(db, DRIVERS_COLLECTION),
+                where('status', 'in', getDriverStatusQueryValues(statusFilter)),
+                limit(FIRESTORE_PAGE_LIMIT)
+              );
+        const snap = await getDocs(qDrivers);
+        const list = snap.docs
+          .map((d) => mapDriverDoc(d))
+          .filter((p): p is PartnerProfile => Boolean(p))
+          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+        setDrivers(list);
+        const savedAt = writeCache(cacheKey, list);
+        setLastAdminUpdatedMs(savedAt);
+        fetchedKeysRef.current.add(cacheKey);
+      } catch (err) {
+        console.error('Firestore drivers getDocs error (drivers):', err);
+        setDriversError(
+          err instanceof Error && err.message
+            ? err.message
+            : 'Could not load drivers list.'
+        );
+      } finally {
+        inFlightFetchesRef.current.delete(cacheKey);
+      }
+    },
+    []
+  );
+
+  const fetchCustomers = useCallback(async (forceRefresh = false) => {
+    const cacheKey = CACHE_KEYS.customers();
+    if (inFlightFetchesRef.current.has(cacheKey)) return;
+
+    if (!forceRefresh) {
+      const hit = readCache<CustomerRecord[]>(cacheKey);
+      if (hit) {
+        setCustomersError(null);
+        setCustomers(hit.data);
+        setLastAdminUpdatedMs((prev) => prev ?? hit.savedAt);
+        fetchedKeysRef.current.add(cacheKey);
+        return;
+      }
+      if (fetchedKeysRef.current.has(cacheKey)) return;
+    }
+
+    inFlightFetchesRef.current.add(cacheKey);
+    try {
+      setCustomersError(null);
+      const qCustomers = query(
+        collection(db, CUSTOMERS_COLLECTION),
+        limit(FIRESTORE_PAGE_LIMIT)
+      );
+      const snap = await getDocs(qCustomers);
+      const list = snap.docs
+        .map((d) => mapCustomerDoc(d))
+        .filter((c): c is CustomerRecord => Boolean(c))
+        .sort(
+          (a, b) =>
+            (b.createdAtMs ?? b.lastActiveMs ?? 0) - (a.createdAtMs ?? a.lastActiveMs ?? 0)
+        );
+      setCustomers(list);
+      const savedAt = writeCache(cacheKey, list);
+      setLastAdminUpdatedMs(savedAt);
+      fetchedKeysRef.current.add(cacheKey);
+    } catch (err) {
+      console.error('Firestore customers directory getDocs error:', err);
+      setCustomers([]);
+      setCustomersError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Could not load customer records.'
+      );
+    } finally {
+      inFlightFetchesRef.current.delete(cacheKey);
+    }
+  }, []);
+
+  const fetchPartnerLiveDispatches = useCallback(
+    async (forceRefresh = false) => {
+      if (!partnerSessionUid || partnerSessionStatus !== 'approved') {
+        setLivePendingBookingsDispatches([]);
+        setLiveMyLegacyDispatches([]);
+        setBookingsListenerError(null);
+        return;
+      }
+      const pendingKey = CACHE_KEYS.partnerLivePending();
+      const mineKey = CACHE_KEYS.partnerLiveMine(partnerSessionUid);
+      if (inFlightFetchesRef.current.has(pendingKey) || inFlightFetchesRef.current.has(mineKey)) {
+        return;
+      }
+
+      const pendingCache = !forceRefresh ? readCache<CourierDispatch[]>(pendingKey) : null;
+      const mineCache = !forceRefresh ? readCache<CourierDispatch[]>(mineKey) : null;
+
+      if (!forceRefresh && pendingCache && mineCache) {
+        pendingCache.data.forEach((item) => {
+          const id = item.bookingId || item.docId || String(item.orderNumber);
+          if (id) alertedPendingIdsRef.current.add(id);
+        });
+        livePendingBookingsRef.current = pendingCache.data;
+        setLivePendingBookingsDispatches(pendingCache.data);
+        setLiveMyLegacyDispatches(mineCache.data);
+        setLastCaptainUpdatedMs(Math.max(pendingCache.savedAt, mineCache.savedAt));
+        setBookingsListenerError(null);
+        fetchedKeysRef.current.add(pendingKey);
+        fetchedKeysRef.current.add(mineKey);
+        return;
+      }
+      if (
+        !forceRefresh &&
+        fetchedKeysRef.current.has(pendingKey) &&
+        fetchedKeysRef.current.has(mineKey)
+      ) {
+        return;
+      }
+
+      inFlightFetchesRef.current.add(pendingKey);
+      inFlightFetchesRef.current.add(mineKey);
+      try {
+        setBookingsListenerError(null);
+        const [pendingSnap, mineSnap] = await Promise.all([
+          getDocs(
+            query(
+              collection(db, BOOKINGS_COLLECTION),
+              where('status', 'in', ['pending', 'available', 'searching_rider']),
+              limit(FIRESTORE_PAGE_LIMIT)
+            )
+          ),
+          getDocs(
+            query(
+              collection(db, BOOKINGS_COLLECTION),
+              where('status', 'in', [
+                'accepted',
+                'picked_up',
+                'out_for_delivery',
+                'delivered',
+                'completed',
+              ]),
+              limit(FIRESTORE_PAGE_LIMIT)
+            )
+          ),
+        ]);
+        const pendingMapped = pendingSnap.docs
           .map((d) => mapDispatchDoc(d))
           .filter(
             (d): d is CourierDispatch =>
               Boolean(d && typeof d === 'object') && (d?.bookingEpoch ?? 0) >= BOOKING_EPOCH
           )
           .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
-        setLivePendingBookingsDispatches(mapped);
-      },
-      (err) => {
-        console.error('Delivery Boy live bookings listener error (bookings pending):', err);
-        setBookingsListenerError(t.partnerSyncWarningToast);
-      }
-    );
-
-    const qMyBookings = query(
-      collection(db, BOOKINGS_COLLECTION),
-      where('status', 'in', ['accepted', 'picked_up', 'out_for_delivery', 'delivered', 'completed']),
-      limit(200)
-    );
-    const unsubMine = onSnapshot(
-      qMyBookings,
-      (snap) => {
-        const mapped = snap.docs
+        const mineMapped = mineSnap.docs
           .map((d) => mapDispatchDoc(d))
           .filter(
             (d): d is CourierDispatch =>
@@ -869,25 +1084,199 @@ export function App() {
                 Boolean(partnerSessionIdCode && d?.acceptedByPartnerId === partnerSessionIdCode))
           )
           .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
-        setLiveMyLegacyDispatches(mapped);
-      },
-      (err) => {
-        console.error('Delivery Boy live bookings listener error (bookings mine):', err);
-      }
-    );
 
-    return () => {
-      unsubPending();
-      unsubMine();
-    };
+        pendingMapped.forEach((item) => {
+          const id = item.bookingId || item.docId || String(item.orderNumber);
+          if (id) alertedPendingIdsRef.current.add(id);
+        });
+        livePendingBookingsRef.current = pendingMapped;
+        setLivePendingBookingsDispatches(pendingMapped);
+        setLiveMyLegacyDispatches(mineMapped);
+        const t1 = writeCache(pendingKey, pendingMapped);
+        writeCache(mineKey, mineMapped, t1);
+        setLastCaptainUpdatedMs(t1);
+        fetchedKeysRef.current.add(pendingKey);
+        fetchedKeysRef.current.add(mineKey);
+      } catch (err) {
+        console.error('Delivery Boy bookings getDocs error:', err);
+        setBookingsListenerError(t.partnerSyncWarningToast);
+      } finally {
+        inFlightFetchesRef.current.delete(pendingKey);
+        inFlightFetchesRef.current.delete(mineKey);
+      }
+    },
+    [partnerSessionUid, partnerSessionIdCode, partnerSessionStatus, t.partnerSyncWarningToast]
+  );
+
+  // Refresh the logged-in Captain's own single record (1 read, cached 10 min) instead of fetching all 150 captains
+  const refreshOwnPartnerSessionDoc = useCallback(async () => {
+    if (!isDeliveryPortal || !partnerSessionDocId || isLocalSyntheticPartnerSession) return;
+    const key = `own_session_${partnerSessionDocId}`;
+    if (inFlightFetchesRef.current.has(key) || fetchedKeysRef.current.has(key)) return;
+    inFlightFetchesRef.current.add(key);
+    try {
+      const isCaptainSession =
+        partnerSessionUid?.startsWith('cap_') ||
+        (partnerSessionIdCode ?? '').toUpperCase().startsWith('CAP-');
+      const targetCol = isCaptainSession
+        ? SERVICE_CAPTAINS_COLLECTION
+        : partnerSessionRole === 'technician' ||
+            (partnerSessionIdCode ?? '').toUpperCase().startsWith('TECH-')
+          ? SSPART_TECHNICIANS_COLLECTION
+          : SSPART_PARTNERS_COLLECTION;
+      const snap = await getDoc(doc(db, targetCol, partnerSessionDocId));
+      if (snap.exists()) {
+        const updated = isCaptainSession
+          ? (() => {
+              const cap = mapServiceCaptainDoc(snap as never);
+              return cap ? serviceCaptainToPartnerProfile(cap) : null;
+            })()
+          : mapPartnerDoc(
+              snap as never,
+              targetCol === SSPART_TECHNICIANS_COLLECTION ? 'technician' : 'partner'
+            );
+        if (updated) {
+          setPartnerSession(updated);
+          try {
+            localStorage.setItem(
+              STORAGE_KEYS.partnerSession,
+              JSON.stringify(stripDataUrlDocs(updated))
+            );
+          } catch {
+            // Ignore storage errors
+          }
+        }
+      }
+      fetchedKeysRef.current.add(key);
+    } catch {
+      // Ignore transient read errors
+    } finally {
+      inFlightFetchesRef.current.delete(key);
+    }
   }, [
     isDeliveryPortal,
+    isLocalSyntheticPartnerSession,
+    partnerSessionDocId,
     partnerSessionUid,
     partnerSessionIdCode,
-    partnerSessionStatus,
-    t.partnerSyncWarningToast,
+    partnerSessionRole,
   ]);
 
+  const handleRefreshCustomerBookings = useCallback(async () => {
+    if (isRefreshingBookings) return;
+    setIsRefreshingBookings(true);
+    try {
+      await Promise.all([fetchBookings(true, 'all'), fetchLegacyBookings(true, 'all')]);
+      showToast(lang === 'te' ? 'ఆర్డర్లు అప్‌డేట్ అయ్యాయి.' : 'Orders refreshed.');
+    } finally {
+      setIsRefreshingBookings(false);
+    }
+  }, [fetchBookings, fetchLegacyBookings, isRefreshingBookings, lang, showToast]);
+
+  const handleRefreshCaptainData = useCallback(async () => {
+    if (isRefreshingCaptain) return;
+    setIsRefreshingCaptain(true);
+    try {
+      if (partnerSessionDocId) {
+        fetchedKeysRef.current.delete(`own_session_${partnerSessionDocId}`);
+      }
+      await Promise.all([
+        fetchPartnerLiveDispatches(true),
+        fetchDispatches(true),
+        refreshOwnPartnerSessionDoc(),
+      ]);
+      showToast(lang === 'te' ? 'కొత్త బుకింగ్స్ లోడ్ అయ్యాయి.' : 'Jobs refreshed.');
+    } finally {
+      setIsRefreshingCaptain(false);
+    }
+  }, [
+    fetchDispatches,
+    fetchPartnerLiveDispatches,
+    isRefreshingCaptain,
+    lang,
+    partnerSessionDocId,
+    refreshOwnPartnerSessionDoc,
+    showToast,
+  ]);
+
+  const handleRefreshAdminData = useCallback(
+    async (scope: 'all' | 'drivers' | 'orders' | 'customers' = 'all') => {
+      if (isRefreshingAdmin) return;
+      setIsRefreshingAdmin(true);
+      try {
+        const tasks: Promise<void>[] = [];
+        if (scope === 'all' || scope === 'orders') {
+          tasks.push(fetchBookings(true, adminBookingStatusFilter));
+          tasks.push(fetchLegacyBookings(true, adminBookingStatusFilter));
+        }
+        if (scope === 'all' || scope === 'drivers') {
+          tasks.push(fetchDrivers(true, adminDriverStatusFilter));
+          tasks.push(fetchPartners(true, adminDriverStatusFilter));
+          tasks.push(fetchTechnicians(true, adminDriverStatusFilter));
+          tasks.push(fetchServiceCaptains(true, adminDriverStatusFilter));
+        }
+        if (scope === 'all' || scope === 'customers') {
+          tasks.push(fetchCustomers(true));
+        }
+        await Promise.all(tasks);
+        showToast(lang === 'te' ? 'డేటా రీఫ్రెష్ అయ్యింది.' : 'Admin data refreshed.');
+      } finally {
+        setIsRefreshingAdmin(false);
+      }
+    },
+    [
+      adminBookingStatusFilter,
+      adminDriverStatusFilter,
+      fetchBookings,
+      fetchCustomers,
+      fetchDrivers,
+      fetchLegacyBookings,
+      fetchPartners,
+      fetchServiceCaptains,
+      fetchTechnicians,
+      isRefreshingAdmin,
+      lang,
+      showToast,
+    ]
+  );
+
+  const handleAdminDriverStatusChange = useCallback(
+    (status: DriverStatusFilter) => {
+      setAdminDriverStatusFilter(status);
+      if (view === 'admin' && isCareAuthenticated && isAdminFirebaseVerified) {
+        void Promise.all([
+          fetchDrivers(false, status),
+          fetchPartners(false, status),
+          fetchTechnicians(false, status),
+          fetchServiceCaptains(false, status),
+        ]);
+      }
+    },
+    [
+      fetchDrivers,
+      fetchPartners,
+      fetchServiceCaptains,
+      fetchTechnicians,
+      isAdminFirebaseVerified,
+      isCareAuthenticated,
+      view,
+    ]
+  );
+
+  const handleAdminBookingStatusChange = useCallback(
+    (status: BookingStatusFilter) => {
+      setAdminBookingStatusFilter(status);
+      if (view === 'admin' && isCareAuthenticated && isAdminFirebaseVerified) {
+        void Promise.all([
+          fetchBookings(false, status),
+          fetchLegacyBookings(false, status),
+        ]);
+      }
+    },
+    [fetchBookings, fetchLegacyBookings, isAdminFirebaseVerified, isCareAuthenticated, view]
+  );
+
+  // Firebase Auth state listener (zero Firestore reads)
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, (user) => {
       const verified = isVerifiedAdminFirebaseUser(user);
@@ -902,68 +1291,185 @@ export function App() {
     return () => unsubAuth();
   }, []);
 
+  // Load ONLY cached bookings for Customer Orders / Profile view (getDocs if cache expired)
+  useEffect(() => {
+    if (isDeliveryPortal) return;
+    if (view === 'my-bookings' || view === 'profile') {
+      void fetchBookings(false, 'all');
+      void fetchLegacyBookings(false, 'all');
+    }
+  }, [isDeliveryPortal, view, fetchBookings, fetchLegacyBookings]);
+
+  // Load ONLY Captain live dispatches & own session doc when inside Captain Portal
+  useEffect(() => {
+    if (!isDeliveryPortal) return;
+    void refreshOwnPartnerSessionDoc();
+    if (partnerSessionUid && partnerSessionStatus === 'approved') {
+      void fetchPartnerLiveDispatches(false);
+      void fetchDispatches(false);
+    } else {
+      setLivePendingBookingsDispatches([]);
+      setLiveMyLegacyDispatches([]);
+      setBookingsListenerError(null);
+    }
+  }, [
+    isDeliveryPortal,
+    partnerSessionUid,
+    partnerSessionStatus,
+    fetchPartnerLiveDispatches,
+    fetchDispatches,
+    refreshOwnPartnerSessionDoc,
+  ]);
+
+  // Keep latest live pending list in a ref for safe merging inside smart poll
+  useEffect(() => {
+    livePendingBookingsRef.current = livePendingBookingsDispatches;
+  }, [livePendingBookingsDispatches]);
+
+  // Lightweight smart poll every 20s ONLY while Captain is ONLINE, in Captain view, and tab is visible.
+  // Stops immediately when OFFLINE or tab is hidden (Spark Free friendly: where('status','==','pending') + limit(5)).
+  useEffect(() => {
+    const isCaptainActiveAndOnline =
+      isDeliveryPortal &&
+      Boolean(partnerSessionUid) &&
+      partnerSessionStatus === 'approved' &&
+      partnerSessionIsOnline !== false;
+
+    if (!isCaptainActiveAndOnline) {
+      return;
+    }
+
+    let cancelled = false;
+    let pollTimerId: number | null = null;
+
+    const stopPolling = () => {
+      if (pollTimerId !== null) {
+        window.clearInterval(pollTimerId);
+        pollTimerId = null;
+      }
+    };
+
+    const pollPendingBookings = async () => {
+      if (cancelled || document.visibilityState === 'hidden' || isPollingPendingRef.current) {
+        return;
+      }
+      isPollingPendingRef.current = true;
+      try {
+        const snap = await getDocs(
+          query(
+            collection(db, BOOKINGS_COLLECTION),
+            where('status', '==', 'pending'),
+            limit(5)
+          )
+        );
+        if (cancelled) return;
+
+        const mapped = snap.docs
+          .map((d) => mapDispatchDoc(d))
+          .filter(
+            (d): d is CourierDispatch =>
+              Boolean(d && typeof d === 'object') && (d?.bookingEpoch ?? 0) >= BOOKING_EPOCH
+          )
+          .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
+
+        const newlyArrived = mapped.filter((item) => {
+          const id = item.bookingId || item.docId || String(item.orderNumber);
+          return Boolean(id) && !alertedPendingIdsRef.current.has(id);
+        });
+
+        if (newlyArrived.length > 0) {
+          for (const item of newlyArrived) {
+            const id = item.bookingId || item.docId || String(item.orderNumber);
+            if (id) alertedPendingIdsRef.current.add(id);
+          }
+
+          const byId = new Map<string, CourierDispatch>();
+          for (const item of newlyArrived) {
+            const id = item.bookingId || item.docId || String(item.orderNumber);
+            if (id) byId.set(id, item);
+          }
+          for (const item of livePendingBookingsRef.current) {
+            const id = item.bookingId || item.docId || String(item.orderNumber);
+            if (id && !byId.has(id)) {
+              byId.set(id, item);
+            }
+          }
+          const merged = Array.from(byId.values()).sort(
+            (a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0)
+          );
+
+          livePendingBookingsRef.current = merged;
+          setLivePendingBookingsDispatches(merged);
+          const updatedAt = writeCache(CACHE_KEYS.partnerLivePending(), merged);
+          setLastCaptainUpdatedMs(updatedAt);
+          // Immediate haptic alert; PartnerPortalView's incomingAlertItem effect triggers
+          // ringtone, browser notification, and full-screen Accept/Skip popup.
+          triggerAlertVibration([300, 120, 300, 120, 450]);
+        }
+      } catch (err) {
+        console.warn('Captain 20s pending poll skipped:', err);
+      } finally {
+        isPollingPendingRef.current = false;
+      }
+    };
+
+    const startPolling = () => {
+      stopPolling();
+      if (cancelled || document.visibilityState === 'hidden') return;
+      pollTimerId = window.setInterval(() => {
+        void pollPendingBookings();
+      }, 20_000);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        stopPolling();
+      } else if (document.visibilityState === 'visible') {
+        void pollPendingBookings();
+        startPolling();
+      }
+    };
+
+    if (document.visibilityState === 'visible') {
+      startPolling();
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      cancelled = true;
+      stopPolling();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [isDeliveryPortal, partnerSessionUid, partnerSessionStatus, partnerSessionIsOnline]);
+
+  // Load Admin Panel collections ONLY when verified Admin Panel is open (limit 25 + 10-min cache)
   useEffect(() => {
     if (!isCareAuthenticated || view !== 'admin' || !isAdminFirebaseVerified) {
       setCustomersError(null);
-      return;
-    }
-    const qCustomers = query(
-      collection(db, CUSTOMERS_COLLECTION),
-      limit(500)
-    );
-    const unsub = onSnapshot(
-      qCustomers,
-      (snap) => {
-        setCustomersError(null);
-        const list = snap.docs
-          .map((d) => mapCustomerDoc(d))
-          .filter((c): c is CustomerRecord => Boolean(c))
-          .sort((a, b) => (b.createdAtMs ?? b.lastActiveMs ?? 0) - (a.createdAtMs ?? a.lastActiveMs ?? 0));
-        setCustomers(list);
-      },
-      (err) => {
-        console.error('Firestore customers directory listener error:', err);
-        setCustomers([]);
-        setCustomersError(
-          err instanceof Error && err.message
-            ? err.message
-            : 'Could not load customer records.'
-        );
-      }
-    );
-    return () => unsub();
-  }, [isCareAuthenticated, view, isAdminFirebaseVerified]);
-
-  useEffect(() => {
-    if (!isCareAuthenticated || view !== 'admin' || !isAdminFirebaseVerified) {
       setDriversError(null);
       return;
     }
-    const qDrivers = query(
-      collection(db, DRIVERS_COLLECTION),
-      orderBy('createdAt', 'desc'),
-      limit(150)
-    );
-    const unsub = onSnapshot(
-      qDrivers,
-      (snap) => {
-        setDriversError(null);
-        const list = snap.docs
-          .map((d) => mapDriverDoc(d))
-          .filter((p): p is PartnerProfile => Boolean(p));
-        setDrivers(list);
-      },
-      (err) => {
-        console.error('Firestore drivers listener error (drivers):', err);
-        setDriversError(
-          err instanceof Error && err.message
-            ? err.message
-            : 'Could not load drivers list.'
-        );
-      }
-    );
-    return () => unsub();
-  }, [isCareAuthenticated, view, isAdminFirebaseVerified]);
+    void fetchBookings(false, adminBookingStatusFilter);
+    void fetchLegacyBookings(false, adminBookingStatusFilter);
+    void fetchDrivers(false, adminDriverStatusFilter);
+    void fetchPartners(false, adminDriverStatusFilter);
+    void fetchTechnicians(false, adminDriverStatusFilter);
+    void fetchServiceCaptains(false, adminDriverStatusFilter);
+    void fetchCustomers(false);
+  }, [
+    isCareAuthenticated,
+    isAdminFirebaseVerified,
+    view,
+    adminBookingStatusFilter,
+    adminDriverStatusFilter,
+    fetchBookings,
+    fetchLegacyBookings,
+    fetchDrivers,
+    fetchPartners,
+    fetchTechnicians,
+    fetchServiceCaptains,
+    fetchCustomers,
+  ]);
 
   useEffect(() => {
     if (!isDeliveryPortal || !partnerSessionDocId || partnerSessionStatus !== 'approved' || partnerSessionIsOnline === false) {
@@ -1938,16 +2444,22 @@ export function App() {
       customerName: string;
       pickup: string;
       drop: string;
+      pickupLat?: number;
+      pickupLng?: number;
+      dropLat?: number;
+      dropLng?: number;
       goodsCategory: string;
       loadSize: AutoDeliveryLoadSize;
       truckSize?: '10-16 ft' | '16-20 ft';
       helperNeeded: boolean;
+      extraHours?: number;
       scheduleMode: AutoDeliveryScheduleMode;
       scheduledAt?: string;
       senderPhone: string;
       receiverPhone: string;
       distanceKm: number;
       isEstimatedDistance: boolean;
+      routeSource?: 'osrm' | 'haversine' | 'default';
       fareBreakdown: AutoDeliveryFareBreakdown;
       notes?: string;
     }): Promise<{ok: boolean; booking?: Booking; error?: string}> => {
@@ -1988,17 +2500,39 @@ export function App() {
         };
       }
 
-      const pickupCoord = tryResolveLocalityCoord(cleanPickup);
-      const dropCoord = tryResolveLocalityCoord(cleanDrop);
+      const fallbackPickupCoord = tryResolveLocalityCoord(cleanPickup);
+      const fallbackDropCoord = tryResolveLocalityCoord(cleanDrop);
+      const pickupLat =
+        typeof input.pickupLat === 'number' && Number.isFinite(input.pickupLat)
+          ? input.pickupLat
+          : fallbackPickupCoord?.lat;
+      const pickupLng =
+        typeof input.pickupLng === 'number' && Number.isFinite(input.pickupLng)
+          ? input.pickupLng
+          : fallbackPickupCoord?.lng;
+      const dropLat =
+        typeof input.dropLat === 'number' && Number.isFinite(input.dropLat)
+          ? input.dropLat
+          : fallbackDropCoord?.lat;
+      const dropLng =
+        typeof input.dropLng === 'number' && Number.isFinite(input.dropLng)
+          ? input.dropLng
+          : fallbackDropCoord?.lng;
       const distanceKm =
         Number.isFinite(input.distanceKm) && input.distanceKm > 0
-          ? Math.max(1, Math.min(200, Math.round(input.distanceKm * 10) / 10))
+          ? Math.max(1, Math.min(1500, Math.round(input.distanceKm * 10) / 10))
           : AUTO_DELIVERY_DEFAULT_DISTANCE_KM;
+      const extraHours =
+        typeof input.extraHours === 'number' && Number.isFinite(input.extraHours)
+          ? Math.max(0, Math.min(48, Math.round(input.extraHours * 2) / 2))
+          : 0;
       const fareBreakdown = calculateAutoDeliveryFare({
         distanceKm,
         loadSize: input.loadSize,
         helperNeeded: input.helperNeeded,
+        extraHours,
         isEstimatedDistance: input.isEstimatedDistance,
+        routeSource: input.routeSource,
         rateCard,
       });
 
@@ -2020,6 +2554,7 @@ export function App() {
         `Load: ${input.loadSize}`,
         input.truckSize ? `Truck Size: ${input.truckSize}` : '',
         input.helperNeeded ? 'Helper: Yes' : 'Helper: No',
+        extraHours > 0 ? `Wait: ${extraHours}h` : '',
         `Rcv: ${cleanReceiverPhone}`,
         input.notes?.trim() ? input.notes.trim() : '',
       ]
@@ -2043,10 +2578,10 @@ export function App() {
           address: combinedAddress,
           pickupLocality: cleanPickup,
           dropLocality: cleanDrop,
-          pickupLat: pickupCoord?.lat,
-          pickupLng: pickupCoord?.lng,
-          dropLat: dropCoord?.lat,
-          dropLng: dropCoord?.lng,
+          pickupLat,
+          pickupLng,
+          dropLat,
+          dropLng,
           pickupOtp,
           courierMode: 'SpotDelivery' as const,
           distanceKm: fareBreakdown.distanceKm,
@@ -2087,8 +2622,8 @@ export function App() {
           email: nextProfile.email,
           location: cleanPickup,
           pickupAddress: cleanPickup,
-          lat: pickupCoord?.lat,
-          lng: pickupCoord?.lng,
+          lat: pickupLat,
+          lng: pickupLng,
           source: 'booking',
           createdAtLabel,
         });
@@ -2102,8 +2637,8 @@ export function App() {
           ownerUid: clientId,
           serviceId: 'auto_delivery',
           serviceType: 'auto_delivery',
-          serviceTe: 'గూడ్స్ ఆటో ట్రాలీ',
-          serviceEn: 'Goods Auto Trolley',
+          serviceTe: input.loadSize === 'full' ? 'బిగ్ ట్రక్ బుకింగ్' : 'గూడ్స్ ఆటో ట్రాలీ',
+          serviceEn: input.loadSize === 'full' ? 'Big Truck Booking' : 'Goods Auto Trolley',
           customer: cleanCustomerName,
           customerName: cleanCustomerName,
           phone: cleanSenderPhone,
@@ -2115,10 +2650,10 @@ export function App() {
           drop: cleanDrop,
           pickupLocality: cleanPickup,
           dropLocality: cleanDrop,
-          pickupLat: pickupCoord?.lat,
-          pickupLng: pickupCoord?.lng,
-          dropLat: dropCoord?.lat,
-          dropLng: dropCoord?.lng,
+          pickupLat,
+          pickupLng,
+          dropLat,
+          dropLng,
           pickupOtp,
           courierMode: 'SpotDelivery',
           distanceKm: fareBreakdown.distanceKm,
@@ -2377,7 +2912,7 @@ export function App() {
       );
     const targetDocId = docId || matchedBooking?.docId;
     const cleanCancelReason = cancelMeta?.cancellationReason?.trim().slice(0, 400);
-    setBookings((prev) =>
+    const patchBookingStatus = (prev: Booking[]) =>
       prev
         .filter((b): b is Booking => Boolean(b && typeof b === 'object'))
         .map((b) =>
@@ -2393,8 +2928,11 @@ export function App() {
                   : {}),
               }
             : b
-        )
-    );
+        );
+    setBookings(patchBookingStatus);
+    setLegacyBookings(patchBookingStatus);
+    updateCachePrefix<Booking[]>(CACHE_PREFIX.bookings, patchBookingStatus);
+    updateCachePrefix<Booking[]>(CACHE_PREFIX.legacyBookings, patchBookingStatus);
     if (targetDocId) {
       try {
         await commitLifecycleUpdate(targetDocId, undefined, bookingId, {
@@ -2436,7 +2974,7 @@ export function App() {
           updatedAt: serverTimestamp(),
         });
       }
-      setBookings((prev) =>
+      const patchRating = (prev: Booking[]) =>
         prev
           .filter((b): b is Booking => Boolean(b && typeof b === 'object'))
           .map((b) =>
@@ -2449,8 +2987,10 @@ export function App() {
                   ratedAtMs: Date.now(),
                 }
               : b
-          )
-      );
+          );
+      setBookings(patchRating);
+      updateCachePrefix<Booking[]>(CACHE_PREFIX.bookings, patchRating);
+      updateCachePrefix<Booking[]>(CACHE_PREFIX.legacyBookings, patchRating);
       setRatingBooking(null);
       playSoundEffect('success');
       showToast(t.ratingSuccessToast);
@@ -2679,7 +3219,7 @@ export function App() {
       const qExisting = query(
         collection(db, SSPART_PARTNERS_COLLECTION),
         where('status', 'in', VALID_PARTNER_STATUSES),
-        limit(200)
+        limit(FIRESTORE_PAGE_LIMIT)
       );
       const snapExisting = await getDocs(qExisting);
       if (snapExisting.docs.some((d) => d.data().phone === cleanPhone)) {
@@ -2866,7 +3406,7 @@ export function App() {
       const qExisting = query(
         collection(db, SSPART_TECHNICIANS_COLLECTION),
         where('status', 'in', VALID_PARTNER_STATUSES),
-        limit(200)
+        limit(FIRESTORE_PAGE_LIMIT)
       );
       const snapExisting = await getDocs(qExisting);
       if (snapExisting.docs.some((d) => d.data().phone === cleanPhone)) {
@@ -3041,7 +3581,7 @@ export function App() {
           query(
             collection(db, SERVICE_CAPTAINS_COLLECTION),
             where('status', 'in', VALID_PARTNER_STATUSES),
-            limit(200)
+            limit(FIRESTORE_PAGE_LIMIT)
           )
         );
         const list = snap.docs
@@ -3234,14 +3774,14 @@ export function App() {
             query(
               collection(db, SSPART_PARTNERS_COLLECTION),
               where('status', 'in', VALID_PARTNER_STATUSES),
-              limit(200)
+              limit(FIRESTORE_PAGE_LIMIT)
             )
           ),
           getDocs(
             query(
               collection(db, SSPART_TECHNICIANS_COLLECTION),
               where('status', 'in', VALID_PARTNER_STATUSES),
-              limit(200)
+              limit(FIRESTORE_PAGE_LIMIT)
             )
           ),
         ]);
@@ -3351,14 +3891,14 @@ export function App() {
           query(
             collection(db, SSPART_PARTNERS_COLLECTION),
             where('status', 'in', VALID_PARTNER_STATUSES),
-            limit(200)
+            limit(FIRESTORE_PAGE_LIMIT)
           )
         ),
         getDocs(
           query(
             collection(db, SSPART_TECHNICIANS_COLLECTION),
             where('status', 'in', VALID_PARTNER_STATUSES),
-            limit(200)
+            limit(FIRESTORE_PAGE_LIMIT)
           )
         ),
       ]);
@@ -3783,14 +4323,13 @@ export function App() {
         if (!driverDocId) throw err;
       }
     }
-    setDrivers((prev) =>
+    const patchDrivers = (prev: PartnerProfile[]) =>
       prev.map((d) =>
         d.driverDocId === driverDocId || d.uid === uid
           ? {...d, status, updatedAtMs: Date.now()}
           : d
-      )
-    );
-    setPartners((prev) =>
+      );
+    const patchPartners = (prev: PartnerProfile[]) =>
       prev.map((p) =>
         p && typeof p === 'object' && (p?.uid === uid || p?.docId === partnerDocId)
           ? {
@@ -3800,8 +4339,11 @@ export function App() {
               ...(status !== 'approved' ? {isOnline: false} : {}),
             }
           : p
-      )
-    );
+      );
+    setDrivers(patchDrivers);
+    setPartners(patchPartners);
+    updateCachePrefix<PartnerProfile[]>(CACHE_PREFIX.drivers, patchDrivers);
+    updateCachePrefix<PartnerProfile[]>(CACHE_PREFIX.partners, patchPartners);
     showToast(t.partnerStatusUpdatedToast);
   };
 
@@ -3842,6 +4384,8 @@ export function App() {
       );
     setDrivers(patchList);
     setPartners(patchList);
+    updateCachePrefix<PartnerProfile[]>(CACHE_PREFIX.drivers, patchList);
+    updateCachePrefix<PartnerProfile[]>(CACHE_PREFIX.partners, patchList);
     showToast(
       lang === 'te'
         ? `${docKey.toUpperCase()} డాక్యుమెంట్ ${status}గా అప్‌డేట్ అయ్యింది.`
@@ -3916,6 +4460,8 @@ export function App() {
       );
     setDrivers(patchList);
     setPartners(patchList);
+    updateCachePrefix<PartnerProfile[]>(CACHE_PREFIX.drivers, patchList);
+    updateCachePrefix<PartnerProfile[]>(CACHE_PREFIX.partners, patchList);
     showToast(
       lang === 'te' ? 'డ్రైవర్ వివరాలు అప్‌డేట్ అయ్యాయి!' : 'Driver details updated!'
     );
@@ -3933,12 +4479,14 @@ export function App() {
     if (partnerDocId) {
       await deleteDoc(doc(db, SSPART_PARTNERS_COLLECTION, partnerDocId));
     }
-    setDrivers((prev) =>
-      prev.filter((d) => d.driverDocId !== driverDocId && d.uid !== uid)
-    );
-    setPartners((prev) =>
-      prev.filter((p) => p?.uid !== uid && p?.docId !== partnerDocId)
-    );
+    const filterDrivers = (prev: PartnerProfile[]) =>
+      prev.filter((d) => d.driverDocId !== driverDocId && d.uid !== uid);
+    const filterPartners = (prev: PartnerProfile[]) =>
+      prev.filter((p) => p?.uid !== uid && p?.docId !== partnerDocId);
+    setDrivers(filterDrivers);
+    setPartners(filterPartners);
+    updateCachePrefix<PartnerProfile[]>(CACHE_PREFIX.drivers, filterDrivers);
+    updateCachePrefix<PartnerProfile[]>(CACHE_PREFIX.partners, filterPartners);
     showToast(lang === 'te' ? 'డ్రైవర్ రికార్డు డిలీట్ అయ్యింది.' : 'Driver deleted.');
   };
 
@@ -3946,13 +4494,14 @@ export function App() {
     const target = technicians.find(
       (tech) => Boolean(tech && typeof tech === 'object') && (tech?.uid === uid || tech?.docId === uid)
     );
-    setTechnicians((prev) =>
+    const patchTechs = (prev: PartnerProfile[]) =>
       prev.map((tech) =>
         tech && typeof tech === 'object' && (tech?.uid === uid || tech?.docId === uid)
           ? {...tech, status}
           : tech
-      )
-    );
+      );
+    setTechnicians(patchTechs);
+    updateCachePrefix<PartnerProfile[]>(CACHE_PREFIX.technicians, patchTechs);
     if (target?.docId) {
       try {
         await updateDoc(doc(db, SSPART_TECHNICIANS_COLLECTION, target.docId), {
@@ -4099,13 +4648,14 @@ export function App() {
         Boolean(c && typeof c === 'object') &&
         (c.docId === uidOrDocId || c.uid === uidOrDocId)
     );
-    setServiceCaptains((prev) =>
+    const patchCaptains = (prev: ServiceCaptain[]) =>
       prev.map((c) =>
         c && typeof c === 'object' && (c.docId === uidOrDocId || c.uid === uidOrDocId)
           ? {...c, status}
           : c
-      )
-    );
+      );
+    setServiceCaptains(patchCaptains);
+    updateCachePrefix<ServiceCaptain[]>(CACHE_PREFIX.captains, patchCaptains);
     const docId = target?.docId || uidOrDocId;
     if (docId) {
       try {
@@ -4151,11 +4701,11 @@ export function App() {
 
   return (
     <div className="min-h-screen w-full max-w-full min-w-0 overflow-x-clip bg-[#9A3412] bg-gradient-to-b from-[#8A2C0A] via-[#C2410C] to-[#7C2D12] text-orange-50 flex flex-col">
-      {showSplash && (
+      {showSplash && !isCaptainSarathiMode && (
         <FastSplashVideoPopup onFinish={handleWelcomeVideoEnd} />
       )}
 
-      {showCelebration && !showSplash && !showRegistrationChoice && (
+      {showCelebration && !showSplash && !showRegistrationChoice && !isCaptainSarathiMode && (
         <div
           onClick={() => {
             setShowCelebration(false);
@@ -4335,16 +4885,7 @@ export function App() {
               </span>
             </button>
 
-            {isDeliveryPortal ? (
-              <button
-                type="button"
-                onClick={() => setView('customer')}
-                className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border border-amber-300/35 bg-white/10 hover:bg-white/20 text-[11px] sm:text-xs font-bold text-white inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer tap-spring whitespace-nowrap"
-              >
-                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-                <span>{t.backToCustomer}</span>
-              </button>
-            ) : (
+            {isDeliveryPortal ? null : (
               <button
                 type="button"
                 onClick={() => setView(loggedInPhone ? 'profile' : 'login')}
@@ -4388,11 +4929,14 @@ export function App() {
             onToggleDutyStatus={handleToggleDutyStatus}
             onPartnerLogout={handlePartnerLogout}
             onAcceptDispatch={handleAcceptDispatch}
+            onRefreshJobs={handleRefreshCaptainData}
+            isRefreshingJobs={isRefreshingCaptain}
+            lastJobsUpdatedMs={lastCaptainUpdatedMs}
             onPickupDispatch={handlePickupDispatch}
             onOutForDeliveryDispatch={handleOutForDeliveryDispatch}
             onCompleteDispatch={handleCompleteDispatch}
             onCancelDispatch={handleCancelDispatch}
-            onBackToCustomer={() => setView('customer')}
+            onBackToCustomer={isCaptainSarathiMode ? undefined : () => setView('customer')}
             onNotify={showToast}
             authTabRequest={partnerAuthTabRequest}
             testPortalRole={testPortalRole}
@@ -4452,6 +4996,9 @@ export function App() {
                 onExploreServices={() => setView('customer')}
                 onClearTestBookings={() => handleClearTestBookings('orders')}
                 isClearingTestBookings={isClearingTestBookings}
+                onRefresh={handleRefreshCustomerBookings}
+                isRefreshing={isRefreshingBookings}
+                lastUpdatedMs={lastBookingsUpdatedMs}
               />
             )}
 
@@ -4534,6 +5081,12 @@ export function App() {
                     onCopyPhone={handleCopyPhone}
                     onNotify={showToast}
                     onBackToCustomer={() => setView('customer')}
+                    isRefreshing={isRefreshingAdmin}
+                    lastUpdatedMs={lastAdminUpdatedMs}
+                    onRefreshData={handleRefreshAdminData}
+                    onDriverStatusFilterChange={handleAdminDriverStatusChange}
+                    onBookingStatusFilterChange={handleAdminBookingStatusChange}
+                    onCargoRatesSaved={() => refreshConfig(false)}
                   />
                 </AdminOnlyPanelGate>
               ) : (
@@ -4569,6 +5122,7 @@ export function App() {
         </div>
       </main>
 
+      {!isCaptainSarathiMode && (
       <footer className="hidden lg:block border-t border-[#FACC15]/25 bg-[#1B0C05] py-6 px-6">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4 text-xs text-orange-100/85">
           <div className="flex items-center gap-3">
@@ -4610,6 +5164,7 @@ export function App() {
           </div>
         </div>
       </footer>
+      )}
 
       {!isDeliveryPortal && (
         <nav

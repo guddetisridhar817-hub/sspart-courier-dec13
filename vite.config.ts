@@ -23,6 +23,7 @@ export default defineConfig(() => {
           'assets/aistudio/pwa-maskable-512x512_225e0621.png',
           'courier_boy_app.html',
           'firebase-messaging-sw.js',
+          'captain-manifest.json',
         ],
         manifest: {
           id: '/',
@@ -68,6 +69,7 @@ export default defineConfig(() => {
             /^\/__\//,
             /^\/courier_boy_app\.html$/,
             /^\/firebase-messaging-sw\.js$/,
+            /^\/captain-manifest\.json$/,
           ],
           runtimeCaching: [
             {

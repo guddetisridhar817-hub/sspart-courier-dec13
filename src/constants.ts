@@ -565,31 +565,57 @@ export function calculateAutoDeliveryFare(params: {
   distanceKm: number;
   loadSize: 'small' | 'medium' | 'full';
   helperNeeded: boolean;
+  extraHours?: number;
   isEstimatedDistance?: boolean;
+  routeSource?: 'osrm' | 'haversine' | 'default';
   rateCard?: {
-    smallTrolley: {baseFare: number; baseKm: number; perKm: number; extraCharge: number};
-    bigTruck: {baseFare: number; baseKm: number; perKm: number; extraCharge: number};
+    smallTrolley: {
+      baseFare: number;
+      baseKm: number;
+      perKm: number;
+      extraCharge: number;
+      extraPerHour?: number;
+    };
+    bigTruck: {
+      baseFare: number;
+      baseKm: number;
+      perKm: number;
+      extraCharge: number;
+      extraPerHour?: number;
+    };
   };
 }) {
   const safeKm =
     Number.isFinite(params.distanceKm) && params.distanceKm > 0
-      ? Math.max(1, Math.min(200, Math.round(params.distanceKm * 10) / 10))
+      ? Math.max(1, Math.min(1500, Math.round(params.distanceKm * 10) / 10))
       : AUTO_DELIVERY_DEFAULT_DISTANCE_KM;
+  const safeHours =
+    typeof params.extraHours === 'number' && Number.isFinite(params.extraHours)
+      ? Math.max(0, Math.min(48, Math.round(params.extraHours * 2) / 2))
+      : 0;
   const fallbackSmall = {
     baseFare: 150,
     baseKm: AUTO_DELIVERY_INCLUDED_KM,
     perKm: 18,
     extraCharge: 100,
+    extraPerHour: 80,
   };
   const fallbackBig = {
     baseFare: 600,
     baseKm: 5,
     perKm: 35,
     extraCharge: 300,
+    extraPerHour: 150,
   };
   const smallTier = params.rateCard?.smallTrolley ?? fallbackSmall;
   const bigTier = params.rateCard?.bigTruck ?? fallbackBig;
   const activeTier = params.loadSize === 'full' ? bigTier : smallTier;
+  const extraPerHour =
+    typeof activeTier.extraPerHour === 'number' && Number.isFinite(activeTier.extraPerHour)
+      ? activeTier.extraPerHour
+      : params.loadSize === 'full'
+        ? fallbackBig.extraPerHour
+        : fallbackSmall.extraPerHour;
 
   const extraKm =
     safeKm <= activeTier.baseKm
@@ -598,10 +624,13 @@ export function calculateAutoDeliveryFare(params: {
   const distanceCharge = extraKm * activeTier.perKm;
   const loadSurcharge = params.loadSize === 'medium' ? smallTier.extraCharge : 0;
   const helperCharge = params.helperNeeded ? activeTier.extraCharge : 0;
-  const totalFare = activeTier.baseFare + distanceCharge + loadSurcharge + helperCharge;
+  const extraHourAmount = Math.round(safeHours * extraPerHour);
+  const totalFare =
+    activeTier.baseFare + distanceCharge + loadSurcharge + helperCharge + extraHourAmount;
 
   return {
     baseFare: activeTier.baseFare,
+    baseKm: activeTier.baseKm,
     includedKm: activeTier.baseKm,
     distanceKm: safeKm,
     extraKm,
@@ -609,6 +638,10 @@ export function calculateAutoDeliveryFare(params: {
     distanceCharge,
     loadSurcharge,
     helperCharge,
+    extraHours: safeHours,
+    extraPerHour,
+    extraHourAmount,
+    routeSource: params.routeSource,
     totalFare,
     isEstimatedDistance: Boolean(params.isEstimatedDistance),
   };

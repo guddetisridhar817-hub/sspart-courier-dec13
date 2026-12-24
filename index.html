@@ -37,6 +37,40 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script id="sspart-captain-manifest-script">
+      (function () {
+        try {
+          var p = new URLSearchParams(window.location.search);
+          var isCaptain =
+            p.get('role') === 'captain' ||
+            p.get('view') === 'sarathi' ||
+            p.get('source') === 'homescreen';
+          if (!isCaptain) return;
+          document.documentElement.setAttribute('data-captain-sarathi', 'true');
+          function swapManifest() {
+            var link = document.querySelector('link[rel="manifest"]');
+            if (link && link.getAttribute('href') !== '/captain-manifest.json') {
+              link.setAttribute('href', '/captain-manifest.json');
+              return true;
+            }
+            return Boolean(link);
+          }
+          if (!swapManifest() && window.MutationObserver) {
+            var obs = new MutationObserver(function () {
+              if (swapManifest()) obs.disconnect();
+            });
+            obs.observe(document.head, {childList: true, subtree: true, attributes: true});
+            window.addEventListener('load', function () {
+              swapManifest();
+              obs.disconnect();
+            });
+          }
+          document.title = 'Sspart Captain — sspartcourier.online';
+        } catch (e) {
+          // ignore
+        }
+      })();
+    </script>
   </head>
   <body class="bg-[#0B1120] text-slate-50 antialiased selection:bg-[#FACC15] selection:text-slate-950">
     <div id="root"></div>

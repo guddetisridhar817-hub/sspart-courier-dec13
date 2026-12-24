@@ -8,6 +8,7 @@ import {
   MapPin,
   Navigation,
   Phone,
+  RefreshCw,
   RotateCcw,
   Star,
   Trash2,
@@ -15,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import {SERVICES, TIME_SLOTS} from '../constants';
+import {formatCacheTime} from '../utils/firestoreCache';
 import {translations} from '../i18n';
 import type {Booking, BookingStatus, Lang, ServiceItem} from '../types';
 import {isTestBookingRecord} from '../utils/testBookings';
@@ -38,6 +40,9 @@ interface MyBookingsViewProps {
   onExploreServices: () => void;
   onClearTestBookings?: () => Promise<void> | void;
   isClearingTestBookings?: boolean;
+  onRefresh?: () => Promise<void> | void;
+  isRefreshing?: boolean;
+  lastUpdatedMs?: number | null;
 }
 
 export function MyBookingsView({
@@ -52,6 +57,9 @@ export function MyBookingsView({
   onExploreServices,
   onClearTestBookings,
   isClearingTestBookings = false,
+  onRefresh,
+  isRefreshing = false,
+  lastUpdatedMs = null,
 }: MyBookingsViewProps) {
   const t = translations[lang];
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'accepted' | 'completed'>('all');
@@ -202,6 +210,27 @@ export function MyBookingsView({
               </button>
             ))}
           </div>
+
+          {onRefresh && (
+            <button
+              type="button"
+              disabled={isRefreshing}
+              onClick={() => void onRefresh()}
+              className="min-h-[40px] px-3.5 py-2 rounded-2xl border border-[#FACC15]/45 bg-[#231107] hover:bg-[#3A1D0D] disabled:opacity-60 text-[#FACC15] text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
+              title={formatCacheTime(lastUpdatedMs, lang) || undefined}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <span>
+                {isRefreshing
+                  ? lang === 'te'
+                    ? 'రీఫ్రెష్ అవుతోంది...'
+                    : 'Refreshing...'
+                  : lang === 'te'
+                    ? 'రీఫ్రెష్'
+                    : 'Refresh'}
+              </span>
+            </button>
+          )}
 
           {onClearTestBookings && (
             <button
