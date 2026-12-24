@@ -79,6 +79,7 @@ import {
   formatTruckSizeLabel,
   formatVehicleModelBadge,
   getCargoModelsForRole,
+  resolveCaptainVehicleCategory,
   type CaptainTypeId,
 } from '../utils/captainTypes';
 import {prepareKycDocument, type PreparedKycDocument} from '../utils/imageCompress';
@@ -585,20 +586,44 @@ export function PartnerPortalView({
     : partnerProfile?.partnerId || '';
 
   const nearbyAvailable = useMemo(() => {
-    const mapped = safeAvailableDispatches.map((order) => ({
-      order,
-      awayKm:
-        riderCoords && typeof order.pickupLat === 'number' && typeof order.pickupLng === 'number'
-          ? haversineKm(riderCoords.lat, riderCoords.lng, order.pickupLat, order.pickupLng)
-          : null,
-    }));
+    const captainVehicleCategory = resolveCaptainVehicleCategory(partnerProfile);
+    const strictFiltered = isDualRoleTest
+      ? safeAvailableDispatches
+      : safeAvailableDispatches.filter(
+          (order) =>
+            Boolean(captainVehicleCategory) && order.vehicleCategory === captainVehicleCategory
+        );
+    const mapped = strictFiltered.map((order) => {
+      const pLat =
+        typeof order.pickupCoords?.lat === 'number' ? order.pickupCoords.lat : order.pickupLat;
+      const pLng =
+        typeof order.pickupCoords?.lng === 'number' ? order.pickupCoords.lng : order.pickupLng;
+      const cLat = riderCoords?.lat ?? partnerProfile?.lat;
+      const cLng = riderCoords?.lng ?? partnerProfile?.lng;
+      const rawKm =
+        typeof cLat === 'number' &&
+        typeof cLng === 'number' &&
+        typeof pLat === 'number' &&
+        typeof pLng === 'number'
+          ? haversineKm(cLat, cLng, pLat, pLng)
+          : null;
+      return {
+        order,
+        awayKm: rawKm !== null && Number.isFinite(rawKm) ? Math.round(rawKm * 10) / 10 : null,
+      };
+    });
     mapped.sort((a, b) =>
-      a.awayKm !== null && b.awayKm !== null
+      a.awayKm !== null && b.awayKm !== null && a.awayKm !== b.awayKm
         ? a.awayKm - b.awayKm
         : (b.order.createdAtMs ?? 0) - (a.order.createdAtMs ?? 0)
     );
     return mapped;
-  }, [safeAvailableDispatches, riderCoords]);
+  }, [
+    safeAvailableDispatches,
+    isDualRoleTest,
+    partnerProfile,
+    riderCoords,
+  ]);
 
   const isCaptainDirectLocked = useCaptainDirectExit();
   const [deepLinkBookingId, setDeepLinkBookingId] = useState<string | null>(() =>
@@ -3407,8 +3432,8 @@ export function PartnerPortalView({
                                   </span>
                                 )}
                                 {awayKm !== null && (
-                                  <span className="text-xs font-bold text-[#1D6FB8]">
-                                    · {awayKm} {t.partnerKmAwayLabel}
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-[11px] font-extrabold text-[#1D6FB8] tabular-nums">
+                                    {awayKm} {t.partnerKmAwayLabel}
                                   </span>
                                 )}
                               </div>
@@ -5023,8 +5048,15 @@ export function PartnerPortalView({
               </div>
 
               <div className="p-4 sm:p-5 space-y-3 overflow-y-auto flex-1">
-                <div className="flex items-center justify-between text-xs font-mono font-bold text-slate-600 px-0.5">
-                  <span className="tabular-nums">#ORD-{incomingAlertItem.order.orderNumber}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono font-bold text-slate-600 px-0.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="tabular-nums">#ORD-{incomingAlertItem.order.orderNumber}</span>
+                    {incomingAlertItem.awayKm !== null && (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#1D6FB8] text-white text-[11px] font-extrabold tabular-nums">
+                        {incomingAlertItem.awayKm} {t.partnerKmAwayLabel}
+                      </span>
+                    )}
+                  </div>
                   <span className="text-slate-800">
                     {incomingAlertItem.order.bookingType === 'service'
                       ? lang === 'te'

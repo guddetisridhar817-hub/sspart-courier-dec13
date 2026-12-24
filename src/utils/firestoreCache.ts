@@ -36,7 +36,8 @@ export const CACHE_KEYS = {
   captains: (status: DriverStatusFilter = 'all') => `${CACHE_PREFIX.captains}${status}`,
   drivers: (status: DriverStatusFilter = 'all') => `${CACHE_PREFIX.drivers}${status}`,
   customers: () => `${CACHE_PREFIX.customers}all`,
-  partnerLivePending: () => `${CACHE_PREFIX.partnerLivePending}all`,
+  partnerLivePending: (vehicleCategory: string = 'all') =>
+    `${CACHE_PREFIX.partnerLivePending}${vehicleCategory || 'all'}`,
   partnerLiveMine: (uid: string) => `${CACHE_PREFIX.partnerLiveMine}${uid || 'anon'}`,
   appConfig: () => CACHE_PREFIX.appConfig,
   rateCard: () => CACHE_PREFIX.rateCard,

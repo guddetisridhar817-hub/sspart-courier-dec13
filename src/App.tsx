@@ -51,6 +51,7 @@ import {
   DEV_DELIVERY_UID,
   DEV_TECH_UID,
   generateOtp,
+  haversineKm,
   PARTNER_TEST_ID,
   PARTNER_TEST_PASSWORD,
   PARTNER_TEST_PHONE,
@@ -96,6 +97,7 @@ import {
   OperationType,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   SERVICE_CAPTAINS_COLLECTION,
   serviceCaptainToPartnerProfile,
@@ -134,7 +136,15 @@ import type {
   UserProfile,
   ViewMode,
 } from './types';
-import {getCaptainDisplayLabels, type CaptainTypeId} from './utils/captainTypes';
+import {
+  doesCargoBookingMatchCaptain,
+  getCaptainDisplayLabels,
+  getCargoPickupDistanceKm,
+  resolveBookingVehicleCategory,
+  resolveCaptainVehicleCategory,
+  type CaptainTypeId,
+} from './utils/captainTypes';
+import {inferTsApStateFromCoord, NEARBY_CARGO_RADIUS_KM} from './utils/tsApGeo';
 import {
   playIncomingRingtone,
   playSoundEffect,
@@ -486,6 +496,8 @@ export function App() {
   const alertedPendingIdsRef = useRef<Set<string>>(new Set());
   const isPollingPendingRef = useRef(false);
   const livePendingBookingsRef = useRef<CourierDispatch[]>([]);
+  const riderCoordsRef = useRef<Coord | null>(null);
+  const partnerSessionRef = useRef<PartnerProfile | null>(null);
   const firstBookingsLoadRef = useRef(true);
   const lastPartnerGpsWriteRef = useRef(0);
   const previousMyBookingsStatusRef = useRef<Map<string, BookingStatus>>(new Map());
@@ -632,6 +644,12 @@ export function App() {
   const partnerSessionIsOnline = partnerSession?.isOnline;
   const partnerSessionRole = partnerSession?.role;
   const partnerSessionArea = partnerSession?.area;
+  const partnerSessionCaptainType = partnerSession?.captainType;
+  const partnerSessionSpecialty = partnerSession?.specialty;
+  const partnerSessionServiceScope = partnerSession?.serviceScope;
+  const partnerSessionIsDualRoleTest = Boolean(
+    partnerSession?.isDualRoleTest || partnerSession?.uid === PARTNER_TEST_UID
+  );
 
   const fetchBookings = useCallback(
     async (forceRefresh = false, statusFilter: BookingStatusFilter = 'all') => {
@@ -1010,7 +1028,23 @@ export function App() {
         setBookingsListenerError(null);
         return;
       }
-      const pendingKey = CACHE_KEYS.partnerLivePending();
+      const captainVehicleCategory = resolveCaptainVehicleCategory({
+        captainType: partnerSessionCaptainType,
+        role: partnerSessionRole,
+        partnerId: partnerSessionIdCode,
+        specialty: partnerSessionSpecialty,
+        serviceScope: partnerSessionServiceScope,
+      });
+      if (!partnerSessionIsDualRoleTest && !captainVehicleCategory) {
+        setLivePendingBookingsDispatches([]);
+        setLiveMyLegacyDispatches([]);
+        setBookingsListenerError(null);
+        return;
+      }
+      const pendingScope = partnerSessionIsDualRoleTest
+        ? 'all'
+        : captainVehicleCategory || 'none';
+      const pendingKey = CACHE_KEYS.partnerLivePending(pendingScope);
       const mineKey = CACHE_KEYS.partnerLiveMine(partnerSessionUid);
       if (inFlightFetchesRef.current.has(pendingKey) || inFlightFetchesRef.current.has(mineKey)) {
         return;
@@ -1020,12 +1054,18 @@ export function App() {
       const mineCache = !forceRefresh ? readCache<CourierDispatch[]>(mineKey) : null;
 
       if (!forceRefresh && pendingCache && mineCache) {
-        pendingCache.data.forEach((item) => {
+        const cachedPending = partnerSessionIsDualRoleTest
+          ? pendingCache.data
+          : pendingCache.data.filter(
+              (item) =>
+                Boolean(captainVehicleCategory) && item.vehicleCategory === captainVehicleCategory
+            );
+        cachedPending.forEach((item) => {
           const id = item.bookingId || item.docId || String(item.orderNumber);
           if (id) alertedPendingIdsRef.current.add(id);
         });
-        livePendingBookingsRef.current = pendingCache.data;
-        setLivePendingBookingsDispatches(pendingCache.data);
+        livePendingBookingsRef.current = cachedPending;
+        setLivePendingBookingsDispatches(cachedPending);
         setLiveMyLegacyDispatches(mineCache.data);
         setLastCaptainUpdatedMs(Math.max(pendingCache.savedAt, mineCache.savedAt));
         setBookingsListenerError(null);
@@ -1045,14 +1085,20 @@ export function App() {
       inFlightFetchesRef.current.add(mineKey);
       try {
         setBookingsListenerError(null);
-        const [pendingSnap, mineSnap] = await Promise.all([
-          getDocs(
-            query(
+        const pendingQuery = partnerSessionIsDualRoleTest
+          ? query(
               collection(db, BOOKINGS_COLLECTION),
               where('status', 'in', ['pending', 'available', 'searching_rider']),
               limit(FIRESTORE_PAGE_LIMIT)
             )
-          ),
+          : query(
+              collection(db, BOOKINGS_COLLECTION),
+              where('status', 'in', ['pending', 'available', 'searching_rider']),
+              where('vehicleCategory', '==', captainVehicleCategory),
+              limit(FIRESTORE_PAGE_LIMIT)
+            );
+        const [pendingSnap, mineSnap] = await Promise.all([
+          getDocs(pendingQuery),
           getDocs(
             query(
               collection(db, BOOKINGS_COLLECTION),
@@ -1069,10 +1115,14 @@ export function App() {
         ]);
         const pendingMapped = pendingSnap.docs
           .map((d) => mapDispatchDoc(d))
-          .filter(
-            (d): d is CourierDispatch =>
-              Boolean(d && typeof d === 'object') && (d?.bookingEpoch ?? 0) >= BOOKING_EPOCH
-          )
+          .filter((d): d is CourierDispatch => {
+            if (!d || typeof d !== 'object') return false;
+            if ((d?.bookingEpoch ?? 0) < BOOKING_EPOCH) return false;
+            if (!partnerSessionIsDualRoleTest && d.vehicleCategory !== captainVehicleCategory) {
+              return false;
+            }
+            return true;
+          })
           .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
         const mineMapped = mineSnap.docs
           .map((d) => mapDispatchDoc(d))
@@ -1105,7 +1155,17 @@ export function App() {
         inFlightFetchesRef.current.delete(mineKey);
       }
     },
-    [partnerSessionUid, partnerSessionIdCode, partnerSessionStatus, t.partnerSyncWarningToast]
+    [
+      partnerSessionUid,
+      partnerSessionIdCode,
+      partnerSessionStatus,
+      partnerSessionCaptainType,
+      partnerSessionRole,
+      partnerSessionSpecialty,
+      partnerSessionServiceScope,
+      partnerSessionIsDualRoleTest,
+      t.partnerSyncWarningToast,
+    ]
   );
 
   // Refresh the logged-in Captain's own single record (1 read, cached 10 min) instead of fetching all 150 captains
@@ -1321,10 +1381,16 @@ export function App() {
     refreshOwnPartnerSessionDoc,
   ]);
 
-  // Keep latest live pending list in a ref for safe merging inside smart poll
+  // Keep latest live pending list, riderCoords, and partnerSession in refs for safe access inside smart poll
   useEffect(() => {
     livePendingBookingsRef.current = livePendingBookingsDispatches;
   }, [livePendingBookingsDispatches]);
+  useEffect(() => {
+    riderCoordsRef.current = riderCoords;
+  }, [riderCoords]);
+  useEffect(() => {
+    partnerSessionRef.current = partnerSession;
+  }, [partnerSession]);
 
   // Lightweight smart poll every 20s ONLY while Captain is ONLINE, in Captain view, and tab is visible.
   // Stops immediately when OFFLINE or tab is hidden (Spark Free friendly: where('status','==','pending') + limit(5)).
@@ -1355,13 +1421,27 @@ export function App() {
       }
       isPollingPendingRef.current = true;
       try {
-        const snap = await getDocs(
-          query(
-            collection(db, BOOKINGS_COLLECTION),
-            where('status', '==', 'pending'),
-            limit(5)
-          )
+        const currentCaptain = partnerSessionRef.current;
+        const isDualTest = Boolean(
+          currentCaptain?.isDualRoleTest || currentCaptain?.uid === PARTNER_TEST_UID
         );
+        const captainVehicleCategory = resolveCaptainVehicleCategory(currentCaptain);
+        if (!isDualTest && !captainVehicleCategory) {
+          return;
+        }
+        const pollQuery = isDualTest
+          ? query(
+              collection(db, BOOKINGS_COLLECTION),
+              where('status', '==', 'pending'),
+              limit(5)
+            )
+          : query(
+              collection(db, BOOKINGS_COLLECTION),
+              where('status', '==', 'pending'),
+              where('vehicleCategory', '==', captainVehicleCategory),
+              limit(5)
+            );
+        const snap = await getDocs(pollQuery);
         if (cancelled) return;
 
         const mapped = snap.docs
@@ -1370,7 +1450,33 @@ export function App() {
             (d): d is CourierDispatch =>
               Boolean(d && typeof d === 'object') && (d?.bookingEpoch ?? 0) >= BOOKING_EPOCH
           )
-          .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
+          .filter((d) => {
+            if (!isDualTest && d.vehicleCategory !== captainVehicleCategory) return false;
+            return true;
+          })
+          .filter((d) =>
+            doesCargoBookingMatchCaptain(d, currentCaptain, riderCoordsRef.current, {
+              nearbyRadiusKm: NEARBY_CARGO_RADIUS_KM,
+              haversineKmFn: haversineKm,
+              inferStateFn: inferTsApStateFromCoord,
+            })
+          )
+          .sort((a, b) => {
+            const distA = getCargoPickupDistanceKm(
+              a,
+              partnerSessionRef.current,
+              riderCoordsRef.current,
+              haversineKm
+            );
+            const distB = getCargoPickupDistanceKm(
+              b,
+              partnerSessionRef.current,
+              riderCoordsRef.current,
+              haversineKm
+            );
+            if (distA !== null && distB !== null && distA !== distB) return distA - distB;
+            return (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0);
+          });
 
         const newlyArrived = mapped.filter((item) => {
           const id = item.bookingId || item.docId || String(item.orderNumber);
@@ -1394,13 +1500,27 @@ export function App() {
               byId.set(id, item);
             }
           }
-          const merged = Array.from(byId.values()).sort(
-            (a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0)
-          );
+          const merged = Array.from(byId.values()).sort((a, b) => {
+            const distA = getCargoPickupDistanceKm(
+              a,
+              partnerSessionRef.current,
+              riderCoordsRef.current,
+              haversineKm
+            );
+            const distB = getCargoPickupDistanceKm(
+              b,
+              partnerSessionRef.current,
+              riderCoordsRef.current,
+              haversineKm
+            );
+            if (distA !== null && distB !== null && distA !== distB) return distA - distB;
+            return (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0);
+          });
 
           livePendingBookingsRef.current = merged;
           setLivePendingBookingsDispatches(merged);
-          const updatedAt = writeCache(CACHE_KEYS.partnerLivePending(), merged);
+          const pendingScope = isDualTest ? 'all' : captainVehicleCategory || 'none';
+          const updatedAt = writeCache(CACHE_KEYS.partnerLivePending(pendingScope), merged);
           setLastCaptainUpdatedMs(updatedAt);
           // Immediate haptic alert; PartnerPortalView's incomingAlertItem effect triggers
           // ringtone, browser notification, and full-screen Accept/Skip popup.
@@ -1856,24 +1976,49 @@ export function App() {
           createdAtLabel: b.createdAtLabel,
           createdAtMs: b.createdAtMs,
           bookingEpoch: b.bookingEpoch,
+          vehicleCategory: b.vehicleCategory,
+          pickupCoords: b.pickupCoords,
+          dropCoords: b.dropCoords,
+          assignedCaptainId: b.assignedCaptainId,
         });
         if (b.orderNumber) seenOrderNumbers.add(b.orderNumber);
       }
     }
 
+    const captainVehicleCategory = resolveCaptainVehicleCategory(partnerSession);
+
     return Array.from(combinedByKey.values())
       .filter((d) => {
         if (!d || typeof d !== 'object') return false;
         if (isTestBookingRecord(d) && isBookingCleared(d, clearedTestKeysSet)) return false;
+        if (!isDualRoleTestSession) {
+          if (!captainVehicleCategory) return false;
+          if (d.vehicleCategory !== captainVehicleCategory) return false;
+        }
+        if (
+          !doesCargoBookingMatchCaptain(d, partnerSession, riderCoords, {
+            nearbyRadiusKm: NEARBY_CARGO_RADIUS_KM,
+            haversineKmFn: haversineKm,
+            inferStateFn: inferTsApStateFromCoord,
+          })
+        ) {
+          return false;
+        }
         if (effectiveRole === 'all') return true;
         return effectiveRole === 'technician'
           ? d.bookingType === 'service'
           : d.bookingType !== 'service';
       })
-      .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
+      .sort((a, b) => {
+        const distA = getCargoPickupDistanceKm(a, partnerSession, riderCoords, haversineKm);
+        const distB = getCargoPickupDistanceKm(b, partnerSession, riderCoords, haversineKm);
+        if (distA !== null && distB !== null && distA !== distB) return distA - distB;
+        return (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0);
+      });
   }, [
     isDeliveryPortal,
     partnerSession,
+    riderCoords,
     isDualRoleTestSession,
     testPortalRole,
     dispatches,
@@ -2151,8 +2296,11 @@ export function App() {
       const pickupOtp = payload.type === 'courier' ? generateOtp() : undefined;
 
       const legacyBookingRef = doc(db, BOOKINGS_COLLECTION, bookingRef.id);
+      const resolvedVehicleCategory = resolveBookingVehicleCategory(payload);
       const bookingInput = {
         ...payload,
+        vehicleCategory: resolvedVehicleCategory,
+        assignedCaptainId: null,
         estimatedAmount: verifiedAmount,
         orderNumber: nextOrderNumber,
         bookingId: bookingRef.id,
@@ -2245,6 +2393,8 @@ export function App() {
         notes: payload.notes,
         type: payload.type,
         status: 'pending',
+        vehicleCategory: resolvedVehicleCategory,
+        assignedCaptainId: null,
         createdAtLabel,
         createdAtMs: Date.now(),
         bookingEpoch: BOOKING_EPOCH,
@@ -2372,6 +2522,8 @@ export function App() {
           timeSlot: 'now',
           notes: lang === 'te' ? 'డైరెక్ట్ స్పాట్ బైక్ రైడ్ బుకింగ్' : 'Direct Spot Bike Ride',
           type: 'courier' as const,
+          vehicleCategory: 'delivery_courier' as const,
+          assignedCaptainId: null,
           createdAtLabel,
         };
 
@@ -2436,6 +2588,8 @@ export function App() {
           notes: bookingInput.notes,
           type: 'courier',
           status: 'pending',
+          vehicleCategory: 'delivery_courier',
+          assignedCaptainId: null,
           createdAtLabel,
           createdAtMs: Date.now(),
           bookingEpoch: BOOKING_EPOCH,
@@ -2587,6 +2741,17 @@ export function App() {
         .filter(Boolean)
         .join(' | ');
 
+      const vehicleCategory: 'auto_trolley' | 'big_truck' =
+        input.loadSize === 'full' ? 'big_truck' : 'auto_trolley';
+      const pickupCoords =
+        typeof pickupLat === 'number' && typeof pickupLng === 'number'
+          ? {lat: pickupLat, lng: pickupLng}
+          : undefined;
+      const dropCoords =
+        typeof dropLat === 'number' && typeof dropLng === 'number'
+          ? {lat: dropLat, lng: dropLng}
+          : undefined;
+
       setIsSubmittingBooking(true);
       try {
         const bookingInput = {
@@ -2595,6 +2760,10 @@ export function App() {
           trackingId,
           serviceId: 'auto_delivery',
           serviceType: 'auto_delivery',
+          vehicleCategory,
+          pickupCoords,
+          dropCoords,
+          assignedCaptainId: null,
           serviceTe: input.loadSize === 'full' ? 'బిగ్ ట్రక్ బుకింగ్' : 'గూడ్స్ ఆటో ట్రాలీ',
           serviceEn: input.loadSize === 'full' ? 'Big Truck Booking' : 'Goods Auto Trolley',
           customer: cleanCustomerName,
@@ -2699,14 +2868,18 @@ export function App() {
           createdAtLabel,
           createdAtMs: Date.now(),
           bookingEpoch: BOOKING_EPOCH,
+          vehicleCategory,
+          pickupCoords,
+          dropCoords,
+          assignedCaptainId: null,
         };
 
         setLastConfirmedBooking(localConfirmed);
         playSoundEffect('success');
         showToast(
           lang === 'te'
-            ? `గూడ్స్ ఆటో ట్రాలీ బుకింగ్ #${trackingId} సేవ్ చేయబడింది!`
-            : `Goods Auto Trolley booking #${trackingId} saved!`
+            ? `బుకింగ్ #${trackingId} సమీప ${vehicleCategory === 'big_truck' ? 'బిగ్ ట్రక్' : 'ఆటో ట్రాలీ'} కెప్టెన్ల లైవ్ క్యూకు పంపబడింది!`
+            : `Booking #${trackingId} dispatched to nearby ${vehicleCategory === 'big_truck' ? 'Big Truck' : 'Auto Trolley'} captains!`
         );
         return {ok: true, booking: localConfirmed};
       } catch (err) {
@@ -2887,6 +3060,97 @@ export function App() {
       if (targetStatus === 'accepted' && foundClaimedOrTerminal) {
         throw new Error('ORDER_ALREADY_CLAIMED');
       }
+      return;
+    }
+
+    if (targetStatus === 'accepted') {
+      // Atomic Firestore transaction prevents two online captains from double-accepting the same booking.
+      const primaryClaimRef =
+        refsToCheck.find((r) => r.path.startsWith(`${BOOKINGS_COLLECTION}/`)) ??
+        refsToCheck.find((r) => r.path.startsWith(`${SSPART_BOOKINGS_COLLECTION}/`)) ??
+        refsToCheck[0];
+
+      if (!primaryClaimRef) {
+        return;
+      }
+
+      const incomingCaptainUid =
+        typeof fields.acceptedByUid === 'string' ? fields.acceptedByUid : '';
+
+      const secondaryRefs = await (async () => {
+        const out: ReturnType<typeof doc>[] = [];
+        await Promise.all(
+          refsToCheck
+            .filter((r) => r.path !== primaryClaimRef.path)
+            .map(async (ref) => {
+              try {
+                const snap = await getDoc(ref);
+                if (snap.exists()) out.push(ref);
+              } catch {
+                // Ignore missing secondary mirror during lookup
+              }
+            })
+        );
+        return out;
+      })();
+
+      await runTransaction(db, async (tx) => {
+        const primarySnap = await tx.get(primaryClaimRef);
+        const mirrorSnaps = await Promise.all(
+          secondaryRefs.map(async (ref) => ({ref, snap: await tx.get(ref)}))
+        );
+
+        const isClaimable = (data: Record<string, unknown> | undefined) => {
+          if (!data) return false;
+          const rawStatus = data.status;
+          const curStatus =
+            typeof rawStatus === 'string' && rawStatus.trim()
+              ? rawStatus.trim().toLowerCase()
+              : 'pending';
+          if (
+            curStatus !== 'pending' &&
+            curStatus !== 'available' &&
+            curStatus !== 'searching_rider' &&
+            curStatus !== 'new'
+          ) {
+            return false;
+          }
+          const existingUid =
+            typeof data.acceptedByUid === 'string' ? data.acceptedByUid.trim() : '';
+          if (existingUid && existingUid !== incomingCaptainUid) return false;
+          const existingAssigned =
+            typeof data.assignedCaptainId === 'string' ? data.assignedCaptainId.trim() : '';
+          if (existingAssigned && existingAssigned !== incomingCaptainUid) return false;
+          return true;
+        };
+
+        if (!primarySnap.exists()) {
+          const claimableMirrors = mirrorSnaps.filter(
+            (m) => m.snap.exists() && isClaimable(m.snap.data() as Record<string, unknown>)
+          );
+          if (claimableMirrors.length === 0) {
+            if (mirrorSnaps.some((m) => m.snap.exists())) {
+              throw new Error('ORDER_ALREADY_CLAIMED');
+            }
+            return;
+          }
+          for (const m of claimableMirrors) {
+            tx.update(m.ref, fields);
+          }
+          return;
+        }
+
+        if (!isClaimable(primarySnap.data() as Record<string, unknown>)) {
+          throw new Error('ORDER_ALREADY_CLAIMED');
+        }
+
+        tx.update(primaryClaimRef, fields);
+        for (const m of mirrorSnaps) {
+          if (m.snap.exists() && isClaimable(m.snap.data() as Record<string, unknown>)) {
+            tx.update(m.ref, fields);
+          }
+        }
+      });
       return;
     }
 
@@ -3349,6 +3613,12 @@ export function App() {
         serviceScope: payload.serviceScope,
         specialty: payload.specialty,
         specialtyTe: payload.specialtyTe,
+        captainType:
+          resolveCaptainVehicleCategory({
+            role: 'partner',
+            specialty: payload.specialty,
+            serviceScope: payload.serviceScope,
+          }) ?? undefined,
         vehicleModelId: payload.vehicleModelId,
         vehicleModelLabel: payload.vehicleModelLabel,
         vehicleModelLabelTe: payload.vehicleModelLabelTe,
@@ -3470,6 +3740,7 @@ export function App() {
         uid: firestoreData.uid,
         partnerId: firestoreData.partnerId,
         role: 'technician',
+        captainType: 'technician',
         name: firestoreData.name,
         phone: firestoreData.phone,
         area: firestoreData.area,
@@ -4995,6 +5266,7 @@ export function App() {
                   handleUpdateStatus(id, 'cancelled', docId, meta)
                 }
                 liveBikeRides={myBookings.filter((b) => b?.serviceId === 'spot_bike_ride')}
+                lastConfirmedBooking={effectiveLastConfirmedBooking}
                 onTrackBooking={(b) => setTrackingBooking(b)}
               />
             )}

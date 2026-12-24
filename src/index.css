@@ -276,6 +276,34 @@
   animation: menuGlowPulse 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
+@keyframes radarRipple {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.85;
+  }
+  70% {
+    opacity: 0.25;
+  }
+  100% {
+    transform: scale(2.45);
+    opacity: 0;
+  }
+}
+
+.radar-ring {
+  animation: radarRipple 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.radar-ring-delay-1 {
+  animation: radarRipple 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation-delay: 0.72s;
+}
+
+.radar-ring-delay-2 {
+  animation: radarRipple 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation-delay: 1.44s;
+}
+
 /* పాత Header ఫైల్‌ను మార్చకుండా కేవలం కస్టమర్ పేరు/నెంబర్ దాచే CSS */
 body:not([data-is-admin="true"]) .customer-header-name,
 body:not([data-is-admin="true"]) .customer-header-phone,

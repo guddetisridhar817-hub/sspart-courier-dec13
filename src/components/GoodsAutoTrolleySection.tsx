@@ -7,7 +7,6 @@ import {
   Clock,
   Copy,
   Crosshair,
-  ExternalLink,
   Loader2,
   MapPin,
   Navigation,
@@ -48,6 +47,7 @@ import type {
   Coord,
   Lang,
 } from '../types';
+import {DriverRadarPulse} from './DriverRadarPulse';
 
 export interface AutoDeliverySubmitPayload {
   customerName: string;
@@ -81,6 +81,7 @@ interface GoodsAutoTrolleySectionProps {
   initialLoadSize?: AutoDeliveryLoadSize;
   hideCard?: boolean;
   rateCard?: RateCardConfig;
+  latestBooking?: Booking | null;
   onSubmitAutoDelivery?: (
     input: AutoDeliverySubmitPayload
   ) => Promise<{ok: boolean; booking?: Booking; error?: string}>;
@@ -107,6 +108,7 @@ export function GoodsAutoTrolleySection({
   initialLoadSize = 'small',
   hideCard = false,
   rateCard = DEFAULT_RATE_CARD,
+  latestBooking = null,
   onSubmitAutoDelivery,
   onViewOrders,
   onNotify,
@@ -167,7 +169,6 @@ export function GoodsAutoTrolleySection({
   const [confirmedResult, setConfirmedResult] = useState<{
     booking?: Booking;
     summaryText: string;
-    whatsappUrl: string;
     fareBreakdown: AutoDeliveryFareBreakdown;
     pickup: string;
     drop: string;
@@ -564,8 +565,8 @@ export function GoodsAutoTrolleySection({
           ? `• Extra Waiting: ${extraHours} hr (+₹${fareBreakdown.extraHourAmount ?? 0})`
           : null,
         `• Schedule: ${scheduleLabel}`,
-        `• Sender Phone: ${cleanSender}`,
-        `• Receiver Phone: ${cleanReceiver}`,
+        `• Phone: ${cleanSender}`,
+        `• Support: ${CARE_PHONE}`,
         `• Distance: ${fareBreakdown.distanceKm} km (${routeSourceLabel})`,
         `• Estimated Total: ₹${fareBreakdown.totalFare}`,
         trimmedNotes ? `• Notes: ${trimmedNotes}` : null,
@@ -573,12 +574,9 @@ export function GoodsAutoTrolleySection({
         .filter(Boolean)
         .join('\n');
 
-      const whatsappUrl = `https://wa.me/91${CARE_PHONE}?text=${encodeURIComponent(summaryText)}`;
-
       setConfirmedResult({
         booking: savedBooking,
         summaryText,
-        whatsappUrl,
         fareBreakdown,
         pickup: trimmedPickup,
         drop: trimmedDrop,
@@ -772,11 +770,11 @@ export function GoodsAutoTrolleySection({
                     <p className="text-xs text-emerald-800 mt-0.5">
                       {confirmedResult.booking?.trackingId
                         ? lang === 'te'
-                          ? `ట్రాకింగ్ ID: ${confirmedResult.booking.trackingId} · మా బృందం త్వరలో సంప్రదిస్తుంది.`
-                          : `Tracking ID: ${confirmedResult.booking.trackingId} · Saved to your orders.`
+                          ? `ట్రాకింగ్ ID: ${confirmedResult.booking.trackingId} · సమీప ${confirmedResult.loadSize === 'full' ? 'బిగ్ ట్రక్' : 'ఆటో ట్రాలీ'} కెప్టెన్ల లైవ్ క్యూకు పంపబడింది.`
+                          : `Tracking ID: ${confirmedResult.booking.trackingId} · Sent to nearby matching captains.`
                         : lang === 'te'
-                          ? 'మీ బుకింగ్ వివరాలు సిద్ధంగా ఉన్నాయి.'
-                          : 'Your booking details are ready.'}
+                          ? 'మీ బుకింగ్ లైవ్ క్యూలో ఉంది.'
+                          : 'Your booking is live in the captain queue.'}
                     </p>
                   </div>
                 </div>
@@ -868,11 +866,22 @@ export function GoodsAutoTrolleySection({
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-500 font-medium">
-                      {lang === 'te' ? 'సెండర్ / రిసీవర్' : 'Phones'}
+                      {lang === 'te' ? 'బుకింగ్ ఫోన్' : 'Booking Phone'}
                     </span>
                     <span className="text-slate-900 font-mono font-bold">
-                      {confirmedResult.senderPhone} / {confirmedResult.receiverPhone}
+                      {confirmedResult.senderPhone}
                     </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500 font-medium">
+                      {lang === 'te' ? 'అధికారిక సపోర్ట్' : 'Official Support'}
+                    </span>
+                    <a
+                      href={`tel:${CARE_PHONE}`}
+                      className="text-[#1D6FB8] hover:underline font-mono font-bold"
+                    >
+                      {CARE_PHONE}
+                    </a>
                   </div>
                   <div className="pt-2.5 border-t border-slate-200 flex items-center justify-between gap-2">
                     <span className="text-slate-700 font-extrabold text-sm">
@@ -901,26 +910,34 @@ export function GoodsAutoTrolleySection({
                     </button>
                   )}
 
-                  <a
-                    href={confirmedResult.whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() =>
-                      onNotify?.(
-                        lang === 'te'
-                          ? 'WhatsApp ఓపెన్ అవుతోంది...'
-                          : 'Opening WhatsApp...'
-                      )
-                    }
-                    className="w-full min-h-[46px] px-5 py-2.5 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5d] text-slate-950 font-extrabold text-sm shadow-sm flex items-center justify-center gap-2 transition-colors"
-                  >
-                    <ExternalLink className="w-4 h-4 shrink-0" />
-                    <span>
-                      {lang === 'te'
-                        ? 'WhatsApp లో కూడా పంపండి'
-                        : 'Also Share on WhatsApp'}
-                    </span>
-                  </a>
+                  {(() => {
+                    const base = confirmedResult.booking;
+                    const isMatch =
+                      Boolean(base && latestBooking) &&
+                      ((base?.docId &&
+                        latestBooking?.docId &&
+                        base.docId === latestBooking.docId) ||
+                        (base?.bookingId &&
+                          latestBooking?.bookingId &&
+                          base.bookingId === latestBooking.bookingId) ||
+                        (base?.orderNumber &&
+                          latestBooking?.orderNumber &&
+                          base.orderNumber === latestBooking.orderNumber));
+                    const liveBooking = isMatch ? latestBooking : base;
+                    return (
+                      <DriverRadarPulse
+                        lang={lang}
+                        status={liveBooking?.status ?? 'pending'}
+                        vehicleKind={
+                          confirmedResult.loadSize === 'full' ? 'big_truck' : 'auto_trolley'
+                        }
+                        acceptedByName={liveBooking?.acceptedByName}
+                        acceptedByPartnerId={liveBooking?.acceptedByPartnerId}
+                        acceptedByPhone={liveBooking?.acceptedByPhone}
+                        acceptedByBikeNumber={liveBooking?.acceptedByBikeNumber}
+                      />
+                    );
+                  })()}
                 </div>
 
                 <div className="grid grid-cols-3 gap-2">

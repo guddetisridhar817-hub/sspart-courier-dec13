@@ -6,7 +6,6 @@ import {
   LoaderCircle,
   LocateFixed,
   MapPin,
-  MessageCircle,
   Navigation,
   Phone,
   ShieldCheck,
@@ -15,7 +14,6 @@ import {
 } from 'lucide-react';
 import {
   calculateBikeRideFare,
-  CARE_PHONE,
   tryResolveLocalityCoord,
 } from '../constants';
 import type {Booking, Coord, Lang} from '../types';
@@ -645,19 +643,6 @@ export function SpotBikeRideBookingPanel({
       .slice(0, 3);
   })();
 
-  const whatsappCareMsg = encodeURIComponent(
-    [
-      'స్పాట్ బైక్ రైడ్ సాయం:',
-      pickup.trim() ? `• పికప్: ${pickup.trim()}` : '',
-      drop.trim() ? `• డ్రాప్: ${drop.trim()}` : '',
-      routeDistanceKm !== null ? `• అంచనా దూరం: ${routeDistanceKm} km` : '',
-      calculatedFareInr !== null ? `• బైక్ రైడ్ ఛార్జీ: ₹${calculatedFareInr}` : '',
-      phone.trim() ? `• ఫోన్: ${phone.trim()}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n')
-  );
-
   const showRouteSummaryBox =
     Boolean(pickup.trim() || drop.trim() || isCalculatingRoute || routeError);
 
@@ -984,16 +969,6 @@ export function SpotBikeRideBookingPanel({
                       : 'Book Direct Bike Ride'}
             </span>
           </button>
-
-          <a
-            href={`https://wa.me/91${CARE_PHONE}?text=${whatsappCareMsg}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="min-h-[52px] px-4 py-3 rounded-2xl bg-slate-100 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-slate-800 text-sm font-extrabold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors tap-spring"
-          >
-            <MessageCircle className="w-[18px] h-[18px] text-emerald-600 shrink-0" strokeWidth={2.2} />
-            <span>{lang === 'te' ? 'WhatsApp కేర్' : 'WhatsApp Care'}</span>
-          </a>
         </div>
 
         {statusMessage && (

@@ -34,7 +34,13 @@ import type {
   ServiceCaptain,
   ServiceCaptainType,
 } from './types';
-import {getCaptainDisplayLabels, resolveCaptainType} from './utils/captainTypes';
+import {
+  getCaptainDisplayLabels,
+  isValidBookingVehicleCategory,
+  resolveBookingVehicleCategory,
+  resolveCaptainType,
+  resolveCaptainVehicleCategory,
+} from './utils/captainTypes';
 import type {PreparedKycDocument} from './utils/imageCompress';
 
 export const BOOKINGS_COLLECTION = 'bookings';
@@ -281,6 +287,10 @@ export interface BookingCreateInput {
   receiverPhone?: string;
   dropAddress?: string;
   isSelfBooking?: boolean;
+  vehicleCategory?: 'delivery_courier' | 'auto_trolley' | 'big_truck' | 'technician';
+  pickupCoords?: {lat: number; lng: number};
+  dropCoords?: {lat: number; lng: number};
+  assignedCaptainId?: string | null;
   fareBreakdown?: {
     baseFare: number;
     baseKm?: number;
@@ -475,6 +485,32 @@ export function buildBookingPayload(input: BookingCreateInput, ownerUid: string)
   if (input.scheduledAt?.trim()) {
     payload.scheduledAt = clampStr(input.scheduledAt, 60);
   }
+  payload.vehicleCategory = resolveBookingVehicleCategory(input);
+  payload.assignedCaptainId = input.assignedCaptainId ?? null;
+  if (
+    input.pickupCoords &&
+    typeof input.pickupCoords.lat === 'number' &&
+    typeof input.pickupCoords.lng === 'number' &&
+    Number.isFinite(input.pickupCoords.lat) &&
+    Number.isFinite(input.pickupCoords.lng)
+  ) {
+    payload.pickupCoords = {
+      lat: Number(input.pickupCoords.lat.toFixed(6)),
+      lng: Number(input.pickupCoords.lng.toFixed(6)),
+    };
+  }
+  if (
+    input.dropCoords &&
+    typeof input.dropCoords.lat === 'number' &&
+    typeof input.dropCoords.lng === 'number' &&
+    Number.isFinite(input.dropCoords.lat) &&
+    Number.isFinite(input.dropCoords.lng)
+  ) {
+    payload.dropCoords = {
+      lat: Number(input.dropCoords.lat.toFixed(6)),
+      lng: Number(input.dropCoords.lng.toFixed(6)),
+    };
+  }
   // senderPhone and receiverPhone are normalized above in buildBookingPayload
   if (input.fareBreakdown && typeof input.fareBreakdown === 'object') {
     payload.fareBreakdown = {
@@ -667,6 +703,32 @@ export function buildLegacyBookingPayload(
   }
   if (input.scheduledAt?.trim()) {
     payload.scheduledAt = clampStr(input.scheduledAt, 60);
+  }
+  payload.vehicleCategory = resolveBookingVehicleCategory(input);
+  payload.assignedCaptainId = input.assignedCaptainId ?? null;
+  if (
+    input.pickupCoords &&
+    typeof input.pickupCoords.lat === 'number' &&
+    typeof input.pickupCoords.lng === 'number' &&
+    Number.isFinite(input.pickupCoords.lat) &&
+    Number.isFinite(input.pickupCoords.lng)
+  ) {
+    payload.pickupCoords = {
+      lat: Number(input.pickupCoords.lat.toFixed(6)),
+      lng: Number(input.pickupCoords.lng.toFixed(6)),
+    };
+  }
+  if (
+    input.dropCoords &&
+    typeof input.dropCoords.lat === 'number' &&
+    typeof input.dropCoords.lng === 'number' &&
+    Number.isFinite(input.dropCoords.lat) &&
+    Number.isFinite(input.dropCoords.lng)
+  ) {
+    payload.dropCoords = {
+      lat: Number(input.dropCoords.lat.toFixed(6)),
+      lng: Number(input.dropCoords.lng.toFixed(6)),
+    };
   }
   // senderPhone and receiverPhone are normalized above in buildLegacyBookingPayload
   if (input.fareBreakdown && typeof input.fareBreakdown === 'object') {
@@ -1187,7 +1249,7 @@ export function buildDispatchPayload(
     courierMode: input.courierMode || 'SpotDelivery',
     distanceKm:
       typeof input.distanceKm === 'number' && !Number.isNaN(input.distanceKm)
-        ? Math.max(1, Math.min(200, Math.round(input.distanceKm * 10) / 10))
+        ? Math.max(1, Math.min(1500, Math.round(input.distanceKm * 10) / 10))
         : 3,
     estimatedAmount: fareAmount,
     fare: fareAmount,
@@ -1256,6 +1318,32 @@ export function buildDispatchPayload(
   }
   if (input.scheduledAt?.trim()) {
     payload.scheduledAt = clampStr(input.scheduledAt, 60);
+  }
+  payload.vehicleCategory = resolveBookingVehicleCategory(input);
+  payload.assignedCaptainId = input.assignedCaptainId ?? null;
+  if (
+    input.pickupCoords &&
+    typeof input.pickupCoords.lat === 'number' &&
+    typeof input.pickupCoords.lng === 'number' &&
+    Number.isFinite(input.pickupCoords.lat) &&
+    Number.isFinite(input.pickupCoords.lng)
+  ) {
+    payload.pickupCoords = {
+      lat: Number(input.pickupCoords.lat.toFixed(6)),
+      lng: Number(input.pickupCoords.lng.toFixed(6)),
+    };
+  }
+  if (
+    input.dropCoords &&
+    typeof input.dropCoords.lat === 'number' &&
+    typeof input.dropCoords.lng === 'number' &&
+    Number.isFinite(input.dropCoords.lat) &&
+    Number.isFinite(input.dropCoords.lng)
+  ) {
+    payload.dropCoords = {
+      lat: Number(input.dropCoords.lat.toFixed(6)),
+      lng: Number(input.dropCoords.lng.toFixed(6)),
+    };
   }
   // receiverPhone is normalized above in buildDispatchPayload
 
@@ -1553,6 +1641,33 @@ export function mapBookingDoc(snap?: DocumentSnapshot | null): Booking | null {
       d.fareBreakdown && typeof d.fareBreakdown === 'object'
         ? (d.fareBreakdown as Booking['fareBreakdown'])
         : undefined,
+    vehicleCategory: isValidBookingVehicleCategory(d.vehicleCategory)
+      ? d.vehicleCategory
+      : undefined,
+    pickupCoords:
+      d.pickupCoords &&
+      typeof (d.pickupCoords as {lat?: unknown}).lat === 'number' &&
+      typeof (d.pickupCoords as {lng?: unknown}).lng === 'number'
+        ? {
+            lat: (d.pickupCoords as {lat: number}).lat,
+            lng: (d.pickupCoords as {lng: number}).lng,
+          }
+        : undefined,
+    dropCoords:
+      d.dropCoords &&
+      typeof (d.dropCoords as {lat?: unknown}).lat === 'number' &&
+      typeof (d.dropCoords as {lng?: unknown}).lng === 'number'
+        ? {
+            lat: (d.dropCoords as {lat: number}).lat,
+            lng: (d.dropCoords as {lng: number}).lng,
+          }
+        : undefined,
+    assignedCaptainId:
+      typeof d.assignedCaptainId === 'string'
+        ? d.assignedCaptainId
+        : d.assignedCaptainId === null
+          ? null
+          : undefined,
   };
 }
 
@@ -1694,6 +1809,12 @@ export function serviceCaptainToPartnerProfile(
     uid: captain.uid,
     partnerId: captain.captainId,
     role: isTech ? 'technician' : 'partner',
+    captainType:
+      resolveCaptainVehicleCategory({
+        role: isTech ? 'technician' : 'partner',
+        partnerId: captain.captainId,
+        specialty: displayLabels.labelEn,
+      }) ?? undefined,
     name: captain.name,
     phone: captain.phone,
     area: 'Hyderabad',
@@ -1864,6 +1985,33 @@ export function mapDispatchDoc(snap?: DocumentSnapshot | null): CourierDispatch 
     acceptedByBikeNumber: pickStr(d.acceptedByBikeNumber, d.bikeNumber),
     createdAtMs,
     bookingEpoch: typeof d.bookingEpoch === 'number' ? d.bookingEpoch : undefined,
+    vehicleCategory: isValidBookingVehicleCategory(d.vehicleCategory)
+      ? d.vehicleCategory
+      : undefined,
+    pickupCoords:
+      d.pickupCoords &&
+      typeof (d.pickupCoords as {lat?: unknown}).lat === 'number' &&
+      typeof (d.pickupCoords as {lng?: unknown}).lng === 'number'
+        ? {
+            lat: (d.pickupCoords as {lat: number}).lat,
+            lng: (d.pickupCoords as {lng: number}).lng,
+          }
+        : undefined,
+    dropCoords:
+      d.dropCoords &&
+      typeof (d.dropCoords as {lat?: unknown}).lat === 'number' &&
+      typeof (d.dropCoords as {lng?: unknown}).lng === 'number'
+        ? {
+            lat: (d.dropCoords as {lat: number}).lat,
+            lng: (d.dropCoords as {lng: number}).lng,
+          }
+        : undefined,
+    assignedCaptainId:
+      typeof d.assignedCaptainId === 'string'
+        ? d.assignedCaptainId
+        : d.assignedCaptainId === null
+          ? null
+          : undefined,
   };
 }
 

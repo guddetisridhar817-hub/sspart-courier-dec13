@@ -125,8 +125,19 @@ export interface Booking {
   dropAddress?: string;
   isSelfBooking?: boolean;
   fareBreakdown?: AutoDeliveryFareBreakdown;
+  vehicleCategory?: CargoVehicleCategory;
+  pickupCoords?: Coord;
+  dropCoords?: Coord;
+  assignedCaptainId?: string | null;
 }
 
+export type BookingVehicleCategory =
+  | 'delivery_courier'
+  | 'auto_trolley'
+  | 'big_truck'
+  | 'technician';
+
+export type CargoVehicleCategory = BookingVehicleCategory;
 export type BigTruckSize = '10-16 ft' | '16-20 ft';
 export type AutoDeliveryLoadSize = 'small' | 'medium' | 'full';
 export type AutoDeliveryScheduleMode = 'now' | 'scheduled';
@@ -165,6 +176,7 @@ export interface PartnerProfile {
   uid: string;
   partnerId: string;
   role?: 'partner' | 'technician';
+  captainType?: BookingVehicleCategory;
   isDualRoleTest?: boolean;
   name: string;
   email?: string;
@@ -282,6 +294,10 @@ export interface CourierDispatch {
   acceptedByBikeNumber?: string;
   createdAtMs: number;
   bookingEpoch?: number;
+  vehicleCategory?: CargoVehicleCategory;
+  pickupCoords?: Coord;
+  dropCoords?: Coord;
+  assignedCaptainId?: string | null;
 }
 
 export interface CustomerRecord {

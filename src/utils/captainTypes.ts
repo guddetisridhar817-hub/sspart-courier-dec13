@@ -217,4 +217,227 @@ export function formatTruckSizeLabel(
   return lang === 'te' ? match.titleTe : match.titleEn;
 }
 
+export type CanonicalVehicleCategory =
+  | 'delivery_courier'
+  | 'auto_trolley'
+  | 'big_truck'
+  | 'technician';
 
+export function isValidBookingVehicleCategory(
+  value: unknown
+): value is CanonicalVehicleCategory {
+  return (
+    value === 'delivery_courier' ||
+    value === 'auto_trolley' ||
+    value === 'big_truck' ||
+    value === 'technician'
+  );
+}
+
+export function resolveBookingVehicleCategory(input: {
+  vehicleCategory?: string;
+  serviceId?: string;
+  serviceType?: string;
+  serviceEn?: string;
+  type?: 'courier' | 'service';
+  bookingType?: 'courier' | 'service';
+  loadSize?: string;
+}): CanonicalVehicleCategory {
+  if (isValidBookingVehicleCategory(input.vehicleCategory)) {
+    return input.vehicleCategory;
+  }
+  const kind = input.type ?? input.bookingType;
+  const serviceIdLower = (input.serviceId || '').toLowerCase();
+  const serviceTypeLower = (input.serviceType || '').toLowerCase();
+  const serviceEnLower = (input.serviceEn || '').toLowerCase();
+
+  if (
+    serviceIdLower === 'auto_delivery' ||
+    serviceTypeLower === 'auto_delivery' ||
+    serviceTypeLower === 'big_truck_delivery' ||
+    serviceEnLower.includes('big truck') ||
+    serviceEnLower.includes('auto trolley')
+  ) {
+    if (
+      serviceTypeLower === 'big_truck_delivery' ||
+      input.loadSize === 'full' ||
+      serviceEnLower.includes('big truck') ||
+      serviceEnLower.includes('truck')
+    ) {
+      return 'big_truck';
+    }
+    return 'auto_trolley';
+  }
+  if (kind === 'service') {
+    return 'technician';
+  }
+  return 'delivery_courier';
+}
+
+export function resolveCaptainVehicleCategory(
+  captain: {
+    captainType?: string;
+    role?: string;
+    partnerId?: string;
+    specialty?: string;
+    serviceScope?: string;
+  } | null | undefined
+): CanonicalVehicleCategory | null {
+  if (!captain) return null;
+  if (isValidBookingVehicleCategory(captain.captainType)) {
+    return captain.captainType;
+  }
+  if (
+    captain.role === 'technician' ||
+    (captain.partnerId || '').toUpperCase().startsWith('TECH-')
+  ) {
+    return 'technician';
+  }
+  const normalized = `${captain.specialty || ''} ${captain.serviceScope || ''}`.toLowerCase();
+  if (normalized.includes('big_truck') || normalized.includes('truck')) {
+    return 'big_truck';
+  }
+  if (normalized.includes('auto_trolley') || normalized.includes('trolley')) {
+    return 'auto_trolley';
+  }
+  if (normalized.includes('technician') || normalized.includes('tech')) {
+    return 'technician';
+  }
+  if (
+    normalized.includes('delivery_courier') ||
+    normalized.includes('courier') ||
+    normalized.includes('bike') ||
+    normalized.includes('delivery') ||
+    normalized.includes('parcel')
+  ) {
+    return 'delivery_courier';
+  }
+  return null;
+}
+
+export function resolveCargoBookingVehicleCategory(booking: {
+  serviceId?: string;
+  serviceType?: string;
+  serviceEn?: string;
+  vehicleCategory?: string;
+  loadSize?: string;
+}): 'auto_trolley' | 'big_truck' | null {
+  if (booking.vehicleCategory === 'auto_trolley' || booking.vehicleCategory === 'big_truck') {
+    return booking.vehicleCategory;
+  }
+  if (
+    booking.vehicleCategory === 'delivery_courier' ||
+    booking.vehicleCategory === 'technician'
+  ) {
+    return null;
+  }
+  const isCargo =
+    booking.serviceId === 'auto_delivery' || booking.serviceType === 'auto_delivery';
+  if (!isCargo) return null;
+  const enLower = (booking.serviceEn || '').toLowerCase();
+  if (booking.loadSize === 'full' || enLower.includes('big truck') || enLower.includes('truck')) {
+    return 'big_truck';
+  }
+  return 'auto_trolley';
+}
+
+export function getCargoPickupDistanceKm(
+  booking: {
+    pickupCoords?: {lat: number; lng: number};
+    pickupLat?: number;
+    pickupLng?: number;
+  },
+  captain: {
+    lat?: number;
+    lng?: number;
+  } | null,
+  liveCoord: {lat: number; lng: number} | null | undefined,
+  haversineKmFn: (lat1: number, lng1: number, lat2: number, lng2: number) => number
+): number | null {
+  const pickupCoord =
+    booking.pickupCoords &&
+    typeof booking.pickupCoords.lat === 'number' &&
+    typeof booking.pickupCoords.lng === 'number'
+      ? booking.pickupCoords
+      : typeof booking.pickupLat === 'number' && typeof booking.pickupLng === 'number'
+        ? {lat: booking.pickupLat, lng: booking.pickupLng}
+        : null;
+  const captainCoord =
+    liveCoord && typeof liveCoord.lat === 'number' && typeof liveCoord.lng === 'number'
+      ? liveCoord
+      : captain && typeof captain.lat === 'number' && typeof captain.lng === 'number'
+        ? {lat: captain.lat, lng: captain.lng}
+        : null;
+  if (!pickupCoord || !captainCoord) return null;
+  const raw = haversineKmFn(captainCoord.lat, captainCoord.lng, pickupCoord.lat, pickupCoord.lng);
+  return Number.isFinite(raw) ? Math.round(raw * 10) / 10 : null;
+}
+
+export function doesCargoBookingMatchCaptain(
+  booking: {
+    serviceId?: string;
+    serviceType?: string;
+    serviceEn?: string;
+    vehicleCategory?: string;
+    loadSize?: string;
+    assignedCaptainId?: string | null;
+    acceptedByUid?: string;
+    pickupCoords?: {lat: number; lng: number};
+    pickupLat?: number;
+    pickupLng?: number;
+  },
+  captain: {
+    uid?: string;
+    partnerId?: string;
+    role?: string;
+    captainType?: string;
+    status?: string;
+    isOnline?: boolean;
+    specialty?: string;
+    serviceScope?: string;
+    isDualRoleTest?: boolean;
+    lat?: number;
+    lng?: number;
+  } | null,
+  liveCoord?: {lat: number; lng: number} | null,
+  opts?: {
+    nearbyRadiusKm?: number;
+    haversineKmFn?: (lat1: number, lng1: number, lat2: number, lng2: number) => number;
+    inferStateFn?: (coord: {lat: number; lng: number}) => 'TS' | 'AP' | null;
+  }
+): boolean {
+  if (!captain || captain.status !== 'approved' || captain.isOnline === false) {
+    return false;
+  }
+
+  // Already assigned to someone else
+  if (
+    booking.assignedCaptainId &&
+    booking.assignedCaptainId !== captain.uid &&
+    booking.assignedCaptainId !== captain.partnerId
+  ) {
+    return false;
+  }
+  if (booking.acceptedByUid && booking.acceptedByUid !== captain.uid) {
+    return false;
+  }
+
+  // Strict 1-to-1 vehicleCategory match (fail closed for any mismatch or missing category)
+  if (!captain.isDualRoleTest) {
+    const captainVehicleCategory = resolveCaptainVehicleCategory(captain);
+    if (!captainVehicleCategory) return false;
+    if (booking.vehicleCategory !== captainVehicleCategory) return false;
+  }
+
+  const cargoCategory = resolveCargoBookingVehicleCategory(booking);
+  // Strict 12 km straight-line (Haversine) radius check — only captains <= 12 km see/alert cargo bookings
+  if (cargoCategory && opts?.haversineKmFn) {
+    const radiusKm = opts.nearbyRadiusKm ?? 12;
+    const distKm = getCargoPickupDistanceKm(booking, captain, liveCoord, opts.haversineKmFn);
+    if (distKm !== null) {
+      return distKm <= radiusKm;
+    }
+  }
+
+  return true;
+}

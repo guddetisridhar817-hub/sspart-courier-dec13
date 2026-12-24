@@ -269,3 +269,19 @@ export async function calculateTsApRoadDistance(
   const estRoadKm = Math.max(1, Math.min(1500, Math.round(straightKm * 1.25 * 10) / 10));
   return {distanceKm: estRoadKm, durationMin: null, source: 'haversine'};
 }
+
+export const NEARBY_CARGO_RADIUS_KM = 12;
+
+export function inferTsApStateFromCoord(coord?: Coord | null): 'TS' | 'AP' | null {
+  if (!coord || !isWithinTsApBounds(coord)) return null;
+  let bestState: 'TS' | 'AP' | null = null;
+  let bestDist = Infinity;
+  for (const city of TS_AP_CITIES) {
+    const d = haversineKm(coord.lat, coord.lng, city.lat, city.lng);
+    if (d < bestDist) {
+      bestDist = d;
+      bestState = city.state;
+    }
+  }
+  return bestState;
+}

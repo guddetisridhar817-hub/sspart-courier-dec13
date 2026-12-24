@@ -43,6 +43,7 @@ interface HomeViewProps {
   loggedInPhone?: string | null;
   spotBikeRideEnabled?: boolean;
   rateCard?: RateCardConfig;
+  lastConfirmedBooking?: Booking | null;
   onSelectService: (
     service: ServiceItem,
     distanceKm?: number,
@@ -100,6 +101,7 @@ export function HomeView({
   loggedInPhone = null,
   spotBikeRideEnabled = false,
   rateCard,
+  lastConfirmedBooking = null,
   onSelectService,
   onOpenCourierFlow,
   onOpenTechnicians,
@@ -598,6 +600,7 @@ export function HomeView({
             initialLoadSize={trolleyInitialLoadSize}
             hideCard
             rateCard={rateCard}
+            latestBooking={lastConfirmedBooking}
             onSubmitAutoDelivery={onSubmitAutoDelivery}
             onViewOrders={onOpenMyBookings}
             onNotify={onNotify}

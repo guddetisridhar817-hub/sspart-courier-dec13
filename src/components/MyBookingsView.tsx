@@ -21,6 +21,7 @@ import {translations} from '../i18n';
 import type {Booking, BookingStatus, Lang, ServiceItem} from '../types';
 import {isTestBookingRecord} from '../utils/testBookings';
 import {BrandLogo} from './BrandLogo';
+import {DriverRadarPulse} from './DriverRadarPulse';
 import {RideCancelPanel} from './RideCancelPanel';
 import {ServiceIcon} from './ServiceIcon';
 
@@ -323,6 +324,32 @@ export function MyBookingsView({
                       : 'Technician assigned to your booking.'
                   : t.bookingDispatchedNote}
               </p>
+
+              {safeLastConfirmed.status !== 'cancelled' && (
+                <div className="pt-1">
+                  <DriverRadarPulse
+                    compact
+                    lang={lang}
+                    status={safeLastConfirmed.status}
+                    vehicleKind={
+                      safeLastConfirmed.vehicleCategory === 'big_truck'
+                        ? 'big_truck'
+                        : safeLastConfirmed.vehicleCategory === 'auto_trolley' ||
+                            safeLastConfirmed.serviceId === 'auto_delivery'
+                          ? safeLastConfirmed.loadSize === 'full'
+                            ? 'big_truck'
+                            : 'auto_trolley'
+                          : safeLastConfirmed.serviceId === 'spot_bike_ride'
+                            ? 'bike'
+                            : 'parcel'
+                    }
+                    acceptedByName={safeLastConfirmed.acceptedByName}
+                    acceptedByPartnerId={safeLastConfirmed.acceptedByPartnerId}
+                    acceptedByPhone={safeLastConfirmed.acceptedByPhone}
+                    acceptedByBikeNumber={safeLastConfirmed.acceptedByBikeNumber}
+                  />
+                </div>
+              )}
 
               {(safeLastConfirmed.acceptedByPartnerId ||
                 safeLastConfirmed.acceptedByName ||
