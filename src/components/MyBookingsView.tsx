@@ -18,7 +18,10 @@ import {
 import {SERVICES, TIME_SLOTS} from '../constants';
 import {formatCacheTime} from '../utils/firestoreCache';
 import {translations} from '../i18n';
-import {useOrderLiveSync} from '../hooks/useOrderLiveSync';
+import {
+  getCustomerTripStartBanner,
+  useOrderLiveSync,
+} from '../hooks/useOrderLiveSync';
 import type {Booking, BookingStatus, Lang, ServiceItem} from '../types';
 import {isTestBookingRecord} from '../utils/testBookings';
 import {BrandLogo} from './BrandLogo';
@@ -350,6 +353,31 @@ export function MyBookingsView({
                       : 'Technician assigned to your booking.'
                   : t.bookingDispatchedNote}
               </p>
+
+              {(() => {
+                const tripStartBanner = getCustomerTripStartBanner(
+                  liveConfirmedOrder ?? safeLastConfirmed
+                );
+                if (!tripStartBanner) return null;
+                return (
+                  <div
+                    role="status"
+                    className="rounded-xl border border-emerald-400 bg-emerald-50 px-3.5 py-2.5 flex items-center gap-2.5 text-emerald-900 shadow-xs"
+                  >
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-extrabold leading-tight">
+                        {tripStartBanner}
+                      </p>
+                      {lang === 'te' && (
+                        <p className="text-xs font-semibold text-emerald-700 mt-0.5">
+                          మీ ట్రిప్ ప్రారంభమైంది — డ్రైవర్ మార్గంలో ఉన్నారు.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {safeLastConfirmed.status !== 'cancelled' && (
                 <div className="pt-1">

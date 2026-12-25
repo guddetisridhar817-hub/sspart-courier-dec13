@@ -149,6 +149,7 @@ import {inferTsApStateFromCoord, NEARBY_CARGO_RADIUS_KM} from './utils/tsApGeo';
 import {
   playIncomingRingtone,
   playSoundEffect,
+  playTripSound,
   requestAlertPermissions,
   showBrowserNotification,
   stopIncomingRingtone,
@@ -632,6 +633,7 @@ export function App() {
 
   const inFlightFetchesRef = useRef<Set<string>>(new Set());
   const fetchedKeysRef = useRef<Set<string>>(new Set());
+  const completedTripSoundRef = useRef<Set<string>>(new Set());
 
   const partnerSessionKey = partnerSession?.uid || partnerSession?.partnerId || '';
   const isLocalSyntheticPartnerSession =
@@ -4544,7 +4546,12 @@ export function App() {
         dispatch?.orderNumber,
         doneFields
       );
-      playSoundEffect('success');
+      if (dispatchBookingKey && !completedTripSoundRef.current.has(dispatchBookingKey)) {
+        completedTripSoundRef.current.add(dispatchBookingKey);
+        playTripSound('COMPLETE');
+      } else if (!dispatchBookingKey) {
+        playTripSound('COMPLETE');
+      }
       showToast(
         dispatch.bookingType === 'service'
           ? lang === 'te'

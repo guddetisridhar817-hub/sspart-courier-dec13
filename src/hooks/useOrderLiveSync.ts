@@ -1,13 +1,22 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {doc, onSnapshot, serverTimestamp, updateDoc} from 'firebase/firestore';
 import {auth, BOOKINGS_COLLECTION, db, OperationType} from '../firebase';
-import {playDutySound} from '../utils/audio';
+import {playDutySound, playTripSound} from '../utils/audio';
+
+export const TRIP_STARTED_MESSAGE = 'Your trip is started';
+
+export interface TripStartAlertState {
+  status?: string;
+  tripStartedMessage?: string;
+  tripStartedAt?: unknown;
+}
 
 export type LiveOrderStatus =
   | 'pending'
   | 'accepted'
   | 'assigned'
   | 'picked_up'
+  | 'trip_started'
   | 'out_for_delivery'
   | 'in_transit'
   | 'delivered'
@@ -35,11 +44,61 @@ export interface LiveOrderDoc {
   };
   cancelledBy?: string;
   cancellationReason?: string;
+  tripStartedMessage?: string;
+  tripStartedAt?: unknown;
   // Raw Sspart Courier booking fields kept optional for direct UI compatibility
   acceptedByName?: string;
   acceptedByPhone?: string;
   acceptedByPartnerId?: string;
   acceptedByBikeNumber?: string;
+}
+
+export function isTripStartedStatus(status?: string | null): boolean {
+  if (!status) return false;
+  const s = status.toLowerCase();
+  return (
+    s === 'trip_started' ||
+    s === 'picked_up' ||
+    s === 'out_for_delivery' ||
+    s === 'in_transit'
+  );
+}
+
+/**
+ * Rule-compliant trip-started update: writes status 'picked_up' + pickedUpAt + updatedAt
+ * because firestore.rules on bookings/sspart_bookings only permits those statuses and keys.
+ */
+export async function markTripStartedWithMessage(
+  orderId: string,
+  collectionName: string = BOOKINGS_COLLECTION
+): Promise<void> {
+  const cleanId = orderId.trim();
+  if (!cleanId || !VALID_DOC_ID_RE.test(cleanId)) return;
+  const targetCol = collectionName.trim() || BOOKINGS_COLLECTION;
+  const docPath = `${targetCol}/${cleanId}`;
+  try {
+    await updateDoc(doc(db, targetCol, cleanId), {
+      status: 'picked_up',
+      pickedUpAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    logSnapshotError(error, OperationType.UPDATE, docPath);
+    throw error;
+  }
+}
+
+/**
+ * Returns the live "Your trip is started" banner message for the customer Live Order UI.
+ */
+export function getCustomerTripStartBanner(
+  order?: TripStartAlertState | null
+): string | null {
+  if (!order) return null;
+  if (isTripStartedStatus(order.status)) {
+    return order.tripStartedMessage || TRIP_STARTED_MESSAGE;
+  }
+  return null;
 }
 
 const VALID_DOC_ID_RE = /^[a-zA-Z0-9_\-]{1,128}$/;
@@ -111,6 +170,10 @@ function normalizeLiveOrderDoc(id: string, raw: Record<string, unknown>): LiveOr
         : undefined,
     cancelledBy: str(raw.cancelledBy),
     cancellationReason: str(raw.cancellationReason) ?? str(raw.cancelReason),
+    tripStartedMessage:
+      str(raw.tripStartedMessage) ??
+      (isTripStartedStatus(str(raw.status)) ? TRIP_STARTED_MESSAGE : undefined),
+    tripStartedAt: raw.tripStartedAt ?? raw.pickedUpAt,
     acceptedByName: acceptedByName ?? captainName,
     acceptedByPhone: acceptedByPhone ?? captainPhone,
     acceptedByPartnerId,
@@ -163,6 +226,12 @@ export function useOrderLiveSync(
         if (normalized.status === 'accepted' && lastAlertedOrderRef.current !== alertKey) {
           lastAlertedOrderRef.current = alertKey;
           playDutySound('ON');
+        } else if (
+          (normalized.status === 'trip_started' || normalized.status === 'picked_up') &&
+          lastAlertedOrderRef.current !== alertKey
+        ) {
+          lastAlertedOrderRef.current = alertKey;
+          playTripSound('START');
         }
 
         // Detach automatically once order reaches a terminal state to conserve Firestore quota

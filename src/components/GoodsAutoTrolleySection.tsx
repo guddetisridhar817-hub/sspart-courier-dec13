@@ -29,7 +29,10 @@ import {
   GOODS_AUTO_TROLLEY_BANNER_URL,
 } from '../constants';
 import {DEFAULT_RATE_CARD, type RateCardConfig} from '../hooks/useCourierAppConfig';
-import {useOrderLiveSync} from '../hooks/useOrderLiveSync';
+import {
+  getCustomerTripStartBanner,
+  useOrderLiveSync,
+} from '../hooks/useOrderLiveSync';
 import {BIG_TRUCK_SIZE_OPTIONS, formatTruckSizeLabel} from '../utils/captainTypes';
 import {
   calculateTsApRoadDistance,
@@ -939,8 +942,29 @@ export function GoodsAutoTrolleySection({
                     const canCustomerCancel =
                       Boolean(activeModalOrderId) &&
                       (liveStatus === 'pending' || liveStatus === 'available' || liveStatus === 'searching_rider');
+                    const tripStartBanner = getCustomerTripStartBanner(
+                      liveModalOrder ?? {status: liveStatus}
+                    );
                     return (
                       <div className="space-y-2.5">
+                        {tripStartBanner && (
+                          <div
+                            role="status"
+                            className="rounded-xl border border-emerald-400 bg-emerald-50 px-3.5 py-2.5 flex items-center gap-2.5 text-emerald-900 shadow-xs"
+                          >
+                            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                            <div className="min-w-0">
+                              <p className="text-sm font-extrabold leading-tight">
+                                {tripStartBanner}
+                              </p>
+                              {lang === 'te' && (
+                                <p className="text-xs font-semibold text-emerald-700 mt-0.5">
+                                  మీ ట్రిప్ ప్రారంభమైంది — డ్రైవర్ మార్గంలో ఉన్నారు.
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        )}
                         <DriverRadarPulse
                           lang={lang}
                           status={liveStatus}

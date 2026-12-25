@@ -67,6 +67,7 @@ import type {
 import {
   playDutySound,
   playSoundEffect,
+  playTripSound,
   requestAlertPermissions,
   showBrowserNotification,
   startPartnerRingtone,
@@ -418,6 +419,14 @@ export function PartnerPortalView({
   const [manualArea, setManualArea] = useState('');
   const [highlightedBookingId, setHighlightedBookingId] = useState<string | null>(null);
   const [cancellingDispatchId, setCancellingDispatchId] = useState<string | null>(null);
+  const tripSoundPlayedRef = useRef<Set<string>>(new Set());
+  const triggerTripStartSoundOnce = (bookingKey: string) => {
+    if (!bookingKey) return;
+    const dedupeKey = `${bookingKey}:START`;
+    if (tripSoundPlayedRef.current.has(dedupeKey)) return;
+    tripSoundPlayedRef.current.add(dedupeKey);
+    playTripSound('START');
+  };
   type PartnerCardRole =
     | 'bike_delivery'
     | 'auto_trolley'
@@ -824,6 +833,7 @@ export function PartnerPortalView({
       delete copy[key];
       return copy;
     });
+    triggerTripStartSoundOnce(key);
     if (onPickupDispatch) {
       await onPickupDispatch(dispatch);
     }
@@ -909,6 +919,7 @@ export function PartnerPortalView({
             : 'OTP verified! Ride Started.',
       },
     }));
+    triggerTripStartSoundOnce(key);
     if (onPickupDispatch) {
       await onPickupDispatch(dispatch);
     }

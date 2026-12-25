@@ -307,6 +307,53 @@ export function playDutySound(status: 'ON' | 'OFF' | 'NEW_ORDER'): void {
   }
 }
 
+export function playTripSound(status: 'START' | 'COMPLETE'): void {
+  try {
+    withUnlockedAudio((ctx) => {
+      const playTone = (
+        freq: number,
+        startSec: number,
+        durationSec: number,
+        type: OscillatorType,
+        gainPeak: number
+      ) => {
+        const now = ctx.currentTime + startSec;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + durationSec + 0.03);
+      };
+
+      if (status === 'START') {
+        // Strong ascending triple-tone / fanfare for verified OTP & Trip Start
+        playTone(523.25, 0.0, 0.16, 'sawtooth', 0.24);
+        playTone(659.25, 0.14, 0.18, 'triangle', 0.36);
+        playTone(783.99, 0.28, 0.22, 'triangle', 0.4);
+        playTone(1046.5, 0.44, 0.38, 'triangle', 0.44);
+      } else {
+        // Crisp, joyful success chime for Trip Complete / Delivered
+        playTone(659.25, 0.0, 0.18, 'triangle', 0.3);
+        playTone(880.0, 0.14, 0.2, 'triangle', 0.34);
+        playTone(1046.5, 0.28, 0.26, 'sine', 0.38);
+        playTone(1318.51, 0.42, 0.46, 'triangle', 0.4);
+        playTone(1046.5, 0.42, 0.42, 'sine', 0.16);
+      }
+    });
+    triggerAlertVibration(
+      status === 'START' ? [120, 45, 120, 45, 220] : [140, 60, 260]
+    );
+  } catch {
+    // Audio blocked/unavailable: fail safely
+  }
+}
+
 export function playSoundEffect(kind: 'success' | 'alert' | 'notify' | 'login' | 'logout') {
   if (kind === 'login') {
     playLoginSound();
