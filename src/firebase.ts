@@ -1054,6 +1054,7 @@ export function buildTechnicianPayload(input: {
   bikeNumber?: string;
   aadhaarDoc: string;
   licenseDoc: string;
+  vehiclePhotoDoc?: string;
   aadhaarDocType?: 'image' | 'pdf';
   licenseDocType?: 'image' | 'pdf';
   passwordHash: string;
@@ -1091,6 +1092,8 @@ export function buildTechnicianPayload(input: {
     throw new Error('Invalid password credential digest.');
   }
 
+  const hasValidVehiclePhoto = input.vehiclePhotoDoc && isValidDocUrl(input.vehiclePhotoDoc);
+
   return {
     uid,
     partnerId: cleanPartnerId,
@@ -1105,6 +1108,12 @@ export function buildTechnicianPayload(input: {
     bikeNumber: cleanBike,
     aadhaarDoc: input.aadhaarDoc.trim(),
     licenseDoc: input.licenseDoc.trim(),
+    ...(hasValidVehiclePhoto
+      ? {
+          vehiclePhotoDoc: input.vehiclePhotoDoc!.trim(),
+          vehiclePhotoDocType: 'image' as const,
+        }
+      : {}),
     aadhaarDocType: input.aadhaarDocType ?? (input.aadhaarDoc.includes('pdf') ? 'pdf' : 'image'),
     licenseDocType: input.licenseDocType ?? (input.licenseDoc.includes('pdf') ? 'pdf' : 'image'),
     passwordHash: input.passwordHash,

@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
+import {getCountFromServer} from 'firebase/firestore';
 import {
   Bike,
   CheckCircle2,
@@ -383,6 +384,7 @@ export function App() {
   const [livePendingBookingsDispatches, setLivePendingBookingsDispatches] = useState<CourierDispatch[]>([]);
   const [liveMyLegacyDispatches, setLiveMyLegacyDispatches] = useState<CourierDispatch[]>([]);
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
+  const [customersTotalCount, setCustomersTotalCount] = useState<number | null>(null);
   const [customersError, setCustomersError] = useState<string | null>(null);
   const [drivers, setDrivers] = useState<PartnerProfile[]>([]);
   const [driversError, setDriversError] = useState<string | null>(null);
@@ -974,42 +976,66 @@ export function App() {
 
   const fetchCustomers = useCallback(async (forceRefresh = false) => {
     const cacheKey = CACHE_KEYS.customers();
+    const countCacheKey = CACHE_KEYS.customersTotalCount();
     if (inFlightFetchesRef.current.has(cacheKey)) return;
 
     if (!forceRefresh) {
       const hit = readCache<CustomerRecord[]>(cacheKey);
-      if (hit) {
+      const countHit = readCache<number>(countCacheKey);
+      if (hit && countHit) {
         setCustomersError(null);
         setCustomers(hit.data);
-        setLastAdminUpdatedMs((prev) => prev ?? hit.savedAt);
+        setCustomersTotalCount(countHit.data);
+        setLastAdminUpdatedMs((prev) => prev ?? Math.max(hit.savedAt, countHit.savedAt));
         fetchedKeysRef.current.add(cacheKey);
         return;
       }
-      if (fetchedKeysRef.current.has(cacheKey)) return;
+      if (hit && fetchedKeysRef.current.has(cacheKey)) return;
     }
 
     inFlightFetchesRef.current.add(cacheKey);
     try {
       setCustomersError(null);
-      const qCustomers = query(
-        collection(db, CUSTOMERS_COLLECTION),
+      const colRef = collection(db, CUSTOMERS_COLLECTION);
+      const latestQuery = query(
+        colRef,
+        orderBy('createdAt', 'desc'),
         limit(FIRESTORE_PAGE_LIMIT)
       );
-      const snap = await getDocs(qCustomers);
-      const list = snap.docs
-        .map((d) => mapCustomerDoc(d))
-        .filter((c): c is CustomerRecord => Boolean(c))
-        .sort(
-          (a, b) =>
-            (b.createdAtMs ?? b.lastActiveMs ?? 0) - (a.createdAtMs ?? a.lastActiveMs ?? 0)
-        );
-      setCustomers(list);
-      const savedAt = writeCache(cacheKey, list);
+      const [docsResult, countResult] = await Promise.allSettled([
+        getDocs(latestQuery).catch(() =>
+          getDocs(query(colRef, limit(FIRESTORE_PAGE_LIMIT)))
+        ),
+        getCountFromServer(colRef),
+      ]);
+
+      let savedAt = Date.now();
+      if (docsResult.status === 'fulfilled') {
+        const list = docsResult.value.docs
+          .map((d) => mapCustomerDoc(d))
+          .filter((c): c is CustomerRecord => Boolean(c))
+          .sort(
+            (a, b) =>
+              (b.createdAtMs ?? b.lastActiveMs ?? 0) - (a.createdAtMs ?? a.lastActiveMs ?? 0)
+          );
+        setCustomers(list);
+        savedAt = writeCache(cacheKey, list, savedAt);
+      } else {
+        throw docsResult.reason;
+      }
+
+      if (countResult.status === 'fulfilled') {
+        const total = countResult.value.data().count;
+        setCustomersTotalCount(total);
+        writeCache(countCacheKey, total, savedAt);
+      }
+
       setLastAdminUpdatedMs(savedAt);
       fetchedKeysRef.current.add(cacheKey);
     } catch (err) {
       console.error('Firestore customers directory getDocs error:', err);
       setCustomers([]);
+      setCustomersTotalCount(null);
       setCustomersError(
         err instanceof Error && err.message
           ? err.message
@@ -1314,6 +1340,7 @@ export function App() {
       setIsCareAuthenticated(verified);
       if (!verified) {
         setCustomers([]);
+        setCustomersTotalCount(null);
         setDrivers([]);
       }
     });
@@ -3644,6 +3671,7 @@ export function App() {
     bikeNumber?: string;
     aadhaarFile: PreparedKycDocument;
     licenseFile: PreparedKycDocument;
+    vehiclePhotoFile?: PreparedKycDocument;
     password: string;
   }): Promise<{ok: boolean; technician?: PartnerProfile; error?: string}> => {
     setIsSubmittingPartner(true);
@@ -3663,9 +3691,12 @@ export function App() {
       }
 
       const techUid = `tech_${cleanPhone}`;
-      const [aadhaarUpload, licenseUpload, passwordHash] = await Promise.all([
+      const [aadhaarUpload, licenseUpload, vehiclePhotoUpload, passwordHash] = await Promise.all([
         uploadKycDocument('technicians', techUid, 'aadhaar', payload.aadhaarFile),
         uploadKycDocument('technicians', techUid, 'license', payload.licenseFile),
+        payload.vehiclePhotoFile
+          ? uploadKycDocument('technicians', techUid, 'vehiclePhoto', payload.vehiclePhotoFile)
+          : Promise.resolve(null),
         hashPartnerPassword(payload.password),
       ]);
 
@@ -3682,6 +3713,7 @@ export function App() {
         bikeNumber: payload.bikeNumber,
         aadhaarDoc: aadhaarUpload.url,
         licenseDoc: licenseUpload.url,
+        vehiclePhotoDoc: vehiclePhotoUpload?.url,
         aadhaarDocType: aadhaarUpload.docType,
         licenseDocType: licenseUpload.docType,
         passwordHash,
@@ -3704,6 +3736,12 @@ export function App() {
         houseAddress: firestoreData.houseAddress,
         aadhaarDoc: firestoreData.aadhaarDoc,
         licenseDoc: firestoreData.licenseDoc,
+        ...(vehiclePhotoUpload
+          ? {
+              vehiclePhotoDoc: vehiclePhotoUpload.url,
+              vehiclePhotoDocType: 'image' as const,
+            }
+          : {}),
         aadhaarDocType: firestoreData.aadhaarDocType,
         licenseDocType: firestoreData.licenseDocType,
         passwordHash,
@@ -4514,6 +4552,7 @@ export function App() {
     setIsAdminFirebaseVerified(false);
     setAdminGoogleEmail(null);
     setCustomers([]);
+    setCustomersTotalCount(null);
     setCustomersError(null);
     setDrivers([]);
     setDriversError(null);
@@ -5300,6 +5339,7 @@ export function App() {
                     technicians={technicians}
                     serviceCaptains={serviceCaptains}
                     customers={customers}
+                    customersTotalCount={customersTotalCount}
                     customersError={customersError}
                     isAdminFirebaseVerified={isAdminFirebaseVerified}
                     adminGoogleEmail={adminGoogleEmail}

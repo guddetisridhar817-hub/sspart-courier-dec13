@@ -93,6 +93,7 @@ interface CareAdminViewProps {
   technicians: PartnerProfile[];
   serviceCaptains?: ServiceCaptain[];
   customers: CustomerRecord[];
+  customersTotalCount?: number | null;
   customersError?: string | null;
   isAdminFirebaseVerified?: boolean;
   adminGoogleEmail?: string | null;
@@ -142,6 +143,7 @@ export function CareAdminView({
   technicians,
   serviceCaptains = [],
   customers,
+  customersTotalCount = null,
   customersError = null,
   isAdminFirebaseVerified = false,
   adminGoogleEmail = null,
@@ -1227,8 +1229,18 @@ export function CareAdminView({
                     {t.careTotalCustomersLabel}
                   </p>
                   <p className="font-mono text-2xl sm:text-3xl font-extrabold tabular-nums text-emerald-300 mt-1">
-                    {dedupedCustomers.length}
+                    {typeof customersTotalCount === 'number'
+                      ? customersTotalCount
+                      : dedupedCustomers.length}
                   </p>
+                  {typeof customersTotalCount === 'number' &&
+                    customersTotalCount > customers.length && (
+                      <p className="text-[11px] text-slate-300/90 mt-1">
+                        {lang === 'te'
+                          ? `తాజా ${customers.length} మంది చూపిస్తున్నాము`
+                          : `Showing latest ${customers.length} of ${customersTotalCount}`}
+                      </p>
+                    )}
                 </div>
                 <div className="rounded-xl bg-emerald-950 text-white p-3.5 sm:p-4">
                   <p className="text-[11px] sm:text-xs text-emerald-200 font-medium">
@@ -2201,6 +2213,7 @@ export function CareAdminView({
                     const portalLink = getPartnerPortalShareUrl('technician', tech.partnerId);
                     const hasAadhaar = isSafeDocumentUrl(tech.aadhaarDoc);
                     const hasLicense = isSafeDocumentUrl(tech.licenseDoc);
+                    const hasVehiclePhoto = isSafeDocumentUrl(tech.vehiclePhotoDoc);
                     const isAadhaarPdf = hasAadhaar && isPdfDocUrl(tech.aadhaarDoc, tech.aadhaarDocType);
                     const isLicensePdf = hasLicense && isPdfDocUrl(tech.licenseDoc, tech.licenseDocType);
                     return (
@@ -2293,8 +2306,8 @@ export function CareAdminView({
                             </div>
                           )}
 
-                          {(hasAadhaar || hasLicense) && (
-                            <div className="grid grid-cols-2 gap-2">
+                          {(hasAadhaar || hasLicense || hasVehiclePhoto) && (
+                            <div className={`grid gap-2 ${hasVehiclePhoto ? 'grid-cols-3' : 'grid-cols-2'}`}>
                               {hasAadhaar && (
                                 <button
                                   type="button"
@@ -2344,6 +2357,25 @@ export function CareAdminView({
                                   <p className="px-2 py-1 text-[10px] font-bold text-slate-700 truncate flex items-center gap-1">
                                     <FileBadge className="w-3 h-3 text-[#EA580C] shrink-0" />
                                     <span className="truncate">{t.careLicenseLabel}</span>
+                                  </p>
+                                </button>
+                              )}
+                              {hasVehiclePhoto && (
+                                <button
+                                  type="button"
+                                  onClick={() => setInspectedDocModal({profile: tech, kind: 'vehiclePhoto'})}
+                                  className="text-left rounded-lg border border-amber-200 bg-white overflow-hidden hover:border-amber-500 transition-colors cursor-pointer"
+                                >
+                                  <img
+                                    src={tech.vehiclePhotoDoc}
+                                    alt={lang === 'te' ? 'వెహికల్ ఇమేజ్' : 'Vehicle Image'}
+                                    className="w-full h-20 object-cover"
+                                  />
+                                  <p className="px-2 py-1 text-[10px] font-bold text-slate-700 truncate flex items-center gap-1">
+                                    <Truck className="w-3 h-3 text-amber-700 shrink-0" />
+                                    <span className="truncate">
+                                      {lang === 'te' ? 'వెహికల్ ఫోటో' : 'Vehicle'}
+                                    </span>
                                   </p>
                                 </button>
                               )}
@@ -2952,6 +2984,18 @@ export function CareAdminView({
                   activeClass: 'bg-[#EA580C] text-white',
                   accentClass: 'text-orange-300',
                 },
+                ...(isSafeDocumentUrl(profile.vehiclePhotoDoc)
+                  ? [
+                      {
+                        key: 'vehiclePhoto' as const,
+                        label: lang === 'te' ? 'వెహికల్ ఇమేజ్' : 'Vehicle Photo',
+                        url: profile.vehiclePhotoDoc,
+                        docType: profile.vehiclePhotoDocType,
+                        activeClass: 'bg-amber-600 text-white',
+                        accentClass: 'text-amber-300',
+                      },
+                    ]
+                  : []),
               ] as const)
             : ([
                 {
@@ -3359,6 +3403,17 @@ export function CareAdminView({
                   url: isSafeDocumentUrl(liveProfile.licenseDoc) ? liveProfile.licenseDoc : undefined,
                   docType: liveProfile.licenseDocType,
                 },
+                ...(isSafeDocumentUrl(liveProfile.vehiclePhotoDoc)
+                  ? [
+                      {
+                        key: 'vehiclePhoto' as const,
+                        labelTe: 'వెహికల్ ఇమేజ్ / వాహన ఫోటో',
+                        labelEn: 'Vehicle Photo',
+                        url: liveProfile.vehiclePhotoDoc,
+                        docType: liveProfile.vehiclePhotoDocType,
+                      },
+                    ]
+                  : []),
               ]
             : [
                 {

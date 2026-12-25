@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Camera,
   Check,
   CheckCircle2,
   Copy,
@@ -17,6 +18,7 @@ import {
   MessageCircle,
   Phone,
   Share2,
+  Truck,
   Upload,
   User,
   Wrench,
@@ -44,6 +46,7 @@ interface TechnicianRegisterViewProps {
     bikeNumber?: string;
     aadhaarFile: PreparedKycDocument;
     licenseFile: PreparedKycDocument;
+    vehiclePhotoFile?: PreparedKycDocument;
     password: string;
   }) => Promise<{ok: boolean; technician?: PartnerProfile; error?: string}>;
   onOpenPartnerPortal: (techId?: string) => void;
@@ -79,7 +82,9 @@ export function TechnicianRegisterView({
   const [aadhaarPreviewUrl, setAadhaarPreviewUrl] = useState('');
   const [licenseFile, setLicenseFile] = useState<PreparedKycDocument | null>(null);
   const [licensePreviewUrl, setLicensePreviewUrl] = useState('');
-  const [compressingDoc, setCompressingDoc] = useState<'aadhaar' | 'license' | null>(null);
+  const [vehiclePhotoFile, setVehiclePhotoFile] = useState<PreparedKycDocument | null>(null);
+  const [vehiclePhotoPreviewUrl, setVehiclePhotoPreviewUrl] = useState('');
+  const [compressingDoc, setCompressingDoc] = useState<'aadhaar' | 'license' | 'vehiclePhoto' | null>(null);
   const [zoomedDocPreview, setZoomedDocPreview] = useState<{
     src: string;
     title: string;
@@ -95,8 +100,9 @@ export function TechnicianRegisterView({
     return () => {
       if (aadhaarPreviewUrl.startsWith('blob:')) URL.revokeObjectURL(aadhaarPreviewUrl);
       if (licensePreviewUrl.startsWith('blob:')) URL.revokeObjectURL(licensePreviewUrl);
+      if (vehiclePhotoPreviewUrl.startsWith('blob:')) URL.revokeObjectURL(vehiclePhotoPreviewUrl);
     };
-  }, [aadhaarPreviewUrl, licensePreviewUrl]);
+  }, [aadhaarPreviewUrl, licensePreviewUrl, vehiclePhotoPreviewUrl]);
 
   const registrationShareUrl = getTechnicianRegistrationShareUrl();
   const bookingsPortalShareUrl = getPartnerPortalShareUrl(
@@ -120,14 +126,25 @@ export function TechnicianRegisterView({
 
   const handleDocumentChange = async (
     e: ChangeEvent<HTMLInputElement>,
-    kind: 'aadhaar' | 'license'
+    kind: 'aadhaar' | 'license' | 'vehiclePhoto'
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setFormError('');
     setCompressingDoc(kind);
+    const imagesOnly = kind === 'vehiclePhoto';
     try {
-      const prepared = await prepareKycDocument(file);
+      const prepared = await prepareKycDocument(
+        file,
+        imagesOnly
+          ? {
+              maxDimension: 640,
+              quality: 0.5,
+              maxDataUrlLength: 115000,
+              imagesOnly: true,
+            }
+          : undefined
+      );
       const previewUrl = prepared.isPdf
         ? ''
         : prepared.fallbackDataUrl || URL.createObjectURL(prepared.blob);
@@ -135,21 +152,30 @@ export function TechnicianRegisterView({
         if (aadhaarPreviewUrl.startsWith('blob:')) URL.revokeObjectURL(aadhaarPreviewUrl);
         setAadhaarFile(prepared);
         setAadhaarPreviewUrl(previewUrl);
-      } else {
+      } else if (kind === 'license') {
         if (licensePreviewUrl.startsWith('blob:')) URL.revokeObjectURL(licensePreviewUrl);
         setLicenseFile(prepared);
         setLicensePreviewUrl(previewUrl);
+      } else {
+        if (vehiclePhotoPreviewUrl.startsWith('blob:')) URL.revokeObjectURL(vehiclePhotoPreviewUrl);
+        setVehiclePhotoFile(prepared);
+        setVehiclePhotoPreviewUrl(previewUrl);
       }
     } catch (err) {
       setFormError(
         err instanceof Error
           ? err.message
           : lang === 'te'
-            ? 'దయచేసి స్పష్టమైన ఫోటో లేదా PDF అప్‌లోడ్ చేయండి.'
-            : 'Please upload a valid clear image or PDF file.'
+            ? imagesOnly
+              ? 'దయచేసి స్పష్టమైన ఫోటో (JPG/PNG) అప్‌లోడ్ చేయండి.'
+              : 'దయచేసి స్పష్టమైన ఫోటో లేదా PDF అప్‌లోడ్ చేయండి.'
+            : imagesOnly
+              ? 'Please upload a clear photo (JPG or PNG).'
+              : 'Please upload a valid clear image or PDF file.'
       );
     } finally {
       setCompressingDoc(null);
+      e.target.value = '';
     }
   };
 
@@ -190,6 +216,7 @@ export function TechnicianRegisterView({
       bikeNumber: bikeNumber.trim().toUpperCase() || undefined,
       aadhaarFile,
       licenseFile,
+      vehiclePhotoFile: vehiclePhotoFile ?? undefined,
       password,
     });
 
@@ -205,6 +232,8 @@ export function TechnicianRegisterView({
       setAadhaarPreviewUrl('');
       setLicenseFile(null);
       setLicensePreviewUrl('');
+      setVehiclePhotoFile(null);
+      setVehiclePhotoPreviewUrl('');
     } else if (res.error) {
       setFormError(res.error);
     }
@@ -652,6 +681,106 @@ export function TechnicianRegisterView({
                   className="sr-only"
                 />
               </label>
+            </div>
+
+            <div
+              className={`sm:col-span-2 rounded-2xl border border-dashed p-4 space-y-3 ${
+                vehiclePhotoFile
+                  ? 'border-emerald-400 bg-emerald-50/30'
+                  : 'border-amber-400 bg-amber-50/60'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    <Truck className="w-4 h-4 text-amber-700 shrink-0" />
+                    <span>
+                      {lang === 'te'
+                        ? 'వెహికల్ ఇమేజ్ / ఫోటో (Vehicle Image — ఐచ్ఛికం)'
+                        : 'Vehicle Image / Photo (Optional)'}
+                    </span>
+                  </span>
+                  {!vehiclePhotoFile && (
+                    <p className="text-[11px] text-amber-800 mt-1">
+                      {lang === 'te'
+                        ? 'వాహనం ఉంటే దాని ఫోటో & నంబర్ ప్లేట్ స్పష్టంగా అప్‌లోడ్ చేయండి.'
+                        : 'If you use a vehicle, upload a clear photo showing the vehicle & number plate.'}
+                    </p>
+                  )}
+                </div>
+                {vehiclePhotoFile && (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                )}
+              </div>
+
+              {vehiclePhotoFile && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    vehiclePhotoPreviewUrl &&
+                    setZoomedDocPreview({
+                      src: vehiclePhotoPreviewUrl,
+                      title:
+                        lang === 'te'
+                          ? 'వెహికల్ ఇమేజ్ / ఫోటో (Vehicle Image)'
+                          : 'Vehicle Image / Photo',
+                      isPdf: false,
+                    })
+                  }
+                  className="group relative w-full text-left rounded-xl overflow-hidden border border-slate-200 bg-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                >
+                  <div className="relative">
+                    <img
+                      src={vehiclePhotoPreviewUrl}
+                      alt={lang === 'te' ? 'వెహికల్ ఇమేజ్' : 'Vehicle Image'}
+                      className="w-full h-36 object-cover"
+                    />
+                    <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950/80 text-amber-300 text-[11px] font-bold shadow-sm">
+                      <ZoomIn className="w-3.5 h-3.5" />
+                      <span>{lang === 'te' ? 'జూమ్' : 'Zoom'}</span>
+                    </span>
+                  </div>
+                  <p className="px-2.5 py-1 text-[11px] font-mono text-slate-600 truncate">
+                    {vehiclePhotoFile.fileName}
+                  </p>
+                </button>
+              )}
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="min-h-[42px] px-3 py-2 rounded-xl bg-white hover:bg-amber-50 border border-amber-300 text-amber-800 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+                  {compressingDoc === 'vehiclePhoto' ? (
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  ) : (
+                    <Upload className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>
+                    {vehiclePhotoFile
+                      ? lang === 'te'
+                        ? 'ఫోటో మార్చండి'
+                        : 'Change Photo'
+                      : lang === 'te'
+                        ? 'ఫోటో అప్‌లోడ్'
+                        : 'Upload Image'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => void handleDocumentChange(e, 'vehiclePhoto')}
+                    className="sr-only"
+                  />
+                </label>
+                <label className="min-h-[42px] px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+                  <Camera className="w-4 h-4 shrink-0" />
+                  <span>{lang === 'te' ? 'కెమెరా' : 'Camera'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={(e) => void handleDocumentChange(e, 'vehiclePhoto')}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
             </div>
           </div>
 

@@ -19,6 +19,7 @@ export const CACHE_PREFIX = {
   captains: 'sspart_cache_captains_',
   drivers: 'sspart_cache_drivers_',
   customers: 'sspart_cache_customers_',
+  customersTotalCount: 'sspart_cache_customers_count_',
   partnerLivePending: 'sspart_cache_partner_live_pending_',
   partnerLiveMine: 'sspart_cache_partner_live_mine_',
   appConfig: 'sspart_cache_app_config',
@@ -36,6 +37,7 @@ export const CACHE_KEYS = {
   captains: (status: DriverStatusFilter = 'all') => `${CACHE_PREFIX.captains}${status}`,
   drivers: (status: DriverStatusFilter = 'all') => `${CACHE_PREFIX.drivers}${status}`,
   customers: () => `${CACHE_PREFIX.customers}all`,
+  customersTotalCount: () => `${CACHE_PREFIX.customersTotalCount}all`,
   partnerLivePending: (vehicleCategory: string = 'all') =>
     `${CACHE_PREFIX.partnerLivePending}${vehicleCategory || 'all'}`,
   partnerLiveMine: (uid: string) => `${CACHE_PREFIX.partnerLiveMine}${uid || 'anon'}`,

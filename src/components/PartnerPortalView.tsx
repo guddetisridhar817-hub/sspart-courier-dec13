@@ -172,6 +172,7 @@ interface PartnerPortalViewProps {
     bikeNumber?: string;
     aadhaarFile: PreparedKycDocument;
     licenseFile: PreparedKycDocument;
+    vehiclePhotoFile?: PreparedKycDocument;
     password: string;
   }) => Promise<{ok: boolean; technician?: PartnerProfile; error?: string}>;
   onLoginPartner: (
@@ -4815,10 +4816,10 @@ export function PartnerPortalView({
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-slate-800">
                         {lang === 'te'
-                          ? 'తప్పనిసరి డాక్యుమెంట్లు & ఫోటోలు (7)'
-                          : 'Mandatory Documents & Photos (7)'}
+                          ? 'తప్పనిసరి డాక్యుమెంట్లు & వెహికల్ ఇమేజ్ (7)'
+                          : 'Mandatory Documents & Vehicle Image (7)'}
                       </span>
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-[#1D6FB8] border border-blue-200">
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-[#1D6FB8] border border-blue-200 shrink-0">
                         {Object.values(regDocs).filter(Boolean).length} / 7
                       </span>
                     </div>
@@ -4847,6 +4848,28 @@ export function PartnerPortalView({
                             border: 'border-orange-200 hover:bg-orange-50 text-[#EA580C]',
                             bgSoft: 'bg-orange-50/60',
                             Icon: FileBadge,
+                          },
+                          {
+                            key: 'selfiePhoto' as const,
+                            labelTe: 'సెల్ఫీ ఫోటో (Selfie Photo) *',
+                            labelEn: 'Selfie Photo *',
+                            accept: 'image/*',
+                            imagesOnly: true,
+                            accent: 'text-rose-700',
+                            border: 'border-rose-200 hover:bg-rose-50 text-rose-700',
+                            bgSoft: 'bg-rose-50/60',
+                            Icon: Camera,
+                          },
+                          {
+                            key: 'vehiclePhoto' as const,
+                            labelTe: 'వెహికల్ ఇమేజ్ / ఫోటో (Vehicle Image) *',
+                            labelEn: 'Vehicle Image *',
+                            accept: 'image/*',
+                            imagesOnly: true,
+                            accent: 'text-amber-700',
+                            border: 'border-amber-200 hover:bg-amber-50 text-amber-700',
+                            bgSoft: 'bg-amber-50/60',
+                            Icon: Truck,
                           },
                           {
                             key: 'rc' as const,
@@ -4881,52 +4904,41 @@ export function PartnerPortalView({
                             bgSoft: 'bg-teal-50/60',
                             Icon: FileCheck2,
                           },
-                          {
-                            key: 'vehiclePhoto' as const,
-                            labelTe: 'వెహికల్ ఫోటో (Vehicle Photo) *',
-                            labelEn: 'Vehicle Photo *',
-                            accept: 'image/*',
-                            imagesOnly: true,
-                            accent: 'text-amber-700',
-                            border: 'border-amber-200 hover:bg-amber-50 text-amber-700',
-                            bgSoft: 'bg-amber-50/60',
-                            Icon: Truck,
-                          },
-                          {
-                            key: 'selfiePhoto' as const,
-                            labelTe: 'సెల్ఫీ ఫోటో (Selfie Photo) *',
-                            labelEn: 'Selfie Photo *',
-                            accept: 'image/*',
-                            imagesOnly: true,
-                            accent: 'text-rose-700',
-                            border: 'border-rose-200 hover:bg-rose-50 text-rose-700',
-                            bgSoft: 'bg-rose-50/60',
-                            Icon: Camera,
-                          },
                         ] as const
                       ).map((field) => {
                         const docFile = regDocs[field.key];
                         const preview = regDocPreviews[field.key];
                         const DocIcon = field.Icon;
                         const label = lang === 'te' ? field.labelTe : field.labelEn;
+                        const isVehiclePhoto = field.key === 'vehiclePhoto';
                         return (
                           <div
                             key={field.key}
                             className={`rounded-2xl border border-dashed p-3.5 space-y-2.5 ${
                               docFile
                                 ? 'border-emerald-400 bg-emerald-50/30'
-                                : 'border-slate-300 bg-slate-50/70'
-                            } ${field.key === 'selfiePhoto' ? 'sm:col-span-2' : ''}`}
+                                : isVehiclePhoto
+                                  ? 'border-amber-400 bg-amber-50/60'
+                                  : 'border-slate-300 bg-slate-50/70'
+                            } ${field.key === 'fitness' ? 'sm:col-span-2' : ''}`}
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5 min-w-0">
-                                <DocIcon className={`w-4 h-4 shrink-0 ${field.accent}`} />
-                                <span className="truncate">{label}</span>
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-xs font-bold text-slate-800 flex items-start gap-1.5 min-w-0 leading-snug">
+                                <DocIcon className={`w-4 h-4 shrink-0 mt-0.5 ${field.accent}`} />
+                                <span className="break-words">{label}</span>
                               </span>
                               {docFile && (
-                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                               )}
                             </div>
+
+                            {isVehiclePhoto && !docFile && (
+                              <p className="text-[11px] text-amber-800 font-medium leading-snug">
+                                {lang === 'te'
+                                  ? 'మీ వాహనం & నంబర్ ప్లేట్ స్పష్టంగా కనిపించే ఫోటో అప్‌లోడ్ చేయండి.'
+                                  : 'Upload a clear photo showing your vehicle & number plate.'}
+                              </p>
+                            )}
 
                             {docFile && (
                               <button
@@ -4975,31 +4987,73 @@ export function PartnerPortalView({
                               </button>
                             )}
 
-                            <label
-                              className={`w-full min-h-[42px] px-3 py-1.5 rounded-xl bg-white border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${field.border}`}
-                            >
-                              {compressingDoc === field.key ? (
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                              ) : (
-                                <Upload className="w-4 h-4" />
-                              )}
-                              <span>
-                                {docFile
-                                  ? t.techChangePhotoBtn
-                                  : field.imagesOnly
-                                    ? lang === 'te'
-                                      ? 'ఫోటో అప్‌లోడ్ చేయండి'
-                                      : 'Upload Photo'
-                                    : t.techUploadPhotoBtn}
-                              </span>
-                              <input
-                                type="file"
-                                accept={field.accept}
-                                capture={field.key === 'selfiePhoto' ? 'user' : undefined}
-                                onChange={(e) => void handleRegDocumentChange(e, field.key)}
-                                className="sr-only"
-                              />
-                            </label>
+                            {isVehiclePhoto ? (
+                              <div className="grid grid-cols-2 gap-2">
+                                <label
+                                  className={`min-h-[42px] px-2.5 py-1.5 rounded-xl bg-white border text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${field.border}`}
+                                >
+                                  {compressingDoc === field.key ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                                  ) : (
+                                    <Upload className="w-3.5 h-3.5 shrink-0" />
+                                  )}
+                                  <span className="text-center leading-tight">
+                                    {docFile
+                                      ? lang === 'te'
+                                        ? 'మార్చండి'
+                                        : 'Change'
+                                      : lang === 'te'
+                                        ? 'ఫోటో అప్‌లోడ్'
+                                        : 'Upload Image'}
+                                  </span>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={(e) => void handleRegDocumentChange(e, field.key)}
+                                    className="sr-only"
+                                  />
+                                </label>
+                                <label className="min-h-[42px] px-2.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                                  <Camera className="w-3.5 h-3.5 shrink-0" />
+                                  <span className="text-center leading-tight">
+                                    {lang === 'te' ? 'కెమెరా' : 'Camera'}
+                                  </span>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    capture="environment"
+                                    onChange={(e) => void handleRegDocumentChange(e, field.key)}
+                                    className="sr-only"
+                                  />
+                                </label>
+                              </div>
+                            ) : (
+                              <label
+                                className={`w-full min-h-[42px] px-3 py-1.5 rounded-xl bg-white border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${field.border}`}
+                              >
+                                {compressingDoc === field.key ? (
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : (
+                                  <Upload className="w-4 h-4" />
+                                )}
+                                <span>
+                                  {docFile
+                                    ? t.techChangePhotoBtn
+                                    : field.imagesOnly
+                                      ? lang === 'te'
+                                        ? 'ఫోటో అప్‌లోడ్ చేయండి'
+                                        : 'Upload Photo'
+                                      : t.techUploadPhotoBtn}
+                                </span>
+                                <input
+                                  type="file"
+                                  accept={field.accept}
+                                  capture={field.key === 'selfiePhoto' ? 'user' : undefined}
+                                  onChange={(e) => void handleRegDocumentChange(e, field.key)}
+                                  className="sr-only"
+                                />
+                              </label>
+                            )}
                           </div>
                         );
                       })}

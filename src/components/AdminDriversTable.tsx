@@ -12,6 +12,7 @@ import {
   Maximize2,
   Phone,
   Trash2,
+  Truck,
   User,
   X,
 } from 'lucide-react';
@@ -492,7 +493,7 @@ export function AdminDriversTable({
               </p>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
               {[
                 {
                   label: lang === 'te' ? 'సెల్ఫీ ఫోటో' : 'Selfie',
@@ -508,6 +509,11 @@ export function AdminDriversTable({
                   label: lang === 'te' ? 'డ్రైవింగ్ లైసెన్స్' : 'License',
                   url: selectedDriver.licenseDoc,
                   Icon: Car,
+                },
+                {
+                  label: lang === 'te' ? 'వెహికల్ ఇమేజ్' : 'Vehicle Image',
+                  url: selectedDriver.vehiclePhotoDoc,
+                  Icon: Truck,
                 },
               ].map(({label, url, Icon}) => {
                 const safe = isSafeDocumentUrl(url);
