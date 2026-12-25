@@ -259,42 +259,51 @@ export function playLogoutSound() {
   triggerAlertVibration([70, 40, 70]);
 }
 
-export function playDutySound(state: 'ON' | 'OFF'): void {
+export function playDutySound(status: 'ON' | 'OFF' | 'NEW_ORDER'): void {
   try {
     withUnlockedAudio((ctx) => {
-      const now = ctx.currentTime;
-      if (state === 'ON') {
-        // Strong ascending Duty ON chime: C5 -> E5 -> G5 -> C6 -> E6 with warm chord shimmer
-        const melody: Array<{freq: number; offset: number; dur: number; vol: number}> = [
-          {freq: 523.25, offset: 0.0, dur: 0.22, vol: 0.26},
-          {freq: 659.25, offset: 0.09, dur: 0.24, vol: 0.27},
-          {freq: 783.99, offset: 0.18, dur: 0.26, vol: 0.28},
-          {freq: 1046.5, offset: 0.28, dur: 0.38, vol: 0.3},
-          {freq: 1318.51, offset: 0.4, dur: 0.62, vol: 0.28},
-        ];
-        melody.forEach((n) => {
-          scheduleBellNote(ctx, n.freq, now + n.offset, n.dur, n.vol, 'triangle', true);
-        });
-        scheduleBellNote(ctx, 523.25, now + 0.4, 0.58, 0.14, 'sine', false);
-        scheduleBellNote(ctx, 1046.5, now + 0.4, 0.58, 0.14, 'sine', false);
+      const playTone = (
+        freq: number,
+        startSec: number,
+        durationSec: number,
+        type: OscillatorType,
+        gainPeak: number
+      ) => {
+        const now = ctx.currentTime + startSec;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + durationSec + 0.03);
+      };
+
+      if (status === 'ON') {
+        playTone(587.33, 0.0, 0.16, 'sawtooth', 0.25);
+        playTone(880.0, 0.16, 0.22, 'triangle', 0.38);
+        playTone(1174.66, 0.36, 0.34, 'triangle', 0.42);
+      } else if (status === 'OFF') {
+        playTone(523.25, 0.0, 0.18, 'sawtooth', 0.28);
+        playTone(349.23, 0.2, 0.34, 'sawtooth', 0.32);
       } else {
-        // Strong descending Duty OFF alert: A5 -> F5 -> D5 -> A4 with firm double-drop finish
-        const melody: Array<{freq: number; offset: number; dur: number; vol: number}> = [
-          {freq: 880.0, offset: 0.0, dur: 0.22, vol: 0.24},
-          {freq: 698.46, offset: 0.11, dur: 0.24, vol: 0.24},
-          {freq: 587.33, offset: 0.22, dur: 0.26, vol: 0.25},
-          {freq: 440.0, offset: 0.34, dur: 0.44, vol: 0.26},
-          {freq: 329.63, offset: 0.52, dur: 0.55, vol: 0.22},
-        ];
-        melody.forEach((n) => {
-          scheduleBellNote(ctx, n.freq, now + n.offset, n.dur, n.vol, 'sawtooth', false);
-          scheduleBellNote(ctx, n.freq * 0.5, now + n.offset, n.dur, n.vol * 0.35, 'triangle', false);
-        });
+        playTone(987.77, 0.0, 0.14, 'square', 0.2);
+        playTone(1318.51, 0.15, 0.2, 'square', 0.22);
       }
     });
-    triggerAlertVibration(state === 'ON' ? [110, 50, 150] : [160, 60, 100]);
+    triggerAlertVibration(
+      status === 'ON'
+        ? [110, 50, 150]
+        : status === 'OFF'
+          ? [160, 60, 100]
+          : [200, 80, 200]
+    );
   } catch {
-    // Ignore audio errors in restricted contexts
+    // Audio blocked/unavailable: fail safely
   }
 }
 

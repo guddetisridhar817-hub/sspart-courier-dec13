@@ -83,6 +83,7 @@ import {
   resolveCaptainVehicleCategory,
   type CaptainTypeId,
 } from '../utils/captainTypes';
+import {isVehicleMatch} from '../utils/dispatchAndSession';
 import {prepareKycDocument, type PreparedKycDocument} from '../utils/imageCompress';
 import {getCaptainLiveLinkUrl, getIncomingBookingIdFromSearch} from '../utils/routing';
 import {
@@ -580,6 +581,8 @@ export function PartnerPortalView({
   const captainPartnerIdProp = partnerProfile?.partnerId;
   const captainSpecialtyProp = partnerProfile?.specialty;
   const captainServiceScopeProp = partnerProfile?.serviceScope;
+  const captainVehicleModelProp =
+    partnerProfile?.vehicleModelId || partnerProfile?.vehicleModelLabel || '';
   const captainLatProp = partnerProfile?.lat;
   const captainLngProp = partnerProfile?.lng;
   const liveRiderLat = riderCoords?.lat;
@@ -596,6 +599,28 @@ export function PartnerPortalView({
     const strictFiltered = isDualRoleTest
       ? safeAvailableDispatches
       : (() => {
+          const matched = safeAvailableDispatches.filter((order) => {
+            const ordMeta = order as CourierDispatch & {
+              serviceRoleKey?: string;
+              serviceType?: string;
+              vehicleModelKey?: string;
+              vehicleModel?: string;
+            };
+            const exactModelOrRole = isVehicleMatch({
+              driverRole: captainVehicleCategory || captainSpecialtyProp || captainServiceScopeProp,
+              driverModel: captainVehicleModelProp,
+              orderRole:
+                ordMeta.serviceRoleKey ||
+                order.vehicleCategory ||
+                ordMeta.serviceType ||
+                order.serviceId ||
+                order.serviceEn,
+              orderModel: ordMeta.vehicleModelKey || ordMeta.vehicleModel,
+              isDualRoleTest,
+            });
+            return exactModelOrRole;
+          });
+          if (matched.length > 0) return matched;
           const matchedOrMissing = safeAvailableDispatches.filter(
             (order) =>
               !captainVehicleCategory ||
@@ -637,6 +662,7 @@ export function PartnerPortalView({
     captainPartnerIdProp,
     captainSpecialtyProp,
     captainServiceScopeProp,
+    captainVehicleModelProp,
     captainLatProp,
     captainLngProp,
     liveRiderLat,

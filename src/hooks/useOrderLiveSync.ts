@@ -1,6 +1,7 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {doc, onSnapshot, serverTimestamp, updateDoc} from 'firebase/firestore';
 import {auth, BOOKINGS_COLLECTION, db, OperationType} from '../firebase';
+import {playDutySound} from '../utils/audio';
 
 export type LiveOrderStatus =
   | 'pending'
@@ -23,6 +24,8 @@ export interface LiveOrderDoc {
   captainPhone?: string;
   captainPartnerId?: string;
   vehicleNumber?: string;
+  serviceRoleKey?: string;
+  vehicleModelKey?: string;
   vehicleCategory?: string;
   driverDetails?: {
     name?: string;
@@ -94,6 +97,8 @@ function normalizeLiveOrderDoc(id: string, raw: Record<string, unknown>): LiveOr
     captainPhone,
     captainPartnerId: acceptedByPartnerId,
     vehicleNumber,
+    serviceRoleKey: str(raw.serviceRoleKey),
+    vehicleModelKey: str(raw.vehicleModelKey),
     vehicleCategory,
     driverDetails:
       captainName || captainPhone || vehicleNumber || vehicleCategory
@@ -119,6 +124,7 @@ export function useOrderLiveSync(
 ) {
   const [order, setOrder] = useState<LiveOrderDoc | null>(null);
   const [loading, setLoading] = useState<boolean>(Boolean(orderId));
+  const lastAlertedOrderRef = useRef<string | null>(null);
 
   const cleanOrderId =
     typeof orderId === 'string' && VALID_DOC_ID_RE.test(orderId.trim()) ? orderId.trim() : null;
@@ -152,6 +158,12 @@ export function useOrderLiveSync(
         const normalized = normalizeLiveOrderDoc(snap.id, data);
         setOrder(normalized);
         setLoading(false);
+
+        const alertKey = `${snap.id}:${normalized.status}`;
+        if (normalized.status === 'accepted' && lastAlertedOrderRef.current !== alertKey) {
+          lastAlertedOrderRef.current = alertKey;
+          playDutySound('ON');
+        }
 
         // Detach automatically once order reaches a terminal state to conserve Firestore quota
         if (isTerminalStatus(normalized.status)) {
