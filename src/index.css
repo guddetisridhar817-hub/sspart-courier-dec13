@@ -20,8 +20,8 @@
     margin: 0;
     padding: 0;
     box-sizing: border-box;
-    touch-action: pan-x pan-y;
-    -ms-touch-action: pan-x pan-y;
+    touch-action: pan-y;
+    -ms-touch-action: pan-y;
     overscroll-behavior-x: none;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
@@ -31,14 +31,19 @@
   .app-shell,
   .page-wrap,
   .captain-portal,
+  .bento-card,
+  .dashboard-stat-card,
   .box,
   .card {
     max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     touch-action: pan-y;
   }
 
   #root {
     width: 100%;
+    min-height: 100dvh;
     overflow-x: clip !important;
     position: relative;
   }

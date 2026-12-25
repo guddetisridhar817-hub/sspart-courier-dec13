@@ -65,6 +65,7 @@ import type {
   ServiceCaptainType,
 } from '../types';
 import {
+  playDutySound,
   playSoundEffect,
   requestAlertPermissions,
   showBrowserNotification,
@@ -556,17 +557,6 @@ export function PartnerPortalView({
   const dutyStatus: 'ON' | 'OFF' =
     isApprovedPartner && partnerProfile?.isOnline !== false ? 'ON' : 'OFF';
   const isDutyOnline = dutyStatus === 'ON';
-
-  useEffect(() => {
-    if (isApprovedPartner && isDutyOnline) {
-      void enableDriverScreenKeepAwake();
-    } else {
-      void disableDriverScreenLockOnLogout();
-    }
-    return () => {
-      void disableDriverScreenLockOnLogout();
-    };
-  }, [isApprovedPartner, isDutyOnline]);
   const isDualRoleTest = Boolean(
     partnerProfile?.isDualRoleTest || partnerProfile?.uid === PARTNER_TEST_UID
   );
@@ -585,21 +575,42 @@ export function PartnerPortalView({
         : `${PARTNER_TEST_ID} / ${PARTNER_TEST_TECH_ID}`
     : partnerProfile?.partnerId || '';
 
+  const captainTypeProp = partnerProfile?.captainType;
+  const captainRoleProp = partnerProfile?.role;
+  const captainPartnerIdProp = partnerProfile?.partnerId;
+  const captainSpecialtyProp = partnerProfile?.specialty;
+  const captainServiceScopeProp = partnerProfile?.serviceScope;
+  const captainLatProp = partnerProfile?.lat;
+  const captainLngProp = partnerProfile?.lng;
+  const liveRiderLat = riderCoords?.lat;
+  const liveRiderLng = riderCoords?.lng;
+
   const nearbyAvailable = useMemo(() => {
-    const captainVehicleCategory = resolveCaptainVehicleCategory(partnerProfile);
+    const captainVehicleCategory = resolveCaptainVehicleCategory({
+      captainType: captainTypeProp,
+      role: captainRoleProp,
+      partnerId: captainPartnerIdProp,
+      specialty: captainSpecialtyProp,
+      serviceScope: captainServiceScopeProp,
+    });
     const strictFiltered = isDualRoleTest
       ? safeAvailableDispatches
-      : safeAvailableDispatches.filter(
-          (order) =>
-            Boolean(captainVehicleCategory) && order.vehicleCategory === captainVehicleCategory
-        );
+      : (() => {
+          const matchedOrMissing = safeAvailableDispatches.filter(
+            (order) =>
+              !captainVehicleCategory ||
+              !order.vehicleCategory ||
+              order.vehicleCategory === captainVehicleCategory
+          );
+          return matchedOrMissing.length > 0 ? matchedOrMissing : safeAvailableDispatches;
+        })();
     const mapped = strictFiltered.map((order) => {
       const pLat =
         typeof order.pickupCoords?.lat === 'number' ? order.pickupCoords.lat : order.pickupLat;
       const pLng =
         typeof order.pickupCoords?.lng === 'number' ? order.pickupCoords.lng : order.pickupLng;
-      const cLat = riderCoords?.lat ?? partnerProfile?.lat;
-      const cLng = riderCoords?.lng ?? partnerProfile?.lng;
+      const cLat = liveRiderLat ?? captainLatProp;
+      const cLng = liveRiderLng ?? captainLngProp;
       const rawKm =
         typeof cLat === 'number' &&
         typeof cLng === 'number' &&
@@ -621,8 +632,15 @@ export function PartnerPortalView({
   }, [
     safeAvailableDispatches,
     isDualRoleTest,
-    partnerProfile,
-    riderCoords,
+    captainTypeProp,
+    captainRoleProp,
+    captainPartnerIdProp,
+    captainSpecialtyProp,
+    captainServiceScopeProp,
+    captainLatProp,
+    captainLngProp,
+    liveRiderLat,
+    liveRiderLng,
   ]);
 
   const isCaptainDirectLocked = useCaptainDirectExit();
@@ -678,11 +696,18 @@ export function PartnerPortalView({
     acceptedLocalIds,
   ]);
 
+  const alertedOrderIdsRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
     if (incomingAlertItem) {
+      const ord = incomingAlertItem.order;
+      const alertKey = ord.bookingId || ord.docId || String(ord.orderNumber || '');
+      if (!alertKey || alertedOrderIdsRef.current.has(alertKey)) {
+        return;
+      }
+      alertedOrderIdsRef.current.add(alertKey);
       startPartnerRingtone();
       triggerAlertVibration([300, 120, 300, 120, 450]);
-      const ord = incomingAlertItem.order;
       const isSvc = ord.bookingType === 'service';
       const isBike = !isSvc && ord.serviceId === 'spot_bike_ride';
       const notifTitle = isSvc
@@ -706,7 +731,7 @@ export function PartnerPortalView({
     } else {
       stopPartnerRingtone();
     }
-  }, [incomingAlertItem?.order.bookingId, lang, t.partnerIncomingModalTitle]);
+  }, [incomingAlertItem, lang, t.partnerIncomingModalTitle]);
 
   useEffect(() => () => stopPartnerRingtone(), []);
 
@@ -2283,7 +2308,7 @@ export function PartnerPortalView({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
                 {partnerProfile.status === 'approved' && (
                   <button
                     type="button"
@@ -2291,19 +2316,22 @@ export function PartnerPortalView({
                     aria-checked={isDutyOnline}
                     onClick={() => {
                       const nextOnline = !isDutyOnline;
+                      unlockAudioContext();
+                      playDutySound(nextOnline ? 'ON' : 'OFF');
                       if (nextOnline) {
-                        unlockAudioContext();
                         void requestAlertPermissions();
+                      } else {
+                        stopPartnerRingtone();
                       }
                       void onToggleDutyStatus(nextOnline);
                     }}
-                    className={`min-h-[40px] px-3.5 py-2 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 transition-all cursor-pointer tap-spring whitespace-nowrap ${
+                    className={`min-h-[44px] px-4 py-2 rounded-xl border-2 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 transition-all cursor-pointer tap-spring whitespace-nowrap flex-1 sm:flex-none ${
                       isDutyOnline
-                        ? 'bg-emerald-500 hover:bg-emerald-600 border-emerald-400 text-white shadow-sm shadow-emerald-500/30'
-                        : 'bg-slate-700 hover:bg-slate-600 border-slate-500 text-slate-100'
+                        ? 'bg-emerald-500 hover:bg-emerald-600 border-emerald-300 text-white shadow-md shadow-emerald-500/35'
+                        : 'bg-slate-800 hover:bg-slate-700 border-slate-500 text-slate-100'
                     }`}
                   >
-                    <Power className="w-3.5 h-3.5 shrink-0" />
+                    <Power className="w-4 h-4 shrink-0" />
                     <span>
                       {t.partnerDutyStatusLabel}:{' '}
                       {isDutyOnline ? t.partnerDutyOnLabel : t.partnerDutyOffLabel}

@@ -259,6 +259,45 @@ export function playLogoutSound() {
   triggerAlertVibration([70, 40, 70]);
 }
 
+export function playDutySound(state: 'ON' | 'OFF'): void {
+  try {
+    withUnlockedAudio((ctx) => {
+      const now = ctx.currentTime;
+      if (state === 'ON') {
+        // Strong ascending Duty ON chime: C5 -> E5 -> G5 -> C6 -> E6 with warm chord shimmer
+        const melody: Array<{freq: number; offset: number; dur: number; vol: number}> = [
+          {freq: 523.25, offset: 0.0, dur: 0.22, vol: 0.26},
+          {freq: 659.25, offset: 0.09, dur: 0.24, vol: 0.27},
+          {freq: 783.99, offset: 0.18, dur: 0.26, vol: 0.28},
+          {freq: 1046.5, offset: 0.28, dur: 0.38, vol: 0.3},
+          {freq: 1318.51, offset: 0.4, dur: 0.62, vol: 0.28},
+        ];
+        melody.forEach((n) => {
+          scheduleBellNote(ctx, n.freq, now + n.offset, n.dur, n.vol, 'triangle', true);
+        });
+        scheduleBellNote(ctx, 523.25, now + 0.4, 0.58, 0.14, 'sine', false);
+        scheduleBellNote(ctx, 1046.5, now + 0.4, 0.58, 0.14, 'sine', false);
+      } else {
+        // Strong descending Duty OFF alert: A5 -> F5 -> D5 -> A4 with firm double-drop finish
+        const melody: Array<{freq: number; offset: number; dur: number; vol: number}> = [
+          {freq: 880.0, offset: 0.0, dur: 0.22, vol: 0.24},
+          {freq: 698.46, offset: 0.11, dur: 0.24, vol: 0.24},
+          {freq: 587.33, offset: 0.22, dur: 0.26, vol: 0.25},
+          {freq: 440.0, offset: 0.34, dur: 0.44, vol: 0.26},
+          {freq: 329.63, offset: 0.52, dur: 0.55, vol: 0.22},
+        ];
+        melody.forEach((n) => {
+          scheduleBellNote(ctx, n.freq, now + n.offset, n.dur, n.vol, 'sawtooth', false);
+          scheduleBellNote(ctx, n.freq * 0.5, now + n.offset, n.dur, n.vol * 0.35, 'triangle', false);
+        });
+      }
+    });
+    triggerAlertVibration(state === 'ON' ? [110, 50, 150] : [160, 60, 100]);
+  } catch {
+    // Ignore audio errors in restricted contexts
+  }
+}
+
 export function playSoundEffect(kind: 'success' | 'alert' | 'notify' | 'login' | 'logout') {
   if (kind === 'login') {
     playLoginSound();

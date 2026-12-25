@@ -175,7 +175,7 @@ export function MyBookingsView({
   };
 
   return (
-    <div className="space-y-6 sm:space-y-7">
+    <div className="space-y-6 sm:space-y-7 w-full max-w-full min-w-0 overflow-x-clip box-border pb-24">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div className="flex items-center gap-3.5">
           <BrandLogo className="w-11 h-11 sm:w-12 sm:h-12 ring-2 ring-[#FACC15]/60 shadow-sm" />
@@ -288,10 +288,10 @@ export function MyBookingsView({
       {safeLastConfirmed && (
         <div
           role="status"
-          className="p-5 sm:p-6 rounded-3xl bg-emerald-50/95 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm"
+          className="w-full max-w-full min-w-0 overflow-x-clip box-border p-4 sm:p-6 rounded-3xl bg-emerald-50/95 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm"
         >
-          <div className="flex items-start gap-3.5 min-w-0">
-            <div className="w-12 h-12 rounded-2xl bg-[#059669] text-white flex items-center justify-center shrink-0 shadow-xs">
+          <div className="flex items-start gap-3 min-w-0 w-full flex-1">
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[#059669] text-white flex items-center justify-center shrink-0 shadow-xs">
               <CheckCircle2 className="w-6 h-6" strokeWidth={2.3} />
             </div>
             <div className="min-w-0 space-y-1.5 flex-1">
@@ -303,17 +303,17 @@ export function MyBookingsView({
                   {renderStatus(safeLastConfirmed.status)}
                 </span>
               </div>
-              <p className="text-sm sm:text-base font-extrabold text-emerald-950 font-mono tabular-nums">
-                #SSP-{safeLastConfirmed?.id ?? safeLastConfirmed?.orderNumber ?? '0000'} ·{' '}
+              <p className="text-sm sm:text-base font-extrabold text-emerald-950 font-mono tabular-nums break-words">
+                <span className="break-all">#SSP-{safeLastConfirmed?.id ?? safeLastConfirmed?.orderNumber ?? '0000'}</span> ·{' '}
                 <span className="font-sans">
                   {lang === 'te' ? safeLastConfirmed.serviceTe : safeLastConfirmed.serviceEn}
                 </span>{' '}
                 (₹{safeLastConfirmed.estimatedAmount})
               </p>
-              <p className="text-xs text-emerald-900/90 leading-relaxed">
+              <p className="text-xs text-emerald-900/90 leading-relaxed break-words">
                 {safeLastConfirmed.address}
               </p>
-              <p className="text-xs font-medium text-emerald-800 leading-relaxed">
+              <p className="text-xs font-medium text-emerald-800 leading-relaxed break-words">
                 {isAcceptedLike(safeLastConfirmed.status) || isCompletedLike(safeLastConfirmed.status)
                   ? lang === 'te'
                     ? safeLastConfirmed.type === 'courier'
@@ -422,9 +422,9 @@ export function MyBookingsView({
                 safeLastConfirmed.status !== 'cancelled' &&
                 safeLastConfirmed.status !== 'picked_up' &&
                 safeLastConfirmed.status !== 'out_for_delivery' && (
-                  <div className="mt-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-100/90 border border-amber-300 text-xs font-extrabold text-amber-950">
-                    <KeyRound className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                    <span>
+                  <div className="mt-2 w-full max-w-full min-w-0 inline-flex items-start sm:items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-100/90 border border-amber-300 text-xs font-extrabold text-amber-950 break-words">
+                    <KeyRound className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5 sm:mt-0" />
+                    <span className="min-w-0 break-words">
                       {lang === 'te' ? 'కస్టమర్ OTP' : 'Customer OTP'}:{' '}
                       <span className="font-mono tracking-widest">
                         {safeLastConfirmed.pickupOtp}
@@ -444,7 +444,7 @@ export function MyBookingsView({
               type="button"
               onClick={onDismissConfirmedBanner}
               aria-label={t.cancelBtn}
-              className="min-h-[44px] px-4 py-2 rounded-2xl border border-emerald-300 bg-white text-emerald-900 hover:bg-emerald-100 text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 tap-spring cursor-pointer"
+              className="w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-2xl border border-emerald-300 bg-white text-emerald-900 hover:bg-emerald-100 text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 tap-spring cursor-pointer"
             >
               <X className="w-4 h-4" />
               <span>{lang === 'te' ? 'సరే' : 'Done'}</span>

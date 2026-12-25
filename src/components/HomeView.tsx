@@ -195,7 +195,7 @@ export function HomeView({
   };
 
   return (
-    <div className="space-y-6 sm:space-y-8 w-full max-w-full min-w-0 overflow-x-clip">
+    <div className="space-y-6 sm:space-y-8 w-full max-w-full min-w-0 overflow-x-clip box-border pb-24">
       {/* 1–4: S SPOT COURIER Logo & Name, Fast • Safe • Reliable, Delivering Happiness Banner & Courier Illustration */}
       <section className="relative overflow-clip rounded-3xl bg-gradient-to-br from-[#FF6B00] via-[#F97316] to-[#C2410C] text-white shadow-[0_24px_56px_-18px_rgba(43,20,6,0.68)] border border-[#FACC15]/55 w-full min-w-0">
         <div
@@ -538,7 +538,7 @@ export function HomeView({
         </div>
       </section>
 
-      <section aria-labelledby="sspart-hub-heading" className="space-y-6">
+      <section aria-labelledby="sspart-hub-heading" className="space-y-6 w-full max-w-full min-w-0 overflow-x-clip box-border">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div>
             <h2 id="sspart-hub-heading" className="text-xl sm:text-2xl font-black tracking-tight text-white drop-shadow-xs">
@@ -612,11 +612,11 @@ export function HomeView({
                 <div className="w-12 h-12 bg-orange-50 text-[#EA580C] border border-orange-200 rounded-2xl flex items-center justify-center shrink-0">
                   <Package className="h-6 w-6" strokeWidth={2.2} />
                 </div>
-                <div className="min-w-0">
-                  <h4 className="text-base sm:text-lg font-black text-[#2B1406]">
+                <div className="min-w-0 break-words">
+                  <h4 className="text-base sm:text-lg font-black text-[#2B1406] break-words">
                     {t.courierBookingCardTitle}
                   </h4>
-                  <p className="text-xs sm:text-sm text-[#6B3A1F] mt-0.5 leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[#6B3A1F] mt-0.5 leading-relaxed break-words">
                     {t.courierBookingCardDesc}
                   </p>
                 </div>

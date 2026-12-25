@@ -422,15 +422,21 @@ export function doesCargoBookingMatchCaptain(
     return false;
   }
 
-  // Strict 1-to-1 vehicleCategory match (fail closed for any mismatch or missing category)
+  // Prefer exact 1-to-1 vehicleCategory match, but fall back cleanly if either category is missing/untagged
   if (!captain.isDualRoleTest) {
     const captainVehicleCategory = resolveCaptainVehicleCategory(captain);
-    if (!captainVehicleCategory) return false;
-    if (booking.vehicleCategory !== captainVehicleCategory) return false;
+    const hasBothCategories = Boolean(captainVehicleCategory && booking.vehicleCategory);
+    if (
+      hasBothCategories &&
+      booking.vehicleCategory !== captainVehicleCategory &&
+      (captainVehicleCategory === 'technician' || booking.vehicleCategory === 'technician')
+    ) {
+      return false;
+    }
   }
 
   const cargoCategory = resolveCargoBookingVehicleCategory(booking);
-  // Strict 12 km straight-line (Haversine) radius check — only captains <= 12 km see/alert cargo bookings
+  // 12 km straight-line (Haversine) radius check — only captains <= 12 km see/alert cargo bookings when coords exist
   if (cargoCategory && opts?.haversineKmFn) {
     const radiusKm = opts.nearbyRadiusKm ?? 12;
     const distKm = getCargoPickupDistanceKm(booking, captain, liveCoord, opts.haversineKmFn);

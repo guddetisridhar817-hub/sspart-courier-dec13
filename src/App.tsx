@@ -1028,22 +1028,7 @@ export function App() {
         setBookingsListenerError(null);
         return;
       }
-      const captainVehicleCategory = resolveCaptainVehicleCategory({
-        captainType: partnerSessionCaptainType,
-        role: partnerSessionRole,
-        partnerId: partnerSessionIdCode,
-        specialty: partnerSessionSpecialty,
-        serviceScope: partnerSessionServiceScope,
-      });
-      if (!partnerSessionIsDualRoleTest && !captainVehicleCategory) {
-        setLivePendingBookingsDispatches([]);
-        setLiveMyLegacyDispatches([]);
-        setBookingsListenerError(null);
-        return;
-      }
-      const pendingScope = partnerSessionIsDualRoleTest
-        ? 'all'
-        : captainVehicleCategory || 'none';
+      const pendingScope = 'all';
       const pendingKey = CACHE_KEYS.partnerLivePending(pendingScope);
       const mineKey = CACHE_KEYS.partnerLiveMine(partnerSessionUid);
       if (inFlightFetchesRef.current.has(pendingKey) || inFlightFetchesRef.current.has(mineKey)) {
@@ -1054,12 +1039,7 @@ export function App() {
       const mineCache = !forceRefresh ? readCache<CourierDispatch[]>(mineKey) : null;
 
       if (!forceRefresh && pendingCache && mineCache) {
-        const cachedPending = partnerSessionIsDualRoleTest
-          ? pendingCache.data
-          : pendingCache.data.filter(
-              (item) =>
-                Boolean(captainVehicleCategory) && item.vehicleCategory === captainVehicleCategory
-            );
+        const cachedPending = pendingCache.data;
         cachedPending.forEach((item) => {
           const id = item.bookingId || item.docId || String(item.orderNumber);
           if (id) alertedPendingIdsRef.current.add(id);
@@ -1085,18 +1065,11 @@ export function App() {
       inFlightFetchesRef.current.add(mineKey);
       try {
         setBookingsListenerError(null);
-        const pendingQuery = partnerSessionIsDualRoleTest
-          ? query(
-              collection(db, BOOKINGS_COLLECTION),
-              where('status', 'in', ['pending', 'available', 'searching_rider']),
-              limit(FIRESTORE_PAGE_LIMIT)
-            )
-          : query(
-              collection(db, BOOKINGS_COLLECTION),
-              where('status', 'in', ['pending', 'available', 'searching_rider']),
-              where('vehicleCategory', '==', captainVehicleCategory),
-              limit(FIRESTORE_PAGE_LIMIT)
-            );
+        const pendingQuery = query(
+          collection(db, BOOKINGS_COLLECTION),
+          where('status', 'in', ['pending', 'available', 'searching_rider']),
+          limit(FIRESTORE_PAGE_LIMIT)
+        );
         const [pendingSnap, mineSnap] = await Promise.all([
           getDocs(pendingQuery),
           getDocs(
@@ -1117,11 +1090,7 @@ export function App() {
           .map((d) => mapDispatchDoc(d))
           .filter((d): d is CourierDispatch => {
             if (!d || typeof d !== 'object') return false;
-            if ((d?.bookingEpoch ?? 0) < BOOKING_EPOCH) return false;
-            if (!partnerSessionIsDualRoleTest && d.vehicleCategory !== captainVehicleCategory) {
-              return false;
-            }
-            return true;
+            return (d?.bookingEpoch ?? 0) >= BOOKING_EPOCH;
           })
           .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
         const mineMapped = mineSnap.docs
@@ -1381,16 +1350,10 @@ export function App() {
     refreshOwnPartnerSessionDoc,
   ]);
 
-  // Keep latest live pending list, riderCoords, and partnerSession in refs for safe access inside smart poll
-  useEffect(() => {
-    livePendingBookingsRef.current = livePendingBookingsDispatches;
-  }, [livePendingBookingsDispatches]);
-  useEffect(() => {
-    riderCoordsRef.current = riderCoords;
-  }, [riderCoords]);
-  useEffect(() => {
-    partnerSessionRef.current = partnerSession;
-  }, [partnerSession]);
+  // Keep latest live pending list, riderCoords, and partnerSession in refs synchronously (no extra post-commit effects)
+  livePendingBookingsRef.current = livePendingBookingsDispatches;
+  riderCoordsRef.current = riderCoords;
+  partnerSessionRef.current = partnerSession;
 
   // Lightweight smart poll every 20s ONLY while Captain is ONLINE, in Captain view, and tab is visible.
   // Stops immediately when OFFLINE or tab is hidden (Spark Free friendly: where('status','==','pending') + limit(5)).
@@ -1422,25 +1385,11 @@ export function App() {
       isPollingPendingRef.current = true;
       try {
         const currentCaptain = partnerSessionRef.current;
-        const isDualTest = Boolean(
-          currentCaptain?.isDualRoleTest || currentCaptain?.uid === PARTNER_TEST_UID
+        const pollQuery = query(
+          collection(db, BOOKINGS_COLLECTION),
+          where('status', '==', 'pending'),
+          limit(5)
         );
-        const captainVehicleCategory = resolveCaptainVehicleCategory(currentCaptain);
-        if (!isDualTest && !captainVehicleCategory) {
-          return;
-        }
-        const pollQuery = isDualTest
-          ? query(
-              collection(db, BOOKINGS_COLLECTION),
-              where('status', '==', 'pending'),
-              limit(5)
-            )
-          : query(
-              collection(db, BOOKINGS_COLLECTION),
-              where('status', '==', 'pending'),
-              where('vehicleCategory', '==', captainVehicleCategory),
-              limit(5)
-            );
         const snap = await getDocs(pollQuery);
         if (cancelled) return;
 
@@ -1450,10 +1399,6 @@ export function App() {
             (d): d is CourierDispatch =>
               Boolean(d && typeof d === 'object') && (d?.bookingEpoch ?? 0) >= BOOKING_EPOCH
           )
-          .filter((d) => {
-            if (!isDualTest && d.vehicleCategory !== captainVehicleCategory) return false;
-            return true;
-          })
           .filter((d) =>
             doesCargoBookingMatchCaptain(d, currentCaptain, riderCoordsRef.current, {
               nearbyRadiusKm: NEARBY_CARGO_RADIUS_KM,
@@ -1519,12 +1464,10 @@ export function App() {
 
           livePendingBookingsRef.current = merged;
           setLivePendingBookingsDispatches(merged);
-          const pendingScope = isDualTest ? 'all' : captainVehicleCategory || 'none';
-          const updatedAt = writeCache(CACHE_KEYS.partnerLivePending(pendingScope), merged);
+          const updatedAt = writeCache(CACHE_KEYS.partnerLivePending('all'), merged);
           setLastCaptainUpdatedMs(updatedAt);
-          // Immediate haptic alert; PartnerPortalView's incomingAlertItem effect triggers
-          // ringtone, browser notification, and full-screen Accept/Skip popup.
-          triggerAlertVibration([300, 120, 300, 120, 450]);
+          // PartnerPortalView's deduplicated incomingAlertItem effect triggers ringtone,
+          // vibration, browser notification, and Accept/Skip popup exactly once per order.
         }
       } catch (err) {
         console.warn('Captain 20s pending poll skipped:', err);
@@ -1654,7 +1597,9 @@ export function App() {
       const detail = (evt as CustomEvent<{lat?: number; lng?: number}>).detail;
       if (typeof detail?.lat === 'number' && typeof detail?.lng === 'number') {
         writeCaptainLocation({lat: detail.lat, lng: detail.lng}, true);
-        startWatch();
+        if (watchId === null) {
+          startWatch();
+        }
       }
     };
 
@@ -1987,29 +1932,37 @@ export function App() {
 
     const captainVehicleCategory = resolveCaptainVehicleCategory(partnerSession);
 
-    return Array.from(combinedByKey.values())
-      .filter((d) => {
-        if (!d || typeof d !== 'object') return false;
-        if (isTestBookingRecord(d) && isBookingCleared(d, clearedTestKeysSet)) return false;
-        if (!isDualRoleTestSession) {
-          if (!captainVehicleCategory) return false;
-          if (d.vehicleCategory !== captainVehicleCategory) return false;
-        }
-        if (
-          !doesCargoBookingMatchCaptain(d, partnerSession, riderCoords, {
-            nearbyRadiusKm: NEARBY_CARGO_RADIUS_KM,
-            haversineKmFn: haversineKm,
-            inferStateFn: inferTsApStateFromCoord,
-          })
-        ) {
-          return false;
-        }
-        if (effectiveRole === 'all') return true;
-        return effectiveRole === 'technician'
-          ? d.bookingType === 'service'
-          : d.bookingType !== 'service';
-      })
-      .sort((a, b) => {
+    const baseList = Array.from(combinedByKey.values()).filter((d) => {
+      if (!d || typeof d !== 'object') return false;
+      if (isTestBookingRecord(d) && isBookingCleared(d, clearedTestKeysSet)) return false;
+      if (
+        !doesCargoBookingMatchCaptain(d, partnerSession, riderCoords, {
+          nearbyRadiusKm: NEARBY_CARGO_RADIUS_KM,
+          haversineKmFn: haversineKm,
+          inferStateFn: inferTsApStateFromCoord,
+        })
+      ) {
+        return false;
+      }
+      if (effectiveRole === 'all') return true;
+      return effectiveRole === 'technician'
+        ? d.bookingType === 'service'
+        : d.bookingType !== 'service';
+    });
+
+    const filtered = isDualRoleTestSession
+      ? baseList
+      : (() => {
+          const matchedOrMissing = baseList.filter(
+            (d) =>
+              !captainVehicleCategory ||
+              !d.vehicleCategory ||
+              d.vehicleCategory === captainVehicleCategory
+          );
+          return matchedOrMissing.length > 0 ? matchedOrMissing : baseList;
+        })();
+
+    return filtered.sort((a, b) => {
         const distA = getCargoPickupDistanceKm(a, partnerSession, riderCoords, haversineKm);
         const distB = getCargoPickupDistanceKm(b, partnerSession, riderCoords, haversineKm);
         if (distA !== null && distB !== null && distA !== distB) return distA - distB;
@@ -4291,7 +4244,6 @@ export function App() {
     } else {
       void disableDriverScreenLockOnLogout();
     }
-    playSoundEffect('notify');
     showToast(isOnline ? t.partnerDutyOnToast : t.partnerDutyOffToast);
   };
 
@@ -4997,7 +4949,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen w-full max-w-full min-w-0 overflow-x-clip bg-[#9A3412] bg-gradient-to-b from-[#8A2C0A] via-[#C2410C] to-[#7C2D12] text-orange-50 flex flex-col">
+    <div className="min-h-[100dvh] w-full max-w-full min-w-0 overflow-x-clip box-border bg-[#9A3412] bg-gradient-to-b from-[#8A2C0A] via-[#C2410C] to-[#7C2D12] text-orange-50 flex flex-col">
       {showSplash && !isCaptainSarathiMode && (
         <FastSplashVideoPopup onFinish={handleWelcomeVideoEnd} />
       )}
@@ -5197,11 +5149,11 @@ export function App() {
       </header>
 
       <main
-        className={`flex-1 max-w-6xl w-full min-w-0 overflow-x-clip mx-auto px-3.5 sm:px-6 py-4 sm:py-7 ${
+        className={`flex-1 max-w-6xl w-full min-w-0 overflow-x-clip box-border mx-auto px-3.5 sm:px-6 py-4 sm:py-7 ${
           isDeliveryPortal ? 'pb-12' : 'pb-24 lg:pb-12'
         }`}
       >
-        <div key={isDeliveryPortal ? 'partner' : view} className="view-stage-enter w-full max-w-full min-w-0">
+        <div key={isDeliveryPortal ? 'partner' : view} className="view-stage-enter w-full max-w-full min-w-0 overflow-x-clip box-border">
         {isDeliveryPortal ? (
           <PartnerPortalView
             lang={lang}

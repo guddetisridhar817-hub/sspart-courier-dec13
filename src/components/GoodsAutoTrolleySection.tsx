@@ -712,7 +712,7 @@ export function GoodsAutoTrolleySection({
               if (e.target === e.currentTarget) closeModal();
             }}
           >
-            <div className="w-full sm:max-w-[500px] bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 max-h-[92dvh] flex flex-col overflow-hidden">
+            <div className="w-full max-w-full min-w-0 sm:max-w-[500px] bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 max-h-[92dvh] flex flex-col overflow-hidden box-border">
               <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
                 <div className="w-10 h-1.5 bg-slate-300 rounded-full" />
               </div>
@@ -758,16 +758,16 @@ export function GoodsAutoTrolleySection({
             </div>
 
             {confirmedResult ? (
-              <div className="p-5 space-y-4 overflow-y-auto">
-                <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex items-start gap-3">
+              <div className="p-4 sm:p-5 space-y-4 overflow-y-auto overflow-x-hidden w-full max-w-full min-w-0 box-border">
+                <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex items-start gap-3 min-w-0">
                   <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
-                  <div className="min-w-0">
-                    <p className="text-sm font-extrabold text-emerald-950">
+                  <div className="min-w-0 flex-1 break-words">
+                    <p className="text-sm font-extrabold text-emerald-950 break-words">
                       {lang === 'te'
                         ? 'గూడ్స్ ఆటో ట్రాలీ బుకింగ్ కన్ఫర్మ్ అయింది!'
                         : 'Goods Auto Trolley Booking Confirmed!'}
                     </p>
-                    <p className="text-xs text-emerald-800 mt-0.5">
+                    <p className="text-xs text-emerald-800 mt-0.5 break-words">
                       {confirmedResult.booking?.trackingId
                         ? lang === 'te'
                           ? `ట్రాకింగ్ ID: ${confirmedResult.booking.trackingId} · సమీప ${confirmedResult.loadSize === 'full' ? 'బిగ్ ట్రక్' : 'ఆటో ట్రాలీ'} కెప్టెన్ల లైవ్ క్యూకు పంపబడింది.`
@@ -779,20 +779,20 @@ export function GoodsAutoTrolleySection({
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2.5 text-xs">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-slate-500 font-medium">
+                <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2.5 text-xs min-w-0 overflow-x-hidden">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1 sm:gap-2 min-w-0">
+                    <span className="text-slate-500 font-medium shrink-0">
                       {lang === 'te' ? 'పికప్' : 'Pickup'}
                     </span>
-                    <span className="text-slate-900 font-bold text-right">
+                    <span className="text-slate-900 font-bold sm:text-right break-words min-w-0">
                       {confirmedResult.pickup}
                     </span>
                   </div>
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-slate-500 font-medium">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1 sm:gap-2 min-w-0">
+                    <span className="text-slate-500 font-medium shrink-0">
                       {lang === 'te' ? 'డ్రాప్' : 'Drop'}
                     </span>
-                    <span className="text-slate-900 font-bold text-right">
+                    <span className="text-slate-900 font-bold sm:text-right break-words min-w-0">
                       {confirmedResult.drop}
                     </span>
                   </div>
