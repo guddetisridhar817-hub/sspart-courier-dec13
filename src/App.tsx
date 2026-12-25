@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
-import {getCountFromServer} from 'firebase/firestore';
+import {getCountFromServer, onSnapshot} from 'firebase/firestore';
 import {
   Bike,
   CheckCircle2,
@@ -1532,7 +1532,9 @@ export function App() {
     };
   }, [isDeliveryPortal, partnerSessionUid, partnerSessionStatus, partnerSessionIsOnline]);
 
-  // Load Admin Panel collections ONLY when verified Admin Panel is open (limit 25 + 10-min cache)
+  // Load Admin Panel collections ONLY when verified Admin Panel is open
+  // Uses live onSnapshot listeners for Registered Drivers (drivers + sspart_partners)
+  // so newly registered captains and live duty status changes appear automatically.
   useEffect(() => {
     if (!isCareAuthenticated || view !== 'admin' || !isAdminFirebaseVerified) {
       setCustomersError(null);
@@ -1546,6 +1548,74 @@ export function App() {
     void fetchTechnicians(false, adminDriverStatusFilter);
     void fetchServiceCaptains(false, adminDriverStatusFilter);
     void fetchCustomers(false);
+
+    const ADMIN_LIVE_DRIVERS_LIMIT = 100;
+    const qDriversLive =
+      adminDriverStatusFilter === 'all'
+        ? query(
+            collection(db, DRIVERS_COLLECTION),
+            orderBy('createdAt', 'desc'),
+            limit(ADMIN_LIVE_DRIVERS_LIMIT)
+          )
+        : query(
+            collection(db, DRIVERS_COLLECTION),
+            where('status', 'in', getDriverStatusQueryValues(adminDriverStatusFilter)),
+            limit(ADMIN_LIVE_DRIVERS_LIMIT)
+          );
+
+    const unsubscribeDrivers = onSnapshot(
+      qDriversLive,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => mapDriverDoc(d))
+          .filter((p): p is PartnerProfile => Boolean(p))
+          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+        setDriversError(null);
+        setDrivers(list);
+        const savedAt = writeCache(CACHE_KEYS.drivers(adminDriverStatusFilter), list);
+        setLastAdminUpdatedMs(savedAt);
+        fetchedKeysRef.current.add(CACHE_KEYS.drivers(adminDriverStatusFilter));
+      },
+      (err) => {
+        console.error('Firestore drivers onSnapshot error:', err);
+        setDriversError(
+          err instanceof Error && err.message
+            ? err.message
+            : 'Could not sync live drivers list.'
+        );
+      }
+    );
+
+    const statuses =
+      adminDriverStatusFilter === 'all'
+        ? VALID_PARTNER_STATUSES
+        : getDriverStatusQueryValues(adminDriverStatusFilter);
+    const qPartnersLive = query(
+      collection(db, SSPART_PARTNERS_COLLECTION),
+      where('status', 'in', statuses),
+      limit(ADMIN_LIVE_DRIVERS_LIMIT)
+    );
+
+    const unsubscribePartners = onSnapshot(
+      qPartnersLive,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => mapPartnerDoc(d, 'partner'))
+          .filter((p): p is PartnerProfile => Boolean(p));
+        setPartners(list);
+        const savedAt = writeCache(CACHE_KEYS.partners(adminDriverStatusFilter), list);
+        setLastAdminUpdatedMs(savedAt);
+        fetchedKeysRef.current.add(CACHE_KEYS.partners(adminDriverStatusFilter));
+      },
+      (err) => {
+        console.error('Firestore sspart_partners onSnapshot error:', err);
+      }
+    );
+
+    return () => {
+      unsubscribeDrivers();
+      unsubscribePartners();
+    };
   }, [
     isCareAuthenticated,
     isAdminFirebaseVerified,

@@ -1016,8 +1016,20 @@ export function mapDriverDoc(snap?: DocumentSnapshot | null): PartnerProfile | n
     truckSize,
     houseAddress: typeof d.address === 'string' ? d.address : undefined,
     selfiePhotoDoc: typeof d.selfieUrl === 'string' ? d.selfieUrl : undefined,
-    aadhaarDoc: typeof d.aadhaarUrl === 'string' ? d.aadhaarUrl : undefined,
-    licenseDoc: typeof d.dlUrl === 'string' ? d.dlUrl : undefined,
+    aadhaarDoc:
+      typeof d.aadhaarFrontUrl === 'string'
+        ? d.aadhaarFrontUrl
+        : typeof d.aadhaarUrl === 'string'
+          ? d.aadhaarUrl
+          : undefined,
+    aadhaarBackDoc: typeof d.aadhaarBackUrl === 'string' ? d.aadhaarBackUrl : undefined,
+    licenseDoc:
+      typeof d.dlFrontUrl === 'string'
+        ? d.dlFrontUrl
+        : typeof d.dlUrl === 'string'
+          ? d.dlUrl
+          : undefined,
+    licenseBackDoc: typeof d.dlBackUrl === 'string' ? d.dlBackUrl : undefined,
     rcDoc: typeof d.rcUrl === 'string' ? d.rcUrl : undefined,
     insuranceDoc: typeof d.insuranceUrl === 'string' ? d.insuranceUrl : undefined,
     fitnessDoc: typeof d.fitnessUrl === 'string' ? d.fitnessUrl : undefined,
@@ -1721,8 +1733,30 @@ export function mapPartnerDoc(
     specialtyTe: typeof d.specialtyTe === 'string' ? d.specialtyTe : undefined,
     serviceId: typeof d.serviceId === 'string' ? d.serviceId : undefined,
     houseAddress: typeof d.houseAddress === 'string' ? d.houseAddress : undefined,
-    aadhaarDoc: typeof d.aadhaarDoc === 'string' ? d.aadhaarDoc : undefined,
-    licenseDoc: typeof d.licenseDoc === 'string' ? d.licenseDoc : undefined,
+    aadhaarDoc:
+      typeof d.aadhaarFrontDoc === 'string'
+        ? d.aadhaarFrontDoc
+        : typeof d.aadhaarDoc === 'string'
+          ? d.aadhaarDoc
+          : undefined,
+    aadhaarBackDoc:
+      typeof d.aadhaarBackDoc === 'string'
+        ? d.aadhaarBackDoc
+        : typeof d.aadhaarBackUrl === 'string'
+          ? d.aadhaarBackUrl
+          : undefined,
+    licenseDoc:
+      typeof d.licenseFrontDoc === 'string'
+        ? d.licenseFrontDoc
+        : typeof d.licenseDoc === 'string'
+          ? d.licenseDoc
+          : undefined,
+    licenseBackDoc:
+      typeof d.licenseBackDoc === 'string'
+        ? d.licenseBackDoc
+        : typeof d.dlBackUrl === 'string'
+          ? d.dlBackUrl
+          : undefined,
     rcDoc: typeof d.rcDoc === 'string' ? d.rcDoc : undefined,
     insuranceDoc: typeof d.insuranceDoc === 'string' ? d.insuranceDoc : undefined,
     fitnessDoc: typeof d.fitnessDoc === 'string' ? d.fitnessDoc : undefined,

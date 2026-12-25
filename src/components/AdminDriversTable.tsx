@@ -27,6 +27,10 @@ import {
   formatVehicleModelBadge,
   getCaptainDisplayLabels,
 } from '../utils/captainTypes';
+import {
+  APPROVAL_FIVE_COLUMNS,
+  getApprovalFiveDocs,
+} from '../utils/dispatchAndSession';
 import {isSafeDocumentUrl} from '../utils/imageCompress';
 
 export interface DriverEditPayload {
@@ -42,6 +46,12 @@ export interface DriverEditPayload {
 interface AdminDriversTableProps {
   drivers: PartnerProfile[];
   lang: Lang;
+  summaryCounts?: {
+    total: number;
+    pending: number;
+    approved: number;
+    online: number;
+  };
   onUpdateDriverStatus: (
     uid: string,
     status: 'pending' | 'approved' | 'rejected'
@@ -89,6 +99,7 @@ const VEHICLE_DOC_ITEMS: Array<{
 export function AdminDriversTable({
   drivers,
   lang,
+  summaryCounts,
   onUpdateDriverStatus,
   onUpdateVehicleDocStatus,
   onEditDriver,
@@ -162,14 +173,22 @@ export function AdminDriversTable({
     return undefined;
   };
 
-  const getVehicleDocSummary = (driver: PartnerProfile): {approved: number; total: number} => {
-    const map = driver.vehicleDocsStatus || {};
-    let approved = 0;
-    for (const item of VEHICLE_DOC_ITEMS) {
-      if (map[item.key] === 'Approved') approved += 1;
-    }
-    return {approved, total: VEHICLE_DOC_ITEMS.length};
-  };
+  const getFiveDocState = (driver: PartnerProfile) =>
+    getApprovalFiveDocs({
+      id: driver.driverDocId || driver.uid,
+      name: driver.name,
+      phone: driver.phone,
+      vehicleModel: driver.vehicleModelLabel,
+      vehicleNumber: driver.bikeNumber,
+      rcUrl: driver.rcDoc,
+      insuranceUrl: driver.insuranceDoc,
+      fitnessUrl: driver.fitnessDoc,
+      selfieUrl: driver.selfiePhotoDoc,
+      aadhaarFrontUrl: driver.aadhaarDoc,
+      aadhaarBackUrl: driver.aadhaarBackDoc,
+      dlFrontUrl: driver.licenseDoc,
+      dlBackUrl: driver.licenseBackDoc,
+    });
 
   const handleStatusChange = async (newStatus: 'pending' | 'approved' | 'rejected') => {
     if (!selectedDriver) return;
@@ -294,14 +313,29 @@ export function AdminDriversTable({
     }
   };
 
+  const computedTotal = summaryCounts?.total ?? drivers.length;
+  const computedPending =
+    summaryCounts?.pending ?? drivers.filter((d) => d.status === 'pending').length;
+  const computedApproved =
+    summaryCounts?.approved ?? drivers.filter((d) => d.status === 'approved').length;
+  const computedOnline =
+    summaryCounts?.online ??
+    drivers.filter((d) => d.status === 'approved' && Boolean(d.isOnline)).length;
+
   return (
     <div className="w-full bg-[#1e120a] text-white p-3.5 sm:p-4 rounded-2xl border border-amber-900/60 shadow-lg">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <h3 className="text-sm sm:text-base font-bold text-amber-400">
-          {lang === 'te'
-            ? `రిజిస్టర్ అయిన డ్రైవర్ల లిస్ట్ (${drivers.length})`
-            : `Registered Drivers List (${drivers.length})`}
-        </h3>
+        <div className="space-y-0.5">
+          <h3 className="text-sm sm:text-base font-bold text-amber-400">
+            {lang === 'te'
+              ? `రిజిస్టర్ అయిన డ్రైవర్ల లిస్ట్ (${drivers.length})`
+              : `Registered Drivers List (${drivers.length})`}
+          </h3>
+          <p className="text-[11px] font-semibold text-amber-100/90 font-mono tabular-nums">
+            Total Registered: {computedTotal} | Pending Approval: {computedPending} | Approved:{' '}
+            {computedApproved} | Online Duty: {computedOnline}
+          </p>
+        </div>
         <span className="text-[11px] text-amber-200/80">
           {lang === 'te'
             ? 'మరిన్ని వివరాలకు అడ్డంగా స్క్రోల్ చేయండి →'
@@ -313,37 +347,37 @@ export function AdminDriversTable({
         <table className="w-full text-xs sm:text-sm text-left border-collapse whitespace-nowrap">
           <thead>
             <tr className="bg-[#2a1a10] text-amber-300 border-b border-amber-800/60">
-              <th className="p-3 font-bold">Driver ID</th>
               <th className="p-3 font-bold">
-                {lang === 'te' ? 'రిజిస్టర్ డేట్' : 'Register Date'}
+                {lang === 'te' ? 'డ్రైవర్ పేరు' : 'Name'}
               </th>
               <th className="p-3 font-bold">
-                {lang === 'te' ? 'డ్రైవర్ నేమ్' : 'Driver Name'}
+                {lang === 'te' ? 'ఫోన్' : 'Phone'}
               </th>
               <th className="p-3 font-bold">
-                {lang === 'te' ? 'ఈమెయిల్ ఐడి' : 'Email ID'}
-              </th>
-              <th className="p-3 font-bold">
-                {lang === 'te' ? 'ఫోన్ నెంబర్' : 'Phone Number'}
-              </th>
-              <th className="p-3 font-bold">
-                {lang === 'te' ? 'వెహికల్ నేమ్' : 'Vehicle Name'}
-              </th>
-              <th className="p-3 font-bold">{lang === 'te' ? 'జోన్' : 'Zone'}</th>
-              <th className="p-3 font-bold text-center">
-                {lang === 'te' ? 'పర్సనల్ డాక్యుమెంట్స్' : 'Personal Docs'}
+                {lang === 'te' ? 'రోల్ / మోడల్' : 'Role / Model'}
               </th>
               <th className="p-3 font-bold text-center">
-                {lang === 'te' ? 'వెహికల్ డాక్యుమెంట్స్' : 'Vehicle Docs'}
+                {lang === 'te' ? 'అప్రూవల్ స్టేటస్' : 'Approval Status'}
               </th>
-              <th className="p-3 font-bold text-center">{lang === 'te' ? 'ఎడిట్' : 'Edit'}</th>
-              <th className="p-3 font-bold text-center">{lang === 'te' ? 'డిలీట్' : 'Delete'}</th>
+              {APPROVAL_FIVE_COLUMNS.map((col) => (
+                <th key={col.key} className="p-3 font-bold text-center">
+                  {col.label}
+                </th>
+              ))}
+              <th className="p-3 font-bold text-center">
+                {lang === 'te' ? 'KYC స్టేటస్' : '5-Col KYC'}
+              </th>
+              <th className="p-3 font-bold text-center">
+                {lang === 'te' ? 'చర్యలు' : 'Actions'}
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-amber-900/40 bg-[#180e08]">
             {sortedDrivers.map((driver) => {
               const displayStatus = toDisplayStatus(driver.status);
-              const docSummary = getVehicleDocSummary(driver);
+              const fiveDoc = getFiveDocState(driver);
+              const uploadedFiveCount =
+                APPROVAL_FIVE_COLUMNS.length - fiveDoc.missing.length;
               const statusClasses =
                 driver.status === 'approved'
                   ? 'bg-emerald-600/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-600 hover:text-white'
@@ -356,14 +390,13 @@ export function AdminDriversTable({
                   key={driver.driverDocId || driver.uid}
                   className="hover:bg-[#2a1a10]/70 transition-colors"
                 >
-                  <td className="p-3 font-mono text-xs font-semibold text-amber-200">
-                    {driver.driverId || driver.partnerId || driver.uid.slice(0, 8)}
+                  <td className="p-3">
+                    <div className="font-semibold text-white">{driver.name || '-'}</div>
+                    <div className="text-[10px] font-mono text-amber-200/75 mt-0.5">
+                      {driver.driverId || driver.partnerId || driver.uid.slice(0, 8)} ·{' '}
+                      {driver.registerDate || formatRegisterDate(driver.createdAtMs)}
+                    </div>
                   </td>
-                  <td className="p-3 text-amber-100/85">
-                    {driver.registerDate || formatRegisterDate(driver.createdAtMs)}
-                  </td>
-                  <td className="p-3 font-semibold text-white">{driver.name || '-'}</td>
-                  <td className="p-3 text-gray-300">{driver.email || '-'}</td>
                   <td className="p-3">
                     {driver.phone ? (
                       <a
@@ -377,57 +410,105 @@ export function AdminDriversTable({
                       '-'
                     )}
                   </td>
-                  <td className="p-3 text-amber-100">{getVehicleDisplay(driver)}</td>
-                  <td className="p-3 text-gray-200">{driver.area || '-'}</td>
+                  <td className="p-3">
+                    <div className="text-amber-100 font-medium">{getVehicleDisplay(driver)}</div>
+                    <div className="text-[10px] text-gray-400 mt-0.5 font-mono">
+                      {driver.bikeNumber || '-'}
+                      {driver.area ? ` · ${driver.area}` : ''}
+                    </div>
+                  </td>
+                  <td className="p-3 text-center">
+                    <div className="inline-flex flex-col items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openModal(driver, 'personal')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 border rounded-lg text-xs font-bold transition cursor-pointer ${statusClasses}`}
+                        title={
+                          lang === 'te'
+                            ? 'వ్యక్తిగత వివరాలు & స్టేటస్ మార్చండి'
+                            : 'View details & change status'
+                        }
+                      >
+                        <User className="w-3.5 h-3.5" />
+                        <span>{displayStatus}</span>
+                      </button>
+                      {driver.status === 'approved' && (
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            driver.isOnline
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                              : 'bg-slate-700/60 text-slate-300 border border-slate-600/40'
+                          }`}
+                        >
+                          {driver.isOnline ? 'Online Duty' : 'Offline'}
+                        </span>
+                      )}
+                    </div>
+                  </td>
+
+                  {APPROVAL_FIVE_COLUMNS.map((col) => {
+                    const docUrl = fiveDoc.docs[col.key];
+                    const safe = isSafeDocumentUrl(docUrl);
+                    return (
+                      <td key={col.key} className="p-3 text-center">
+                        {safe ? (
+                          <a
+                            href={docUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold hover:bg-emerald-600 hover:text-white transition"
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>View</span>
+                          </a>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-1 rounded-lg bg-amber-950/60 text-amber-300/80 border border-amber-800/60 text-[11px] font-semibold">
+                            {lang === 'te' ? 'లేవు' : 'Missing'}
+                          </span>
+                        )}
+                      </td>
+                    );
+                  })}
 
                   <td className="p-3 text-center">
-                    <button
-                      type="button"
-                      onClick={() => openModal(driver, 'personal')}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-xs font-bold transition cursor-pointer ${statusClasses}`}
+                    <span
                       title={
-                        lang === 'te' ? 'వ్యక్తిగత వివరాలు & స్టేటస్' : 'Personal details & status'
+                        fiveDoc.isComplete
+                          ? 'All 5 KYC documents uploaded'
+                          : `Missing: ${fiveDoc.missing.join(', ')}`
                       }
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                        fiveDoc.isComplete
+                          ? 'bg-emerald-600/20 text-emerald-300 border-emerald-500/40'
+                          : 'bg-amber-600/20 text-amber-200 border-amber-500/40'
+                      }`}
                     >
-                      <User className="w-3.5 h-3.5" />
-                      <span>{displayStatus}</span>
-                    </button>
-                  </td>
-
-                  <td className="p-3 text-center">
-                    <button
-                      type="button"
-                      onClick={() => openModal(driver, 'vehicle')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 rounded-lg text-xs font-bold hover:bg-emerald-600 hover:text-white transition cursor-pointer"
-                      title="RC, Permit, Insurance, Fitness"
-                    >
-                      <FileText className="w-3.5 h-3.5" />
+                      <FileText className="w-3 h-3" />
                       <span>
-                        Docs ({docSummary.approved}/{docSummary.total})
+                        {uploadedFiveCount}/5 {fiveDoc.isComplete ? 'OK' : 'Pending'}
                       </span>
-                    </button>
+                    </span>
                   </td>
 
                   <td className="p-3 text-center">
-                    <button
-                      type="button"
-                      onClick={() => openModal(driver, 'edit')}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-amber-600/20 text-amber-300 border border-amber-500/40 rounded-lg text-xs font-bold hover:bg-amber-500 hover:text-black transition cursor-pointer"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>{lang === 'te' ? 'ఎడిట్' : 'Edit'}</span>
-                    </button>
-                  </td>
-
-                  <td className="p-3 text-center">
-                    <button
-                      type="button"
-                      onClick={() => openModal(driver, 'delete')}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-red-600/20 text-red-300 border border-red-500/40 rounded-lg text-xs font-bold hover:bg-red-600 hover:text-white transition cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>{lang === 'te' ? 'డిలీట్' : 'Delete'}</span>
-                    </button>
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openModal(driver, 'edit')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-600/20 text-amber-300 border border-amber-500/40 rounded-lg text-xs font-bold hover:bg-amber-500 hover:text-black transition cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>{lang === 'te' ? 'ఎడిట్' : 'Edit'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openModal(driver, 'delete')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-red-600/20 text-red-300 border border-red-500/40 rounded-lg text-xs font-bold hover:bg-red-600 hover:text-white transition cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{lang === 'te' ? 'డిలీట్' : 'Delete'}</span>
+                      </button>
+                    </div>
                   </td>
                 </tr>
               );

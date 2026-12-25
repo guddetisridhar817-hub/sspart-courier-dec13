@@ -34,6 +34,7 @@ export function ServiceIcon({serviceId, className = 'w-5 h-5'}: ServiceIconProps
     case 'elec':
       return <Zap className={className} aria-hidden="true" />;
     case 'plumb':
+    case 'tech_home_water_tank_cleaning':
       return <Droplets className={className} aria-hidden="true" />;
     case 'ac':
       return <Snowflake className={className} aria-hidden="true" />;

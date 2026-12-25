@@ -728,14 +728,43 @@ export function CareAdminView({
   };
 
   const mergedDriversList = useMemo(() => {
+    const partnerByDocId = new Map<string, PartnerProfile>();
+    const partnerByPhone = new Map<string, PartnerProfile>();
+    for (const p of Array.isArray(partners) ? partners : []) {
+      if (!p || typeof p !== 'object') continue;
+      if (p.docId) partnerByDocId.set(p.docId, p);
+      if (p.phone) partnerByPhone.set(p.phone, p);
+    }
     const seenPhones = new Set<string>();
     const seenDocIds = new Set<string>();
     const merged: PartnerProfile[] = [];
     for (const d of Array.isArray(drivers) ? drivers : []) {
       if (!d || typeof d !== 'object') continue;
-      if (d.phone) seenPhones.add(d.phone);
-      if (d.docId) seenDocIds.add(d.docId);
-      merged.push(d);
+      const match =
+        (d.docId && partnerByDocId.get(d.docId)) ||
+        (d.phone && partnerByPhone.get(d.phone)) ||
+        undefined;
+      const combined: PartnerProfile = match
+        ? {
+            ...d,
+            isOnline: match.isOnline ?? d.isOnline,
+            lat: match.lat ?? d.lat,
+            lng: match.lng ?? d.lng,
+            lastLocationAt: match.lastLocationAt ?? d.lastLocationAt,
+            selfiePhotoDoc: d.selfiePhotoDoc || match.selfiePhotoDoc,
+            aadhaarDoc: d.aadhaarDoc || match.aadhaarDoc,
+            aadhaarBackDoc: d.aadhaarBackDoc || match.aadhaarBackDoc,
+            licenseDoc: d.licenseDoc || match.licenseDoc,
+            licenseBackDoc: d.licenseBackDoc || match.licenseBackDoc,
+            rcDoc: d.rcDoc || match.rcDoc,
+            insuranceDoc: d.insuranceDoc || match.insuranceDoc,
+            fitnessDoc: d.fitnessDoc || match.fitnessDoc,
+            vehiclePhotoDoc: d.vehiclePhotoDoc || match.vehiclePhotoDoc,
+          }
+        : d;
+      if (combined.phone) seenPhones.add(combined.phone);
+      if (combined.docId) seenDocIds.add(combined.docId);
+      merged.push(combined);
     }
     for (const p of Array.isArray(partners) ? partners : []) {
       if (!p || typeof p !== 'object') continue;
@@ -756,6 +785,10 @@ export function CareAdminView({
   const completedCount = safeBookings.filter((b) => isCompletedStatus(b.status)).length;
   const pendingPartnersCount = mergedDriversList.filter((p) => p.status === 'pending').length;
   const approvedDriversCount = mergedDriversList.filter((p) => p.status === 'approved').length;
+  const rejectedDriversCount = mergedDriversList.filter((p) => p.status === 'rejected').length;
+  const onlineDriversCount = mergedDriversList.filter(
+    (p) => p.status === 'approved' && Boolean(p.isOnline)
+  ).length;
   const bigTruckBookingsCount = safeBookings.filter(isBigTruckBooking).length;
   const technicianBookingsList = safeBookings.filter(isTechnicianBooking);
   const technicianBookingsCount = technicianBookingsList.length;
@@ -1635,6 +1668,42 @@ export function CareAdminView({
               </div>
             </div>
 
+            {/* Live Registered Drivers Summary Header */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+                <p className="text-[11px] font-semibold text-slate-600">
+                  {lang === 'te' ? 'మొత్తం రిజిస్టర్ అయినవారు' : 'Total Registered'}
+                </p>
+                <p className="text-xl font-extrabold font-mono tabular-nums text-slate-900 mt-0.5">
+                  {mergedDriversList.length}
+                </p>
+              </div>
+              <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5">
+                <p className="text-[11px] font-semibold text-amber-800">
+                  {lang === 'te' ? 'పెండింగ్ అప్రూవల్' : 'Pending Approval'}
+                </p>
+                <p className="text-xl font-extrabold font-mono tabular-nums text-amber-900 mt-0.5">
+                  {pendingPartnersCount}
+                </p>
+              </div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5">
+                <p className="text-[11px] font-semibold text-emerald-800">
+                  {lang === 'te' ? 'అప్రూవ్డ్ డ్రైవర్లు' : 'Approved'}
+                </p>
+                <p className="text-xl font-extrabold font-mono tabular-nums text-emerald-900 mt-0.5">
+                  {approvedDriversCount}
+                </p>
+              </div>
+              <div className="rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5">
+                <p className="text-[11px] font-semibold text-sky-800">
+                  {lang === 'te' ? 'ఆన్‌లైన్ డ్యూటీ' : 'Online Duty'}
+                </p>
+                <p className="text-xl font-extrabold font-mono tabular-nums text-sky-900 mt-0.5">
+                  {onlineDriversCount}
+                </p>
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
@@ -1645,7 +1714,7 @@ export function CareAdminView({
                     id: 'rejected',
                     labelEn: 'Rejected',
                     labelTe: 'రిజెక్టెడ్',
-                    count: mergedDriversList.filter((d) => d.status === 'rejected').length,
+                    count: rejectedDriversCount,
                   },
                 ] as const
               ).map((pill) => {
@@ -1688,6 +1757,12 @@ export function CareAdminView({
               <AdminDriversTable
                 drivers={filteredDriversList}
                 lang={lang}
+                summaryCounts={{
+                  total: mergedDriversList.length,
+                  pending: pendingPartnersCount,
+                  approved: approvedDriversCount,
+                  online: onlineDriversCount,
+                }}
                 onUpdateDriverStatus={onUpdatePartnerStatus}
                 onUpdateVehicleDocStatus={(uid, docKey, status) =>
                   onUpdatePartnerVehicleDocStatus?.(uid, docKey, status)

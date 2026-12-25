@@ -193,7 +193,9 @@ export interface PartnerProfile {
   serviceId?: string;
   houseAddress?: string;
   aadhaarDoc?: string;
+  aadhaarBackDoc?: string;
   licenseDoc?: string;
+  licenseBackDoc?: string;
   rcDoc?: string;
   insuranceDoc?: string;
   fitnessDoc?: string;

@@ -368,6 +368,16 @@ export const SERVICES: ServiceItem[] = [
     etaEn: 'Arrival in 30–45 mins',
     type: 'service',
   },
+  {
+    id: 'tech_home_water_tank_cleaning',
+    te: 'హోమ్ వాటర్ ట్యాంక్ క్లీనింగ్ టెక్నీషియన్',
+    en: 'Home Water Tank Cleaning Technician',
+    descTe: 'ఇంటి ఓవర్‌హెడ్ & సంప్ వాటర్ ట్యాంక్ పూర్తి స్థాయి క్లీనింగ్ మరియు శానిటైజేషన్',
+    descEn: 'Complete overhead & sump water tank cleaning and sanitization',
+    etaTe: 'అదే రోజు టెక్నీషియన్ విజిట్',
+    etaEn: 'Same-day technician visit',
+    type: 'service',
+  },
 ];
 
 export const DEFAULT_USER_PROFILE: UserProfile = {
@@ -395,6 +405,7 @@ export const TECH_SERVICE_ORDER: string[] = [
   'carmech',
   'cctv',
   'driver',
+  'tech_home_water_tank_cleaning',
 ];
 
 export interface MenuDeliveryItem {
@@ -448,7 +459,42 @@ export const MENU_TECH_SERVICES: ServiceItem[] = [
   {id: 'welding', en: 'Welding Man', te: 'వెల్డింగ్ మ్యాన్', descTe: 'ఇంటి వద్దే గేట్, గ్రిల్ & ఫ్యాబ్రికేషన్ వెల్డింగ్', descEn: 'On-site gate, grill & fabrication welding', etaTe: '60 నిమిషాల్లో విజిట్', etaEn: 'Visit in 60 mins', type: 'service'},
   {id: 'autoads', en: 'Auto Ads Branding', te: 'ఆటో యాడ్స్ బ్రాండింగ్', descTe: 'హైదరాబాద్ ఆటో రిక్షాలపై వ్యాపార ప్రకటనల బ్రాండింగ్', descEn: 'Local business promotion & auto-rickshaw branding', etaTe: 'అదే రోజు కన్సల్టేషన్', etaEn: 'Same-day setup visit', type: 'service'},
   {id: 'cctv', en: 'CCTV Camera Technician', te: 'సీసీ కెమెరా టెక్నీషియన్', descTe: 'సీసీ కెమెరాల ఇన్‌స్టాలేషన్ & డీవీఆర్ రిపేర్', descEn: 'CCTV installation, wiring & DVR support', etaTe: 'అదే రోజు విజిట్', etaEn: 'Same-day technician visit', type: 'service'},
+  {id: 'tech_home_water_tank_cleaning', en: 'Home Water Tank Cleaning Technician', te: 'హోమ్ వాటర్ ట్యాంక్ క్లీనింగ్ టెక్నీషియన్', descTe: 'ఇంటి ఓవర్‌హెడ్ & సంప్ వాటర్ ట్యాంక్ క్లీనింగ్ & శానిటైజేషన్', descEn: 'Overhead & sump water tank cleaning and sanitization', etaTe: 'అదే రోజు విజిట్', etaEn: 'Same-day technician visit', type: 'service'},
 ];
+
+export interface TechnicianServiceOption {
+  id: string;
+  key: string;
+  titleEn: string;
+  titleTe: string;
+  category: 'home_services';
+  bookingFeeInr: number;
+  payoutTarget: 'company';
+  active: boolean;
+}
+
+export const HOME_WATER_TANK_CLEANING_TECHNICIAN: TechnicianServiceOption = {
+  id: 'tech_home_water_tank_cleaning',
+  key: 'home_water_tank_cleaning_technician',
+  titleEn: 'Home Water Tank Cleaning Technician',
+  titleTe: 'హోమ్ వాటర్ ట్యాంక్ క్లీనింగ్ టెక్నీషియన్',
+  category: 'home_services',
+  bookingFeeInr: 199,
+  payoutTarget: 'company',
+  active: true,
+};
+
+export function appendWaterTankTechnician<T extends {id?: string; key?: string}>(
+  existingOptions: T[]
+): Array<T | TechnicianServiceOption> {
+  const alreadyExists = existingOptions.some(
+    (item) =>
+      item.id === HOME_WATER_TANK_CLEANING_TECHNICIAN.id ||
+      item.key === HOME_WATER_TANK_CLEANING_TECHNICIAN.key
+  );
+  if (alreadyExists) return existingOptions;
+  return [...existingOptions, HOME_WATER_TANK_CLEANING_TECHNICIAN];
+}
 
 export const RATING_LABELS = {
   te: {
@@ -496,6 +542,7 @@ export const MENU_TECH_ICONS: Record<string, LucideIcon> = {
   fridgepurifier: Refrigerator,
   autoads: Megaphone,
   courier: Package,
+  tech_home_water_tank_cleaning: Droplets,
 };
 
 export function calculateCourierFare(distanceKm: number, _mode: string = 'SpotDelivery'): number {
