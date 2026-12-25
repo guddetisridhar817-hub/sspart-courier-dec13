@@ -29,6 +29,7 @@ import {
   GOODS_AUTO_TROLLEY_BANNER_URL,
 } from '../constants';
 import {DEFAULT_RATE_CARD, type RateCardConfig} from '../hooks/useCourierAppConfig';
+import {useOrderLiveSync} from '../hooks/useOrderLiveSync';
 import {BIG_TRUCK_SIZE_OPTIONS, formatTruckSizeLabel} from '../utils/captainTypes';
 import {
   calculateTsApRoadDistance,
@@ -181,6 +182,12 @@ export function GoodsAutoTrolleySection({
     senderPhone: string;
     receiverPhone: string;
   } | null>(null);
+  const [isCancellingLive, setIsCancellingLive] = useState(false);
+
+  const activeModalOrderId = isModalOpen
+    ? confirmedResult?.booking?.docId || confirmedResult?.booking?.bookingId || null
+    : null;
+  const {order: liveModalOrder, cancelOrderByCustomer} = useOrderLiveSync(activeModalOrderId);
 
   const captureLiveGps = useCallback(
     (options?: {overwritePickup?: boolean}) => {
@@ -923,19 +930,63 @@ export function GoodsAutoTrolleySection({
                         (base?.orderNumber &&
                           latestBooking?.orderNumber &&
                           base.orderNumber === latestBooking.orderNumber));
-                    const liveBooking = isMatch ? latestBooking : base;
+                    const mergedBase = isMatch ? latestBooking : base;
+                    const liveStatus = (liveModalOrder?.status ?? mergedBase?.status ?? 'pending') as Booking['status'];
+                    const liveName = liveModalOrder?.captainName ?? mergedBase?.acceptedByName;
+                    const livePartnerId = liveModalOrder?.captainPartnerId ?? mergedBase?.acceptedByPartnerId;
+                    const livePhone = liveModalOrder?.captainPhone ?? mergedBase?.acceptedByPhone;
+                    const liveVehicleNo = liveModalOrder?.vehicleNumber ?? mergedBase?.acceptedByBikeNumber;
+                    const canCustomerCancel =
+                      Boolean(activeModalOrderId) &&
+                      (liveStatus === 'pending' || liveStatus === 'available' || liveStatus === 'searching_rider');
                     return (
-                      <DriverRadarPulse
-                        lang={lang}
-                        status={liveBooking?.status ?? 'pending'}
-                        vehicleKind={
-                          confirmedResult.loadSize === 'full' ? 'big_truck' : 'auto_trolley'
-                        }
-                        acceptedByName={liveBooking?.acceptedByName}
-                        acceptedByPartnerId={liveBooking?.acceptedByPartnerId}
-                        acceptedByPhone={liveBooking?.acceptedByPhone}
-                        acceptedByBikeNumber={liveBooking?.acceptedByBikeNumber}
-                      />
+                      <div className="space-y-2.5">
+                        <DriverRadarPulse
+                          lang={lang}
+                          status={liveStatus}
+                          vehicleKind={
+                            confirmedResult.loadSize === 'full' ? 'big_truck' : 'auto_trolley'
+                          }
+                          acceptedByName={liveName}
+                          acceptedByPartnerId={livePartnerId}
+                          acceptedByPhone={livePhone}
+                          acceptedByBikeNumber={liveVehicleNo}
+                        />
+                        {canCustomerCancel && (
+                          <button
+                            type="button"
+                            disabled={isCancellingLive}
+                            onClick={async () => {
+                              setIsCancellingLive(true);
+                              try {
+                                await cancelOrderByCustomer('Cancelled by customer');
+                                onNotify?.(
+                                  lang === 'te'
+                                    ? 'మీ బుకింగ్ క్యాన్సల్ చేయబడింది.'
+                                    : 'Your booking has been cancelled.'
+                                );
+                              } catch {
+                                onNotify?.(
+                                  lang === 'te'
+                                    ? 'బుకింగ్ క్యాన్సల్ చేయడం సాధ్యం కాలేదు. మళ్ళీ ప్రయత్నించండి.'
+                                    : 'Could not cancel booking. Please try again.'
+                                );
+                              } finally {
+                                setIsCancellingLive(false);
+                              }
+                            }}
+                            className="w-full min-h-[42px] px-4 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-60 text-rose-700 text-xs font-extrabold cursor-pointer transition-colors"
+                          >
+                            {isCancellingLive
+                              ? lang === 'te'
+                                ? 'క్యాన్సల్ అవుతోంది...'
+                                : 'Cancelling...'
+                              : lang === 'te'
+                                ? 'బుకింగ్ క్యాన్సల్ చేయండి'
+                                : 'Cancel Booking'}
+                          </button>
+                        )}
+                      </div>
                     );
                   })()}
                 </div>

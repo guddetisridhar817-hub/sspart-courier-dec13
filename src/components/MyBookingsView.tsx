@@ -18,6 +18,7 @@ import {
 import {SERVICES, TIME_SLOTS} from '../constants';
 import {formatCacheTime} from '../utils/firestoreCache';
 import {translations} from '../i18n';
+import {useOrderLiveSync} from '../hooks/useOrderLiveSync';
 import type {Booking, BookingStatus, Lang, ServiceItem} from '../types';
 import {isTestBookingRecord} from '../utils/testBookings';
 import {BrandLogo} from './BrandLogo';
@@ -70,8 +71,33 @@ export function MyBookingsView({
   const safeBookings = (Array.isArray(bookings) ? bookings : []).filter(
     (b): b is Booking => Boolean(b && typeof b === 'object' && (b.id !== undefined || b.docId || b.bookingId))
   );
-  const safeLastConfirmed =
+  const rawLastConfirmed =
     lastConfirmedBooking && typeof lastConfirmedBooking === 'object' ? lastConfirmedBooking : null;
+  const confirmedLiveDocId = rawLastConfirmed
+    ? rawLastConfirmed.docId || rawLastConfirmed.bookingId || null
+    : null;
+  const {order: liveConfirmedOrder} = useOrderLiveSync(confirmedLiveDocId);
+  const safeLastConfirmed: Booking | null = rawLastConfirmed
+    ? liveConfirmedOrder
+      ? {
+          ...rawLastConfirmed,
+          status: liveConfirmedOrder.status as BookingStatus,
+          pickupOtp:
+            liveConfirmedOrder.pickupOtp ?? liveConfirmedOrder.otp ?? rawLastConfirmed.pickupOtp,
+          acceptedByName: liveConfirmedOrder.captainName ?? rawLastConfirmed.acceptedByName,
+          acceptedByPhone: liveConfirmedOrder.captainPhone ?? rawLastConfirmed.acceptedByPhone,
+          acceptedByPartnerId:
+            liveConfirmedOrder.captainPartnerId ?? rawLastConfirmed.acceptedByPartnerId,
+          acceptedByBikeNumber:
+            liveConfirmedOrder.vehicleNumber ?? rawLastConfirmed.acceptedByBikeNumber,
+          cancelledBy:
+            (liveConfirmedOrder.cancelledBy as Booking['cancelledBy']) ??
+            rawLastConfirmed.cancelledBy,
+          cancellationReason:
+            liveConfirmedOrder.cancellationReason ?? rawLastConfirmed.cancellationReason,
+        }
+      : rawLastConfirmed
+    : null;
   const testBookingsCount = (() => {
     const keys = new Set<string>();
     for (const b of safeBookings) {
