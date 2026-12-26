@@ -2,6 +2,7 @@ import {useEffect, useMemo, useState} from 'react';
 import {ArrowRight, Info, Search, ShieldCheck, User, Wrench, X} from 'lucide-react';
 import {MENU_DELIVERY_ITEMS, MENU_TECH_SERVICES, type MenuDeliveryItem} from '../constants';
 import type {Lang, ServiceItem} from '../types';
+import {ADMIN_PORTAL_URL} from '../utils/routing';
 import {BrandLogo} from './BrandLogo';
 import {ServiceIcon} from './ServiceIcon';
 
@@ -12,6 +13,7 @@ interface MenuModalProps {
   onSelectDeliveryItem: (item: MenuDeliveryItem) => void;
   onSelectTechnicianService: (service: ServiceItem) => void;
   onOpenAppInfoRates: () => void;
+  onOpenAdmin?: () => void;
 }
 
 export function MenuModal({
@@ -21,6 +23,7 @@ export function MenuModal({
   onSelectDeliveryItem,
   onSelectTechnicianService,
   onOpenAppInfoRates,
+  onOpenAdmin,
 }: MenuModalProps) {
   const [activeTab, setActiveTab] = useState<'all' | 'delivery' | 'technicians'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -333,15 +336,30 @@ export function MenuModal({
                 : '₹30 Courier · ₹199 Technician Registration'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onOpenAppInfoRates}
-            className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs transition-colors cursor-pointer tap-spring"
-          >
-            <Info className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>App Info &amp; Rates</span>
-            <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              href={ADMIN_PORTAL_URL}
+              onClick={(e) => {
+                if (onOpenAdmin) {
+                  e.preventDefault();
+                  onOpenAdmin();
+                }
+              }}
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs transition-colors cursor-pointer tap-spring"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{lang === 'te' ? 'అడ్మిన్' : 'Admin'}</span>
+            </a>
+            <button
+              type="button"
+              onClick={onOpenAppInfoRates}
+              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs transition-colors cursor-pointer tap-spring"
+            >
+              <Info className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>App Info &amp; Rates</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

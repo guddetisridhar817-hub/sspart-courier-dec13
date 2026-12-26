@@ -1,8 +1,28 @@
 import type {ViewMode} from '../types';
 
+export const ADMIN_PORTAL_URL = 'https://www.sspartcourier.online/admin';
+
 export function normalizePathname(pathname: string): string {
   const trimmed = pathname.trim().toLowerCase().replace(/\/+$/, '');
   return trimmed || '/';
+}
+
+export function isAdminDirectPathname(
+  pathname = typeof window !== 'undefined' ? window.location.pathname : '/',
+  search = typeof window !== 'undefined' ? window.location.search : ''
+): boolean {
+  const normalized = normalizePathname(pathname);
+  if (
+    normalized === '/admin' ||
+    normalized.startsWith('/admin/') ||
+    normalized === '/care' ||
+    normalized.startsWith('/care/')
+  ) {
+    return true;
+  }
+  const params = new URLSearchParams(search);
+  const portal = params.get('portal')?.trim().toLowerCase();
+  return portal === 'care' || portal === 'admin' || params.get('care') === '1';
 }
 
 export function isCaptainDirectLink(pathname: string, search = ''): boolean {
@@ -110,7 +130,7 @@ export function getCanonicalPathForView(view: ViewMode, currentPathname = '/'): 
         ? '/partner'
         : '/delivery';
     case 'admin':
-      return '/care';
+      return normalized === '/care' || normalized.startsWith('/care/') ? '/care' : '/admin';
     case 'technicians':
       return '/technicians';
     case 'my-bookings':

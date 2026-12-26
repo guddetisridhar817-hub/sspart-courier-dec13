@@ -21,6 +21,7 @@ import {
 import {AppInfoRatesModal} from './components/AppInfoRatesModal';
 import {BookingModal, type BookingFormConfirmPayload} from './components/BookingModal';
 import {BrandLogo} from './components/BrandLogo';
+import {AdminRouteGate} from './components/AdminRouteGate';
 import {isCaptainDirectExitSearch} from './components/CaptainDirectControls';
 import {CareAdminView} from './components/CareAdminView';
 import {CourierModeChooserModal} from './components/CourierModeChooserModal';
@@ -177,7 +178,9 @@ import {hashPartnerPassword, verifyPartnerPassword} from './utils/crypto';
 import {prepareKycDocument, type PreparedKycDocument} from './utils/imageCompress';
 import type {DocKey} from './components/AdminCaptainDocVerifier';
 import {
+  ADMIN_PORTAL_URL,
   getCanonicalPathForView,
+  isAdminDirectPathname,
   isCaptainDirectLink,
   normalizePathname,
   resolveViewFromLocation,
@@ -315,7 +318,9 @@ export function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const [showSplash, setShowSplash] = useState(() => !isCaptainDirectExitSearch());
+  const [showSplash, setShowSplash] = useState(
+    () => !isCaptainDirectExitSearch() && !isAdminDirectPathname()
+  );
   const [showCelebration, setShowCelebration] = useState(false);
   const [showRegistrationChoice, setShowRegistrationChoice] = useState(false);
   const hasEvaluatedRegChoiceRef = useRef(false);
@@ -5194,19 +5199,21 @@ export function App() {
               >
                 {lang === 'te' ? 'టెక్నీషియన్లు' : 'Technicians'}
               </button>
-              {isAdminUser && (
-                <button
-                  type="button"
-                  onClick={() => setView('admin')}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors cursor-pointer tap-spring whitespace-nowrap ${
-                    view === 'admin'
-                      ? 'bg-white text-[#0d5c2d] shadow-sm'
-                      : 'text-emerald-50 hover:bg-white/10 hover:text-white'
-                  }`}
-                >
-                  {t.navAdmin}
-                </button>
-              )}
+              <a
+                href={ADMIN_PORTAL_URL}
+                onClick={(e) => {
+                  e.preventDefault();
+                  setView('admin');
+                }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors cursor-pointer tap-spring whitespace-nowrap inline-flex items-center gap-1.5 ${
+                  view === 'admin'
+                    ? 'bg-white text-[#0d5c2d] shadow-sm'
+                    : 'text-emerald-50 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>{t.navAdmin}</span>
+              </a>
               <a
                 href="https://play.google.com/store/apps/details?id=com.ridego.passenger"
                 target="_blank"
@@ -5328,7 +5335,7 @@ export function App() {
                 onOpenMyBookings={() => setView('my-bookings')}
                 onOpenLogin={() => setView('login')}
                 onOpenCaptain={() => setShowPartnerPortalChooser(true)}
-                onOpenAdmin={() => setView(isAdminUser ? 'admin' : 'login')}
+                onOpenAdmin={() => setView('admin')}
                 defaultName={userProfile.name}
                 onSubmitAutoDelivery={handleAutoDeliveryBooking}
                 onSubmitDirectBikeRide={handleDirectBikeRideBooking}
@@ -5404,7 +5411,39 @@ export function App() {
             )}
 
             {view === 'admin' && (
-              isCareAuthenticated && isAdminFirebaseVerified ? (
+              <AdminRouteGate
+                lang={lang}
+                isAuthenticated={isCareAuthenticated}
+                isFirebaseVerified={isAdminFirebaseVerified}
+                onNotify={showToast}
+                loginView={
+                  <CareAdminView
+                    lang={lang}
+                    bookings={[]}
+                    partners={[]}
+                    technicians={[]}
+                    serviceCaptains={[]}
+                    customers={[]}
+                    isCareAuthenticated={false}
+                    isRinging={false}
+                    activeAlertBooking={null}
+                    alertsReady={false}
+                    onCareLogin={handleCareLogin}
+                    onCareLogout={handleCareLogout}
+                    onEnableAlerts={handleEnableAlerts}
+                    onTestAlert={handleTestAlert}
+                    onStopRingtone={handleStopRingtone}
+                    onUpdateStatus={() => {}}
+                    onUpdatePartnerStatus={() => {}}
+                    onUpdateTechnicianStatus={() => {}}
+                    onUpdateServiceCaptainStatus={() => {}}
+                    onOpenTechRegister={() => {}}
+                    onCopyPhone={handleCopyPhone}
+                    onNotify={showToast}
+                    onBackToCustomer={() => setView('customer')}
+                  />
+                }
+              >
                 <AdminOnlyPanelGate
                   loggedInPhone={loggedInPhone}
                   allowVerifiedAdmin={isAdminFirebaseVerified}
@@ -5458,33 +5497,7 @@ export function App() {
                     onCargoRatesSaved={() => refreshConfig(false)}
                   />
                 </AdminOnlyPanelGate>
-              ) : (
-                <CareAdminView
-                  lang={lang}
-                  bookings={[]}
-                  partners={[]}
-                  technicians={[]}
-                  serviceCaptains={[]}
-                  customers={[]}
-                  isCareAuthenticated={false}
-                  isRinging={false}
-                  activeAlertBooking={null}
-                  alertsReady={false}
-                  onCareLogin={handleCareLogin}
-                  onCareLogout={handleCareLogout}
-                  onEnableAlerts={handleEnableAlerts}
-                  onTestAlert={handleTestAlert}
-                  onStopRingtone={handleStopRingtone}
-                  onUpdateStatus={() => {}}
-                  onUpdatePartnerStatus={() => {}}
-                  onUpdateTechnicianStatus={() => {}}
-                  onUpdateServiceCaptainStatus={() => {}}
-                  onOpenTechRegister={() => {}}
-                  onCopyPhone={handleCopyPhone}
-                  onNotify={showToast}
-                  onBackToCustomer={() => setView('customer')}
-                />
-              )
+              </AdminRouteGate>
             )}
           </>
         )}
@@ -5521,6 +5534,17 @@ export function App() {
                   <Bike className="w-3.5 h-3.5" />
                   <span>{lang === 'te' ? 'సర్వీస్ కెప్టెన్' : 'Service Captain'}</span>
                 </button>
+                <a
+                  href={ADMIN_PORTAL_URL}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setView('admin');
+                  }}
+                  className="font-bold text-emerald-50 hover:text-[#f6c41c] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>{lang === 'te' ? 'అడ్మిన్' : 'Admin'}</span>
+                </a>
                 <button
                   type="button"
                   onClick={() => setShowAppInfoRates(true)}
@@ -5827,6 +5851,10 @@ export function App() {
             onOpenAppInfoRates={() => {
               setShowMenuModal(false);
               setShowAppInfoRates(true);
+            }}
+            onOpenAdmin={() => {
+              setShowMenuModal(false);
+              setView('admin');
             }}
           />
 
