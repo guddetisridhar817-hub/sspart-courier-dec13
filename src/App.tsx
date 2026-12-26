@@ -5550,7 +5550,7 @@ export function App() {
                     key="home"
                     type="button"
                     onClick={() => setView('customer')}
-                    className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-[length:var(--font-nav)] leading-tight font-extrabold cursor-pointer tap-spring ${
+                    className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
                       view === 'customer'
                         ? 'bg-[#e6f5ea] text-[#0d5c2d]'
                         : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
@@ -5574,7 +5574,7 @@ export function App() {
                     key="tech"
                     type="button"
                     onClick={() => setView('technicians')}
-                    className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-[length:var(--font-nav)] leading-tight font-bold cursor-pointer tap-spring ${
+                    className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
                       view === 'technicians'
                         ? 'bg-[#e6f5ea] text-[#0d5c2d]'
                         : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
@@ -5593,7 +5593,7 @@ export function App() {
                     key="captain"
                     type="button"
                     onClick={() => setShowPartnerPortalChooser(true)}
-                    className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-[length:var(--font-nav)] leading-tight font-extrabold cursor-pointer tap-spring ${
+                    className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
                       showPartnerPortalChooser
                         ? 'bg-[#e6f5ea] text-[#0d5c2d]'
                         : 'text-[#0f2447]/80 hover:bg-emerald-50 hover:text-[#0d5c2d]'
@@ -5613,7 +5613,7 @@ export function App() {
                       key="admin"
                       type="button"
                       onClick={() => setView('admin')}
-                      className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-[length:var(--font-nav)] leading-tight font-bold cursor-pointer tap-spring ${
+                      className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
                         view === 'admin'
                           ? 'bg-[#e6f5ea] text-[#0d5c2d]'
                           : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
@@ -5639,7 +5639,7 @@ export function App() {
                     key="orders"
                     type="button"
                     onClick={() => setView(loggedInPhone ? 'my-bookings' : 'login')}
-                    className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-[length:var(--font-nav)] leading-tight font-bold cursor-pointer tap-spring ${
+                    className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
                       view === 'login' || view === 'my-bookings' || view === 'profile'
                         ? 'bg-[#e6f5ea] text-[#0d5c2d]'
                         : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'

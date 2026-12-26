@@ -214,6 +214,21 @@ service cloud.firestore {
             request.resource.data.subscriptionExpiresAt > 0
           ) ||
           (
+            request.resource.data.passwordHash == resource.data.passwordHash &&
+            request.resource.data.status == resource.data.status &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'name', 'phone', 'houseAddress', 'vehicleModelLabel', 'bikeNumber', 'updatedAt'
+            ]) &&
+            request.resource.data.name is string &&
+            request.resource.data.name.size() >= 1 &&
+            request.resource.data.name.size() <= 100 &&
+            request.resource.data.phone is string &&
+            request.resource.data.phone.matches('^[0-9]{10,15}$') &&
+            (!('houseAddress' in request.resource.data) || (request.resource.data.houseAddress is string && request.resource.data.houseAddress.size() <= 400)) &&
+            (!('vehicleModelLabel' in request.resource.data) || (request.resource.data.vehicleModelLabel is string && request.resource.data.vehicleModelLabel.size() <= 100)) &&
+            (!('bikeNumber' in request.resource.data) || (request.resource.data.bikeNumber is string && request.resource.data.bikeNumber.size() <= 30))
+          ) ||
+          (
             request.resource.data.status == resource.data.status &&
             request.resource.data.passwordHash is string &&
             request.resource.data.passwordHash.matches('^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$') &&
@@ -344,6 +359,20 @@ service cloud.firestore {
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isOnline', 'lat', 'lng', 'lastLocationAt', 'updatedAt'])
           ) ||
           (
+            request.resource.data.passwordHash == resource.data.passwordHash &&
+            request.resource.data.status == resource.data.status &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'name', 'phone', 'houseAddress', 'specialty', 'updatedAt'
+            ]) &&
+            request.resource.data.name is string &&
+            request.resource.data.name.size() >= 1 &&
+            request.resource.data.name.size() <= 100 &&
+            request.resource.data.phone is string &&
+            request.resource.data.phone.matches('^[0-9]{10,15}$') &&
+            (!('houseAddress' in request.resource.data) || (request.resource.data.houseAddress is string && request.resource.data.houseAddress.size() <= 400)) &&
+            (!('specialty' in request.resource.data) || (request.resource.data.specialty is string && request.resource.data.specialty.size() <= 120))
+          ) ||
+          (
             request.resource.data.status == resource.data.status &&
             request.resource.data.passwordHash is string &&
             request.resource.data.passwordHash.matches('^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$') &&
@@ -412,17 +441,33 @@ service cloud.firestore {
         request.resource.data.createdAt == resource.data.createdAt &&
         request.resource.data.uid == resource.data.uid &&
         request.resource.data.captainId == resource.data.captainId &&
-        request.resource.data.phone == resource.data.phone &&
-        request.resource.data.serviceType == resource.data.serviceType &&
         request.resource.data.updatedAt == request.time && (
           (
+            request.resource.data.phone == resource.data.phone &&
+            request.resource.data.serviceType == resource.data.serviceType &&
             request.resource.data.status in ['pending', 'approved', 'rejected'] &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isOnline', 'updatedAt'])
           ) ||
           (
+            request.resource.data.phone == resource.data.phone &&
+            request.resource.data.serviceType == resource.data.serviceType &&
             resource.data.status == 'approved' &&
             request.resource.data.status == resource.data.status &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isOnline', 'lat', 'lng', 'lastLocationAt', 'updatedAt'])
+          ) ||
+          (
+            request.resource.data.status == resource.data.status &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'name', 'phone', 'address', 'serviceType', 'vehicleNo', 'updatedAt'
+            ]) &&
+            request.resource.data.name is string &&
+            request.resource.data.name.size() >= 1 &&
+            request.resource.data.name.size() <= 100 &&
+            request.resource.data.phone is string &&
+            request.resource.data.phone.matches('^[0-9]{10,15}$') &&
+            (!('address' in request.resource.data) || (request.resource.data.address is string && request.resource.data.address.size() <= 400)) &&
+            (!('serviceType' in request.resource.data) || (request.resource.data.serviceType is string && request.resource.data.serviceType.size() >= 1 && request.resource.data.serviceType.size() <= 100)) &&
+            (!('vehicleNo' in request.resource.data) || (request.resource.data.vehicleNo is string && request.resource.data.vehicleNo.size() <= 30))
           )
         );
       allow delete: if isAdmin() && isValidId(captainId);

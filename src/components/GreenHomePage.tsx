@@ -78,7 +78,7 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
                 <h1 className="truncate text-[length:var(--font-hero)] sm:text-2xl font-extrabold tracking-tight text-[#0d2244] leading-tight">
                   S SPOT SERVICES
                 </h1>
-                <span className="mt-1 inline-block rounded-full bg-[#f6c41c] px-3 py-0.5 text-[11px] sm:text-xs font-extrabold text-[#152238] shadow-xs">
+                <span className="mt-1 inline-block rounded-full bg-[#f6c41c] px-3 py-0.5 text-sm font-bold text-[#152238] shadow-xs">
                   {lang === 'te' ? 'వేగం • భద్రత • నమ్మకం' : 'Fast • Safe • Reliable'}
                 </span>
               </div>
@@ -164,17 +164,17 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('parcel')}
-                className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-[#0d5c2d] hover:bg-[#094722] text-white text-sm font-extrabold inline-flex items-center gap-2 shadow-sm cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f6c41c]"
+                className="min-h-[48px] px-5 py-2.5 rounded-2xl bg-[#0d5c2d] hover:bg-[#094722] text-white text-base font-bold inline-flex items-center gap-2 shadow-sm cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f6c41c]"
               >
-                <Package className="w-4 h-4 text-[#f6c41c]" strokeWidth={2.3} />
+                <Package className="w-5 h-5 text-[#f6c41c]" strokeWidth={2.3} />
                 <span>{lang === 'te' ? 'పార్సెల్ బుక్ చేయండి' : 'Book Parcel Delivery'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('tech')}
-                className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-white/90 hover:bg-white border border-emerald-800/25 text-[#0d5c2d] text-sm font-extrabold inline-flex items-center gap-2 shadow-xs cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d5c2d]"
+                className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-white/90 hover:bg-white border border-emerald-800/25 text-[#0d5c2d] text-base font-bold inline-flex items-center gap-2 shadow-xs cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d5c2d]"
               >
-                <Wrench className="w-4 h-4" strokeWidth={2.2} />
+                <Wrench className="w-5 h-5" strokeWidth={2.2} />
                 <span>{lang === 'te' ? 'టెక్నీషియన్లు' : 'Home Technicians'}</span>
               </button>
             </div>
@@ -219,7 +219,7 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
               key={item.id}
               type="button"
               onClick={() => onNavigate?.(item.id)}
-              className={`min-h-[48px] px-0.5 py-1 rounded-2xl flex flex-col items-center justify-center text-[length:var(--font-nav)] leading-tight font-extrabold cursor-pointer tap-spring ${
+              className={`min-h-[48px] px-0.5 py-1 rounded-2xl flex flex-col items-center justify-center text-xs leading-tight font-semibold cursor-pointer tap-spring ${
                 isActive
                   ? 'bg-[#e6f5ea] text-[#0d5c2d]'
                   : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'

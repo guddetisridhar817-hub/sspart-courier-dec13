@@ -47,7 +47,7 @@ export function BottomNavCareCallButton({
     <a
       href={`tel:${ADMIN_AND_CARE_PHONE}`}
       aria-label="Customer Care Call"
-      className={`inline-flex flex-col items-center justify-center gap-0.5 text-[length:var(--font-nav)] leading-tight font-bold text-[#0d5c2d] hover:text-[#094722] ${className}`}
+      className={`inline-flex flex-col items-center justify-center gap-0.5 text-xs leading-tight font-semibold text-[#0d5c2d] hover:text-[#094722] ${className}`}
     >
       <Phone className="w-4 h-4 shrink-0" strokeWidth={2.2} aria-hidden="true" />
       <span className="w-full truncate text-center">{label}</span>

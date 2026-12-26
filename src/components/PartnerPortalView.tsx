@@ -54,7 +54,9 @@ import {
 } from '../constants';
 import {translations} from '../i18n';
 import {getRechargeGateStatus} from '../utils/captainRecharge';
+import {updateOwnCaptainProfile} from '../firebase';
 import {CaptainRechargeModal} from './CaptainRechargeModal';
+import {CaptainProfileCard, type CaptainProfileData} from './CaptainProfileCard';
 import type {
   BigTruckSize,
   Booking,
@@ -317,6 +319,7 @@ export function PartnerPortalView({
   const [showPendingInfo, setShowPendingInfo] = useState(false);
   const [showRechargeModal, setShowRechargeModal] = useState(false);
   const [localSubState, setLocalSubState] = useState<{active: boolean; expiresAt: number} | null>(null);
+  const [localProfileOverride, setLocalProfileOverride] = useState<Partial<CaptainProfileData> | null>(null);
 
   const [leaveRequests, setLeaveRequests] = useState<PartnerLeaveEntry[]>(() =>
     loadFromStorage<PartnerLeaveEntry[]>(STORAGE_KEYS.partnerLeaves, []).filter(
@@ -2410,6 +2413,17 @@ export function PartnerPortalView({
                             : 'Recharge ₹399'}
                       </span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const el = document.getElementById('captain-profile-card-section');
+                        el?.scrollIntoView({behavior: 'smooth', block: 'start'});
+                      }}
+                      className="min-h-[40px] px-3.5 py-2 rounded-xl border border-emerald-400/50 bg-emerald-700/90 hover:bg-emerald-600 text-white text-sm font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
+                    >
+                      <User className="w-4 h-4 shrink-0" />
+                      <span>{lang === 'te' ? 'ప్రొఫైల్' : 'Profile'}</span>
+                    </button>
                   </>
                 )}
 
@@ -2616,6 +2630,63 @@ export function PartnerPortalView({
               </div>
             )}
           </section>
+
+          <div id="captain-profile-card-section" className="scroll-mt-20 min-w-0 max-w-full overflow-x-clip">
+            <CaptainProfileCard
+              defaultOpen={true}
+              profile={{
+                captainId: displayedPartnerId,
+                name: localProfileOverride?.name ?? partnerProfile.name,
+                address:
+                  localProfileOverride?.address ??
+                  partnerProfile.houseAddress ??
+                  partnerProfile.area,
+                phone: localProfileOverride?.phone ?? partnerProfile.phone,
+                vehicleType:
+                  localProfileOverride?.vehicleType ??
+                  (isTechnicianSession
+                    ? partnerProfile.specialty || partnerProfile.vehicleModelLabel || 'Technician'
+                    : partnerProfile.vehicleModelLabel ||
+                      partnerProfile.specialty ||
+                      partnerProfile.captainType ||
+                      ''),
+                vehicleNumber: localProfileOverride?.vehicleNumber ?? partnerProfile.bikeNumber,
+                photoUrl: partnerProfile.selfiePhotoDoc || partnerProfile.vehiclePhotoDoc,
+                approvalStatus: partnerProfile.status,
+              }}
+              onSaveProfile={async (updated) => {
+                const targetDocId = partnerProfile.docId || partnerProfile.uid;
+                const isServiceCaptainDoc = Boolean(
+                  partnerProfile.uid?.startsWith('cap_') ||
+                    partnerProfile.partnerId?.toUpperCase().startsWith('CAP-')
+                );
+                if (!isDualRoleTest && targetDocId) {
+                  await updateOwnCaptainProfile({
+                    docId: targetDocId,
+                    isServiceCaptain: isServiceCaptainDoc,
+                    isTechnician: !isServiceCaptainDoc && isTechnicianSession,
+                    name: updated.name || partnerProfile.name,
+                    phone: updated.phone || partnerProfile.phone,
+                    address: updated.address,
+                    vehicleType: updated.vehicleType,
+                    vehicleNumber: updated.vehicleNumber,
+                  });
+                }
+                setLocalProfileOverride({
+                  name: updated.name,
+                  address: updated.address,
+                  phone: updated.phone,
+                  vehicleType: updated.vehicleType,
+                  vehicleNumber: updated.vehicleNumber,
+                });
+                onNotify?.(
+                  lang === 'te'
+                    ? 'డ్రైవర్ ప్రొఫైల్ సేవ్ చేయబడింది!'
+                    : 'Driver profile saved successfully!'
+                );
+              }}
+            />
+          </div>
 
           {isDualRoleTest && partnerProfile.status === 'approved' && onChangeTestPortalRole && (
             <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-indigo-50 via-blue-50 to-orange-50 border-2 border-indigo-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">

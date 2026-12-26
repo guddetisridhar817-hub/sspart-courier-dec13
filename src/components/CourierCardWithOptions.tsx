@@ -36,7 +36,7 @@ export const CourierCardWithOptions: React.FC<CourierCardWithOptionsProps> = ({
           {imgError ? (
             <div className="h-44 w-full flex flex-col items-center justify-center gap-2 text-emerald-700 bg-emerald-50/70">
               <Package className="w-12 h-12" strokeWidth={2} />
-              <span className="text-sm font-bold text-slate-700">Courier, Parcel &amp; Delivery</span>
+              <span className="text-base font-bold text-slate-700">Courier, Parcel &amp; Delivery</span>
             </div>
           ) : (
             <img
@@ -49,11 +49,11 @@ export const CourierCardWithOptions: React.FC<CourierCardWithOptionsProps> = ({
           )}
         </div>
 
-        <div className="mt-3 flex items-center justify-between gap-2">
-          <h3 className="text-xl font-black leading-snug text-slate-900">
+        <div className="mt-3 flex items-center justify-between gap-2 min-w-0">
+          <h3 className="text-base font-bold leading-snug text-slate-900 min-w-0">
             Courier, Parcel &amp; Delivery
           </h3>
-          <span className="shrink-0 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
+          <span className="shrink-0 rounded-full bg-emerald-100 px-3.5 py-1.5 text-sm font-semibold text-emerald-800">
             {showOptions ? 'Hide' : 'Select'}
           </span>
         </div>
@@ -67,13 +67,13 @@ export const CourierCardWithOptions: React.FC<CourierCardWithOptionsProps> = ({
             onClick={() => handleSelectMode('domestic')}
             className="flex flex-col items-start rounded-2xl border-2 border-emerald-600 bg-white p-3.5 text-left shadow-sm hover:bg-emerald-50 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
           >
-            <span className="text-sm font-black text-emerald-900">
+            <span className="text-base font-bold text-emerald-900">
               Domestic Courier
             </span>
-            <span className="text-xs font-semibold text-emerald-700">
+            <span className="text-sm font-medium text-emerald-700 mt-0.5">
               డొమెస్టిక్ కొరియర్
             </span>
-            <span className="mt-2 inline-block rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold text-white">
+            <span className="mt-2.5 inline-block rounded-xl bg-emerald-600 px-3.5 py-2 text-base font-bold text-white">
               Book Domestic →
             </span>
           </button>
@@ -83,13 +83,13 @@ export const CourierCardWithOptions: React.FC<CourierCardWithOptionsProps> = ({
             onClick={() => handleSelectMode('international')}
             className="flex flex-col items-start rounded-2xl border-2 border-amber-500 bg-white p-3.5 text-left shadow-sm hover:bg-amber-50 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
           >
-            <span className="text-sm font-black text-slate-900">
+            <span className="text-base font-bold text-slate-900">
               International Courier
             </span>
-            <span className="text-xs font-semibold text-amber-800">
+            <span className="text-sm font-medium text-amber-800 mt-0.5">
               ఇంటర్నేషనల్ కొరియర్
             </span>
-            <span className="mt-2 inline-block rounded-lg bg-amber-600 px-3 py-1 text-xs font-bold text-white">
+            <span className="mt-2.5 inline-block rounded-xl bg-amber-600 px-3.5 py-2 text-base font-bold text-white">
               Book International →
             </span>
           </button>

@@ -241,6 +241,7 @@ export interface ServiceCaptain {
   captainId: string;
   name: string;
   phone: string;
+  address?: string;
   serviceType: ServiceCaptainType;
   vehicleNo: string;
   status: 'pending' | 'approved' | 'rejected';

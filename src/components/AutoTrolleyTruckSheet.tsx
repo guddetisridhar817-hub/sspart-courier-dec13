@@ -65,10 +65,10 @@ export const AutoTrolleyTruckSheet: React.FC<AutoTrolleyTruckSheetProps> = ({
       >
         <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
           <div className="min-w-0">
-            <h3 id="auto-trolley-sheet-title" className="truncate text-sm font-black text-amber-300">
+            <h3 id="auto-trolley-sheet-title" className="truncate text-lg font-bold text-amber-300 leading-snug">
               All Telangana &amp; Andhra Pradesh
             </h3>
-            <p className="text-[11px] text-white/75">
+            <p className="text-sm font-medium text-white/80">
               మీకు కావాల్సిన వాహనం ఎంచుకోండి
             </p>
           </div>
@@ -76,7 +76,7 @@ export const AutoTrolleyTruckSheet: React.FC<AutoTrolleyTruckSheetProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close vehicle selection"
-            className="shrink-0 min-w-[36px] min-h-[36px] rounded-xl bg-white/10 hover:bg-white/20 px-2.5 py-1 text-xs font-bold text-white cursor-pointer"
+            className="shrink-0 min-w-[40px] min-h-[40px] rounded-xl bg-white/10 hover:bg-white/20 px-2.5 py-1 text-base font-bold text-white cursor-pointer"
           >
             ✕
           </button>
@@ -92,13 +92,13 @@ export const AutoTrolleyTruckSheet: React.FC<AutoTrolleyTruckSheetProps> = ({
               <TrolleyAutoIcon />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-black text-amber-200 break-words">
+              <div className="text-base font-bold text-amber-200 break-words leading-snug">
                 గూడ్స్ ఆటో ట్రాలీ
               </div>
-              <div className="text-xs font-semibold text-white/90 break-words">
+              <div className="text-sm font-semibold text-white/95 break-words">
                 Goods Auto Trolley
               </div>
-              <div className="mt-0.5 text-[11px] text-white/75 break-words">
+              <div className="mt-0.5 text-sm font-medium text-white/80 break-words">
                 ఆటో డెలివరీ • లగేజ్ &amp; షిఫ్టింగ్
               </div>
             </div>
@@ -113,13 +113,13 @@ export const AutoTrolleyTruckSheet: React.FC<AutoTrolleyTruckSheetProps> = ({
               <BigTruckIcon />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-black text-emerald-200 break-words">
+              <div className="text-base font-bold text-emerald-200 break-words leading-snug">
                 బిగ్ ట్రక్ బుకింగ్
               </div>
-              <div className="text-xs font-semibold text-white/90 break-words">
+              <div className="text-sm font-semibold text-white/95 break-words">
                 Big Truck Booking
               </div>
-              <div className="mt-0.5 text-[11px] text-white/75 break-words">
+              <div className="mt-0.5 text-sm font-medium text-white/80 break-words">
                 పెద్ద ట్రక్ డెలివరీ • భారీ లోడ్లు
               </div>
             </div>

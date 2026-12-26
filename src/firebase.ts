@@ -1835,6 +1835,7 @@ export function mapServiceCaptainDoc(snap?: DocumentSnapshot | null): ServiceCap
     captainId: typeof d.captainId === 'string' ? d.captainId : '',
     name: typeof d.name === 'string' ? d.name : '',
     phone: typeof d.phone === 'string' ? d.phone : '',
+    address: typeof d.address === 'string' ? d.address : undefined,
     serviceType,
     vehicleNo: typeof d.vehicleNo === 'string' ? d.vehicleNo : '',
     status,
@@ -1872,7 +1873,7 @@ export function serviceCaptainToPartnerProfile(
     bikeNumber: captain.vehicleNo,
     specialty: displayLabels.labelEn,
     specialtyTe: displayLabels.labelTe,
-    houseAddress: 'Hyderabad Service Captain',
+    houseAddress: captain.address?.trim() || 'Hyderabad Service Captain',
     passwordHash: '',
     status: captain.status,
     isOnline: onlineOverride ?? captain.isOnline,
@@ -2064,6 +2065,75 @@ export function mapDispatchDoc(snap?: DocumentSnapshot | null): CourierDispatch 
           ? null
           : undefined,
   };
+}
+
+export interface OwnCaptainProfileUpdateInput {
+  docId: string;
+  isTechnician?: boolean;
+  isServiceCaptain?: boolean;
+  name: string;
+  phone: string;
+  address?: string;
+  vehicleType?: string;
+  vehicleNumber?: string;
+}
+
+export async function updateOwnCaptainProfile(
+  input: OwnCaptainProfileUpdateInput
+): Promise<void> {
+  const docId = input.docId.trim();
+  if (!docId || !/^[a-zA-Z0-9_-]{1,128}$/.test(docId)) {
+    throw new Error('Invalid captain profile ID');
+  }
+  const cleanName = input.name.trim().slice(0, 100);
+  const cleanPhone = input.phone.replace(/\D/g, '');
+  if (!cleanName) {
+    throw new Error('Driver name is required');
+  }
+  if (!/^[0-9]{10,15}$/.test(cleanPhone)) {
+    throw new Error('Enter a valid 10-digit phone number');
+  }
+  const cleanAddress = (input.address || '').trim().slice(0, 400);
+  const cleanVehicleType = (input.vehicleType || '').trim().slice(0, 100);
+  const cleanVehicleNumber = (input.vehicleNumber || '').trim().toUpperCase().slice(0, 30);
+
+  if (input.isServiceCaptain) {
+    const ref = doc(db, SERVICE_CAPTAINS_COLLECTION, docId);
+    const payload: Record<string, unknown> = {
+      name: cleanName,
+      phone: cleanPhone,
+      updatedAt: serverTimestamp(),
+    };
+    if (cleanAddress) payload.address = cleanAddress;
+    if (cleanVehicleType) payload.serviceType = cleanVehicleType;
+    if (cleanVehicleNumber) payload.vehicleNo = cleanVehicleNumber;
+    await updateDoc(ref, payload);
+    return;
+  }
+
+  if (input.isTechnician) {
+    const ref = doc(db, SSPART_TECHNICIANS_COLLECTION, docId);
+    const payload: Record<string, unknown> = {
+      name: cleanName,
+      phone: cleanPhone,
+      updatedAt: serverTimestamp(),
+    };
+    if (cleanAddress) payload.houseAddress = cleanAddress;
+    if (cleanVehicleType) payload.specialty = cleanVehicleType;
+    await updateDoc(ref, payload);
+    return;
+  }
+
+  const ref = doc(db, SSPART_PARTNERS_COLLECTION, docId);
+  const payload: Record<string, unknown> = {
+    name: cleanName,
+    phone: cleanPhone,
+    updatedAt: serverTimestamp(),
+  };
+  if (cleanAddress) payload.houseAddress = cleanAddress;
+  if (cleanVehicleType) payload.vehicleModelLabel = cleanVehicleType;
+  if (cleanVehicleNumber) payload.bikeNumber = cleanVehicleNumber;
+  await updateDoc(ref, payload);
 }
 
 export {
