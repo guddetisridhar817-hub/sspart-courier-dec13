@@ -209,10 +209,6 @@ export function HomeView({
       onOpenCaptain?.();
       return;
     }
-    if (tab === 'admin') {
-      onOpenAdmin?.();
-      return;
-    }
     if (tab === 'orders') {
       if (loggedInPhone) {
         onOpenMyBookings?.();

@@ -7,14 +7,13 @@ import {
   Home,
   MapPin,
   Package,
-  ShieldCheck,
   Signal,
   Wrench,
   Zap,
 } from 'lucide-react';
 import {BRAND_LOGO_URL} from '../constants';
 
-export type AppTab = 'home' | 'parcel' | 'tech' | 'captain' | 'admin' | 'orders';
+export type AppTab = 'home' | 'parcel' | 'tech' | 'captain' | 'orders';
 
 interface GreenHomePageProps {
   lang?: 'en' | 'te';
@@ -42,7 +41,6 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
     {id: 'parcel', label: lang === 'te' ? 'పార్సెల్ డెలివరీ' : 'Parcel Delivery', icon: Package},
     {id: 'tech', label: lang === 'te' ? 'టెక్' : 'Tech', icon: Wrench},
     {id: 'captain', label: lang === 'te' ? 'కెప్టెన్' : 'Captain', icon: Bike},
-    {id: 'admin', label: lang === 'te' ? 'అడ్మిన్' : 'Admin', icon: ShieldCheck},
     {id: 'orders', label: lang === 'te' ? 'ఆర్డర్లు' : 'Orders', icon: ClipboardList},
   ];
 
@@ -209,7 +207,7 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
 
       <nav
         aria-label="Primary navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-6 items-center gap-0.5 border-t border-emerald-900/15 bg-white/95 backdrop-blur-md px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgba(13,92,45,0.28)]"
+        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 items-center gap-1 border-t border-emerald-900/15 bg-white/95 backdrop-blur-md px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgba(13,92,45,0.28)]"
       >
         {navItems.map((item) => {
           const Icon = item.icon;

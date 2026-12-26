@@ -178,7 +178,6 @@ import {hashPartnerPassword, verifyPartnerPassword} from './utils/crypto';
 import {prepareKycDocument, type PreparedKycDocument} from './utils/imageCompress';
 import type {DocKey} from './components/AdminCaptainDocVerifier';
 import {
-  ADMIN_PORTAL_URL,
   getCanonicalPathForView,
   isAdminDirectPathname,
   isCaptainDirectLink,
@@ -5200,21 +5199,6 @@ export function App() {
                 {lang === 'te' ? 'టెక్నీషియన్లు' : 'Technicians'}
               </button>
               <a
-                href={ADMIN_PORTAL_URL}
-                onClick={(e) => {
-                  e.preventDefault();
-                  setView('admin');
-                }}
-                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors cursor-pointer tap-spring whitespace-nowrap inline-flex items-center gap-1.5 ${
-                  view === 'admin'
-                    ? 'bg-white text-[#0d5c2d] shadow-sm'
-                    : 'text-emerald-50 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>{t.navAdmin}</span>
-              </a>
-              <a
                 href="https://play.google.com/store/apps/details?id=com.ridego.passenger"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -5335,7 +5319,6 @@ export function App() {
                 onOpenMyBookings={() => setView('my-bookings')}
                 onOpenLogin={() => setView('login')}
                 onOpenCaptain={() => setShowPartnerPortalChooser(true)}
-                onOpenAdmin={() => setView('admin')}
                 defaultName={userProfile.name}
                 onSubmitAutoDelivery={handleAutoDeliveryBooking}
                 onSubmitDirectBikeRide={handleDirectBikeRideBooking}
@@ -5534,17 +5517,6 @@ export function App() {
                   <Bike className="w-3.5 h-3.5" />
                   <span>{lang === 'te' ? 'సర్వీస్ కెప్టెన్' : 'Service Captain'}</span>
                 </button>
-                <a
-                  href={ADMIN_PORTAL_URL}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setView('admin');
-                  }}
-                  className="font-bold text-emerald-50 hover:text-[#f6c41c] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>{lang === 'te' ? 'అడ్మిన్' : 'Admin'}</span>
-                </a>
                 <button
                   type="button"
                   onClick={() => setShowAppInfoRates(true)}
@@ -5562,155 +5534,85 @@ export function App() {
       {!isDeliveryPortal && (
         <nav
           aria-label="Mobile bottom navigation"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 glass-bottom-nav bg-white/95 px-1 pb-[max(0.45rem,env(safe-area-inset-bottom))] pt-1.5 grid grid-cols-6 items-end gap-0.5 w-full max-w-[100vw] box-border overflow-x-hidden"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 glass-bottom-nav bg-white/95 px-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] pt-1.5 grid grid-cols-5 items-end gap-1 w-full max-w-[100vw] box-border overflow-x-clip"
         >
-          {buildUpdatedBottomNav<NavSlotItem & {render: () => ReactNode}>(
-            [
-              {
-                id: 'home',
-                label: t.navHome,
-                render: () => (
-                  <button
-                    key="home"
-                    type="button"
-                    onClick={() => setView('customer')}
-                    className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
-                      view === 'customer'
-                        ? 'bg-[#e6f5ea] text-[#0d5c2d]'
-                        : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
-                    }`}
-                  >
-                    <Home className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={view === 'customer' ? 2.5 : 2} />
-                    <span className="w-full truncate text-center">{t.navHome}</span>
-                  </button>
-                ),
-              },
-              {
-                id: 'ridego',
-                label: 'RideGo',
-                render: () => null,
-              },
-              {
-                id: 'tech',
-                label: lang === 'te' ? 'టెక్' : 'Tech',
-                render: () => (
-                  <button
-                    key="tech"
-                    type="button"
-                    onClick={() => setView('technicians')}
-                    className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
-                      view === 'technicians'
-                        ? 'bg-[#e6f5ea] text-[#0d5c2d]'
-                        : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
-                    }`}
-                  >
-                    <Wrench className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={view === 'technicians' ? 2.4 : 2} />
-                    <span className="w-full truncate text-center">{lang === 'te' ? 'టెక్' : 'Tech'}</span>
-                  </button>
-                ),
-              },
-              {
-                id: 'captain',
-                label: lang === 'te' ? 'కెప్టెన్' : 'Captain',
-                render: () => (
-                  <button
-                    key="captain"
-                    type="button"
-                    onClick={() => setShowPartnerPortalChooser(true)}
-                    className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
-                      showPartnerPortalChooser
-                        ? 'bg-[#e6f5ea] text-[#0d5c2d]'
-                        : 'text-[#0f2447]/80 hover:bg-emerald-50 hover:text-[#0d5c2d]'
-                    }`}
-                  >
-                    <Bike className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={2.3} />
-                    <span className="w-full truncate text-center">{lang === 'te' ? 'కెప్టెన్' : 'Captain'}</span>
-                  </button>
-                ),
-              },
-              {
-                id: isAdminUser ? 'admin' : 'care',
-                label: isAdminUser ? (lang === 'te' ? 'అడ్మిన్' : 'Admin') : lang === 'te' ? 'కేర్' : 'Care',
-                render: () =>
-                  isAdminUser ? (
-                    <button
-                      key="admin"
-                      type="button"
-                      onClick={() => setView('admin')}
-                      className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
-                        view === 'admin'
-                          ? 'bg-[#e6f5ea] text-[#0d5c2d]'
-                          : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
-                      }`}
-                    >
-                      <ShieldCheck className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={view === 'admin' ? 2.4 : 2} />
-                      <span className="w-full truncate text-center">{lang === 'te' ? 'అడ్మిన్' : 'Admin'}</span>
-                    </button>
-                  ) : (
-                    <BottomNavCareCallButton
-                      key="care"
-                      loggedInPhone={loggedInPhone}
-                      label={lang === 'te' ? 'కేర్' : 'Care'}
-                      className="w-full min-w-0 min-h-[48px] px-0.5 py-1 rounded-2xl hover:bg-emerald-50 tap-spring"
-                    />
-                  ),
-              },
-              {
-                id: 'orders',
-                label: loggedInPhone ? (lang === 'te' ? 'ఆర్డర్లు' : 'Orders') : t.navLogin,
-                render: () => (
-                  <button
-                    key="orders"
-                    type="button"
-                    onClick={() => setView(loggedInPhone ? 'my-bookings' : 'login')}
-                    className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
-                      view === 'login' || view === 'my-bookings' || view === 'profile'
-                        ? 'bg-[#e6f5ea] text-[#0d5c2d]'
-                        : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
-                    }`}
-                  >
-                    {loggedInPhone ? (
-                      <ClipboardList
-                        className="w-4 h-4 mb-0.5 shrink-0"
-                        strokeWidth={view === 'my-bookings' ? 2.4 : 2}
-                      />
-                    ) : (
-                      <ShieldCheck
-                        className="w-4 h-4 mb-0.5 shrink-0"
-                        strokeWidth={view === 'login' ? 2.4 : 2}
-                      />
-                    )}
-                    <span className="w-full truncate text-center">
-                      {loggedInPhone ? (lang === 'te' ? 'ఆర్డర్లు' : 'Orders') : t.navLogin}
-                    </span>
-                  </button>
-                ),
-              },
-            ],
-            {
-              id: 'courier',
-              label: lang === 'te' ? 'పార్సెల్ డెలివరీ' : 'Parcel Delivery',
-              subtitle: lang === 'te' ? 'పార్సెల్' : 'Parcel',
-              render: () => (
-                <button
-                  key="courier"
-                  type="button"
-                  onClick={() => setShowCourierModeChooser(true)}
-                  aria-label={lang === 'te' ? 'కొరియర్ & పార్సెల్ బుకింగ్' : 'Courier & Parcel Booking'}
-                  className={`w-full min-w-0 min-h-[46px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-[9px] leading-[1.05] font-extrabold cursor-pointer tap-spring ${
-                    showCourierModeChooser || showInstantCourierModal || showSpotCourierModal
-                      ? 'bg-[#e6f5ea] text-[#0d5c2d]'
-                      : 'text-[#0f2447]/80 hover:bg-emerald-50 hover:text-[#0d5c2d]'
-                  }`}
-                >
-                  <Package className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={2.3} />
-                  <span className="w-full text-center whitespace-normal break-words">
-                    {lang === 'te' ? 'పార్సెల్ డెలివరీ' : 'Parcel Delivery'}
-                  </span>
-                </button>
-              ),
-            }
-          ).map((item) => item.render())}
+          <button
+            key="home"
+            type="button"
+            onClick={() => setView('customer')}
+            className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
+              view === 'customer'
+                ? 'bg-[#e6f5ea] text-[#0d5c2d]'
+                : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
+            }`}
+          >
+            <Home className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={view === 'customer' ? 2.5 : 2} />
+            <span className="w-full truncate text-center">{t.navHome}</span>
+          </button>
+
+          <button
+            key="courier"
+            type="button"
+            onClick={() => setShowCourierModeChooser(true)}
+            aria-label={lang === 'te' ? 'కొరియర్ & పార్సెల్ బుకింగ్' : 'Courier & Parcel Booking'}
+            className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
+              showCourierModeChooser || showInstantCourierModal || showSpotCourierModal
+                ? 'bg-[#e6f5ea] text-[#0d5c2d]'
+                : 'text-[#0f2447]/80 hover:bg-emerald-50 hover:text-[#0d5c2d]'
+            }`}
+          >
+            <Package className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={2.3} />
+            <span className="w-full truncate text-center">
+              {lang === 'te' ? 'పార్సెల్ డెలివరీ' : 'Parcel Delivery'}
+            </span>
+          </button>
+
+          <button
+            key="tech"
+            type="button"
+            onClick={() => setView('technicians')}
+            className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
+              view === 'technicians'
+                ? 'bg-[#e6f5ea] text-[#0d5c2d]'
+                : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
+            }`}
+          >
+            <Wrench className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={view === 'technicians' ? 2.4 : 2} />
+            <span className="w-full truncate text-center">{lang === 'te' ? 'టెక్' : 'Tech'}</span>
+          </button>
+
+          <button
+            key="captain"
+            type="button"
+            onClick={() => setShowPartnerPortalChooser(true)}
+            className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
+              showPartnerPortalChooser
+                ? 'bg-[#e6f5ea] text-[#0d5c2d]'
+                : 'text-[#0f2447]/80 hover:bg-emerald-50 hover:text-[#0d5c2d]'
+            }`}
+          >
+            <Bike className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={2.3} />
+            <span className="w-full truncate text-center">{lang === 'te' ? 'కెప్టెన్' : 'Captain'}</span>
+          </button>
+
+          <button
+            key="orders"
+            type="button"
+            onClick={() => setView(loggedInPhone ? 'my-bookings' : 'login')}
+            className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
+              view === 'login' || view === 'my-bookings' || view === 'profile'
+                ? 'bg-[#e6f5ea] text-[#0d5c2d]'
+                : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
+            }`}
+          >
+            <ClipboardList
+              className="w-4 h-4 mb-0.5 shrink-0"
+              strokeWidth={view === 'my-bookings' ? 2.4 : 2}
+            />
+            <span className="w-full truncate text-center">
+              {loggedInPhone ? (lang === 'te' ? 'ఆర్డర్లు' : 'Orders') : t.navLogin}
+            </span>
+          </button>
         </nav>
       )}
 
@@ -5851,10 +5753,6 @@ export function App() {
             onOpenAppInfoRates={() => {
               setShowMenuModal(false);
               setShowAppInfoRates(true);
-            }}
-            onOpenAdmin={() => {
-              setShowMenuModal(false);
-              setView('admin');
             }}
           />
 

@@ -22,7 +22,14 @@ export function isAdminDirectPathname(
   }
   const params = new URLSearchParams(search);
   const portal = params.get('portal')?.trim().toLowerCase();
-  return portal === 'care' || portal === 'admin' || params.get('care') === '1';
+  const role = params.get('role')?.trim().toLowerCase();
+  const view = params.get('view')?.trim().toLowerCase();
+  return (
+    portal === 'care' ||
+    portal === 'admin' ||
+    params.get('care') === '1' ||
+    (role === 'admin' && view === 'admin')
+  );
 }
 
 export function isCaptainDirectLink(pathname: string, search = ''): boolean {
@@ -88,7 +95,14 @@ export function resolveViewFromLocation(
   }
   const params = new URLSearchParams(search);
   const portal = params.get('portal')?.trim().toLowerCase();
-  if (portal === 'care' || params.get('care') === '1') {
+  const role = params.get('role')?.trim().toLowerCase();
+  const view = params.get('view')?.trim().toLowerCase();
+  if (
+    portal === 'care' ||
+    portal === 'admin' ||
+    params.get('care') === '1' ||
+    (role === 'admin' && view === 'admin')
+  ) {
     return 'admin';
   }
 
