@@ -16,9 +16,6 @@ import {BRAND_LOGO_URL} from '../constants';
 
 export type AppTab = 'home' | 'parcel' | 'tech' | 'captain' | 'admin' | 'orders';
 
-export const GREEN_POSTER_IMAGE_URL =
-  '/assets/aistudio/file_000000006b1492118b3698cff65178f4_e60b5839.png';
-
 interface GreenHomePageProps {
   lang?: 'en' | 'te';
   onToggleLang?: () => void;
@@ -35,11 +32,9 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
   onToggleLang,
   activeTab = 'home',
   onNavigate,
-  heroImageUrl = GREEN_POSTER_IMAGE_URL,
   logoUrl = BRAND_LOGO_URL,
   embedded = false,
 }) => {
-  const [heroImgError, setHeroImgError] = useState(false);
   const [logoImgError, setLogoImgError] = useState(false);
 
   const navItems: Array<{id: AppTab; label: string; icon: React.ComponentType<{className?: string; strokeWidth?: number}>}> = [
@@ -62,9 +57,7 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
         className="pointer-events-none absolute -bottom-24 left-10 h-60 w-60 rounded-full bg-emerald-400/25 blur-3xl"
       />
 
-      <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-center">
-        {/* Left Copy Column */}
-        <div className="lg:col-span-7 min-w-0 space-y-4">
+      <div className="relative z-10 min-w-0 space-y-4">
           {/* Header Row */}
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -186,28 +179,6 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
               </button>
             </div>
           )}
-        </div>
-
-        {/* Right Poster / Visual Column */}
-        <div className="lg:col-span-5 w-full min-w-0 flex justify-center">
-          <div className="relative w-full max-w-[360px] lg:max-w-none overflow-hidden rounded-2xl border-2 border-white/80 bg-[#e8f4ea] shadow-[0_14px_30px_-14px_rgba(13,92,45,0.42)]">
-            {heroImgError ? (
-              <div className="aspect-[4/3] w-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-[#dff2e2] to-[#9ed8ab]">
-                <Bike className="w-12 h-12 text-[#0d5c2d] mb-2" strokeWidth={2} />
-                <p className="text-sm font-black text-[#0d2244]">S SPOT SERVICES</p>
-                <p className="text-xs font-bold text-[#0b6e30] mt-0.5">Fast • Safe • Reliable</p>
-              </div>
-            ) : (
-              <img
-                src={heroImageUrl}
-                alt="S Spot Services green delivery rider poster"
-                referrerPolicy="no-referrer"
-                onError={() => setHeroImgError(true)}
-                className="w-full h-auto max-h-[340px] lg:max-h-[360px] object-contain mx-auto block"
-              />
-            )}
-          </div>
-        </div>
       </div>
 
       {/* Bottom Green Info Strip */}
