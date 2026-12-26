@@ -38,10 +38,10 @@ export const AutoTrolleyBookingButton: React.FC<AutoTrolleyBookingButtonProps> =
           />
         </div>
         <div className="min-w-0">
-          <p className="text-xs sm:text-sm font-extrabold text-[#0d2244] leading-snug line-clamp-2 group-hover:text-[#0d5c2d] transition-colors">
+          <p className="text-[length:var(--font-title)] font-bold text-[#0d2244] leading-snug line-clamp-2 group-hover:text-[#0d5c2d] transition-colors">
             {lang === 'te' ? 'ఆటో ట్రాలీ & ట్రక్' : 'Auto Trolley & Truck'}
           </p>
-          <p className="text-[11px] font-bold text-[#0d5c2d] mt-0.5">
+          <p className="text-[length:var(--font-body)] font-bold text-[#0d5c2d] mt-0.5">
             {lang === 'te' ? 'గూడ్స్ / బిగ్ ట్రక్' : 'Goods & Big Truck'}
           </p>
         </div>

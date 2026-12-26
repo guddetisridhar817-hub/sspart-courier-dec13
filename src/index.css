@@ -6,6 +6,15 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+/* రిఫరెన్స్ ఇమేజ్ ప్రకారం క్లియర్ & పెద్ద ఫాంట్ సైజులు */
+:root {
+  --font-hero: 22px;      /* మెయిన్ హెడ్డింగ్ & సెర్చ్ బార్ */
+  --font-section: 19px;   /* సెక్షన్ టైటిల్స్ */
+  --font-title: 16px;     /* కార్డ్ & ఆప్షన్ టైటిల్స్ */
+  --font-body: 14px;      /* అడ్రస్ & వివరణలు */
+  --font-nav: 12px;       /* బాటమ్ నేవిగేషన్ */
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;
@@ -13,6 +22,8 @@
 
   html,
   body {
+    font-size: 16px;
+    line-height: 1.45;
     max-width: 100%;
     width: 100%;
     overflow-x: clip !important;
@@ -103,6 +114,34 @@
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
+  }
+
+  /* టెక్స్ట్‌లు కట్ అవ్వకుండా */
+  h1 {
+    font-size: var(--font-hero);
+    font-weight: 800;
+    line-height: 1.25;
+  }
+
+  h2 {
+    font-size: var(--font-section);
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  h3 {
+    font-size: var(--font-title);
+    font-weight: 700;
+    line-height: 1.35;
+  }
+
+  p, label, input, select {
+    font-size: var(--font-body);
+  }
+
+  button {
+    font-size: var(--font-title);
+    font-weight: 600;
   }
 
   ::selection {

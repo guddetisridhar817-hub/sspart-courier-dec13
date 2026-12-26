@@ -116,7 +116,7 @@ export function InstallAppCard({lang = 'te', onNotify}: InstallAppCardProps) {
           <Download className="w-5 h-5" strokeWidth={2.3} />
         </div>
         <div className="min-w-0">
-          <p className="text-xs sm:text-sm font-extrabold text-[#2B1406] leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
+          <p className="text-[length:var(--font-title)] font-bold text-[#2B1406] leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
             {isInstalled
               ? lang === 'te'
                 ? 'యాప్ ఇన్‌స్టాల్ అయింది'
@@ -125,7 +125,7 @@ export function InstallAppCard({lang = 'te', onNotify}: InstallAppCardProps) {
                 ? 'యాప్ ఇన్‌స్టాల్'
                 : 'Install App'}
           </p>
-          <p className="text-[11px] font-bold text-[#C2410C] mt-0.5">
+          <p className="text-[length:var(--font-body)] font-bold text-[#C2410C] mt-0.5">
             {isInstalled
               ? lang === 'te'
                 ? 'సిద్ధంగా ఉంది'

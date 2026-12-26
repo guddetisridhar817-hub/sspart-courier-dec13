@@ -240,10 +240,10 @@ export function HomeView({
               <LayoutGrid className="w-[18px] h-[18px]" strokeWidth={2.3} />
             </div>
             <div>
-              <h2 className="text-lg sm:text-xl font-black tracking-tight text-[#0d2244]">
+              <h2 className="text-[length:var(--font-section)] font-bold tracking-tight text-[#0d2244] leading-snug">
                 {lang === 'te' ? 'త్వరిత బుకింగ్' : 'Quick Booking'}
               </h2>
-              <p className="text-[11px] sm:text-xs font-medium text-[#1b4332]">
+              <p className="text-[length:var(--font-body)] font-medium text-[#1b4332] leading-snug">
                 {lang === 'te'
                   ? 'మీకు కావాల్సిన సేవను వెంటనే ఎంచుకోండి'
                   : 'Choose your service for fast doorstep pickup'}
@@ -336,10 +336,10 @@ export function HomeView({
               />
             </div>
             <div className="min-w-0">
-              <p className="text-xs sm:text-sm font-extrabold text-[#2B1406] leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
+              <p className="text-[length:var(--font-title)] font-bold text-[#2B1406] leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
                 {lang === 'te' ? 'టెక్నీషియన్ బుకింగ్' : 'Technician Booking'}
               </p>
-              <p className="text-[11px] font-mono font-bold tabular-nums text-[#C2410C] mt-0.5">
+              <p className="text-[length:var(--font-body)] font-mono font-bold tabular-nums text-[#C2410C] mt-0.5">
                 ₹199 {lang === 'te' ? 'విజిట్' : 'visit'}
               </p>
             </div>
@@ -388,10 +388,10 @@ export function HomeView({
               )}
             </div>
             <div className="min-w-0 flex-1 lg:flex-none">
-              <p className="text-xs sm:text-sm font-extrabold text-[#2B1406] leading-snug line-clamp-2 group-hover:text-emerald-700 transition-colors">
+              <p className="text-[length:var(--font-title)] font-bold text-[#2B1406] leading-snug line-clamp-2 group-hover:text-emerald-700 transition-colors">
                 {lang === 'te' ? 'EV వెహికల్ రెంటల్' : 'EV Vehicle Rental'}
               </p>
-              <p className="text-[11px] font-bold text-emerald-700 mt-0.5 inline-flex items-center gap-1">
+              <p className="text-[length:var(--font-body)] font-bold text-emerald-700 mt-0.5 inline-flex items-center gap-1">
                 <MessageCircle className="w-3.5 h-3.5 text-[#16A34A] shrink-0" strokeWidth={2.4} />
                 <span className="truncate">
                   {lang === 'te' ? 'WhatsApp · రెంట్' : 'WhatsApp · Rent'}
@@ -447,7 +447,7 @@ export function HomeView({
               <p className="text-[11px] sm:text-xs font-extrabold tracking-tight text-[#0d5c2d] truncate">
                 Sspart Courier · sspartcourier.online
               </p>
-              <h2 className="text-base sm:text-xl font-black tracking-tight text-[#0d2244] mt-0.5">
+              <h2 className="text-[length:var(--font-section)] font-bold tracking-tight text-[#0d2244] mt-0.5 leading-snug">
                 {lang === 'te'
                   ? 'తక్షణ స్పాట్ కొరియర్ & పార్సల్ డెలివరీ (₹30 up to 3 km + ₹8/extra km)'
                   : 'Instant Spot Courier & Parcel Delivery (₹30 up to 3 km + ₹8/extra km)'}

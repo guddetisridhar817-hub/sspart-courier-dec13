@@ -75,7 +75,7 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
                 />
               )}
               <div className="min-w-0">
-                <h1 className="truncate text-lg sm:text-2xl font-black tracking-tight text-[#0d2244] leading-tight">
+                <h1 className="truncate text-[length:var(--font-hero)] sm:text-2xl font-extrabold tracking-tight text-[#0d2244] leading-tight">
                   S SPOT SERVICES
                 </h1>
                 <span className="mt-1 inline-block rounded-full bg-[#f6c41c] px-3 py-0.5 text-[11px] sm:text-xs font-extrabold text-[#152238] shadow-xs">
@@ -219,7 +219,7 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
               key={item.id}
               type="button"
               onClick={() => onNavigate?.(item.id)}
-              className={`min-h-[46px] px-1 py-1 rounded-2xl flex flex-col items-center justify-center text-[10px] font-extrabold cursor-pointer tap-spring ${
+              className={`min-h-[48px] px-0.5 py-1 rounded-2xl flex flex-col items-center justify-center text-[length:var(--font-nav)] leading-tight font-extrabold cursor-pointer tap-spring ${
                 isActive
                   ? 'bg-[#e6f5ea] text-[#0d5c2d]'
                   : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
