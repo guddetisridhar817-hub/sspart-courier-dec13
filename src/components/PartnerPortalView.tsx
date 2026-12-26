@@ -53,7 +53,7 @@ import {
   tryResolveLocalityCoord,
 } from '../constants';
 import {translations} from '../i18n';
-import {getRechargeGateStatus} from '../utils/captainRecharge';
+import {getCaptainDutyAccess} from '../utils/captainRecharge';
 import {updateOwnCaptainProfile} from '../firebase';
 import {CaptainRechargeModal} from './CaptainRechargeModal';
 import {CaptainProfileCard, type CaptainProfileData} from './CaptainProfileCard';
@@ -575,7 +575,8 @@ export function PartnerPortalView({
   const dutyStatus: 'ON' | 'OFF' =
     isApprovedPartner && partnerProfile?.isOnline !== false ? 'ON' : 'OFF';
   const isDutyOnline = dutyStatus === 'ON';
-  const rechargeGate = getRechargeGateStatus({
+  const rechargeGate = getCaptainDutyAccess({
+    phone: partnerProfile?.phone,
     approvalStatus: partnerProfile?.status,
     subscriptionActive: localSubState?.active ?? partnerProfile?.subscriptionActive,
     subscriptionExpiresAt: localSubState?.expiresAt ?? partnerProfile?.subscriptionExpiresAt,
@@ -2404,13 +2405,17 @@ export function PartnerPortalView({
                     >
                       <IndianRupee className="w-3.5 h-3.5 shrink-0" />
                       <span>
-                        {rechargeGate.canGoOnline
+                        {rechargeGate.reason === 'DEV_TEST_BYPASS'
                           ? lang === 'te'
-                            ? `ప్లాన్ యాక్టివ్ (${rechargeGate.daysLeft} రోజులు)`
-                            : `Plan Active (${rechargeGate.daysLeft}d)`
-                          : lang === 'te'
-                            ? '₹399 రీఛార్జ్'
-                            : 'Recharge ₹399'}
+                            ? 'టెస్ట్ మోడ్ (ఉచితం)'
+                            : 'Test Mode (Free)'
+                          : rechargeGate.canGoOnline
+                            ? lang === 'te'
+                              ? `ప్లాన్ యాక్టివ్ (${rechargeGate.daysLeft} రోజులు)`
+                              : `Plan Active (${rechargeGate.daysLeft}d)`
+                            : lang === 'te'
+                              ? '₹399 రీఛార్జ్'
+                              : 'Recharge ₹399'}
                       </span>
                     </button>
                     <button

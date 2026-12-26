@@ -54,6 +54,40 @@ export function getRechargeGateStatus(captain?: {
   };
 }
 
+export const DEV_TEST_PHONES = ['9491954341'] as const;
+
+export function normalizePhoneDigits(phone?: string | null): string {
+  return (phone || '').replace(/\D/g, '').slice(-10);
+}
+
+export function isDeveloperTestNumber(phone?: string | null): boolean {
+  const digits = normalizePhoneDigits(phone);
+  return DEV_TEST_PHONES.includes(digits as (typeof DEV_TEST_PHONES)[number]);
+}
+
+export function getCaptainDutyAccess(captain?: {
+  phone?: string;
+  approvalStatus?: string;
+  status?: string;
+  subscriptionActive?: boolean;
+  subscriptionExpiresAt?: number | string | null;
+}) {
+  if (isDeveloperTestNumber(captain?.phone)) {
+    return {
+      canGoOnline: true,
+      requiresRecharge: false,
+      reason: 'DEV_TEST_BYPASS' as const,
+      isTestMode: true,
+      messageTe: 'టెస్టింగ్ నంబర్ (9491954341) — రీఛార్జ్ లేకుండా డైరెక్ట్ ఓపెన్.',
+    };
+  }
+  const gate = getRechargeGateStatus(captain);
+  return {
+    ...gate,
+    isTestMode: false,
+  };
+}
+
 export function buildUpiIntentUrl(captainId: string): string {
   const query = new URLSearchParams({
     pa: CAPTAIN_MONTHLY_PLAN.upiId,
