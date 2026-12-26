@@ -313,34 +313,71 @@ export function AdminDriversTable({
     }
   };
 
+  const normalizedStatus = (status?: string) => (status || '').toLowerCase().trim();
   const computedTotal = summaryCounts?.total ?? drivers.length;
   const computedPending =
-    summaryCounts?.pending ?? drivers.filter((d) => d.status === 'pending').length;
+    summaryCounts?.pending ??
+    drivers.filter((d) => {
+      const s = normalizedStatus(d.status);
+      return !s || s === 'pending';
+    }).length;
   const computedApproved =
-    summaryCounts?.approved ?? drivers.filter((d) => d.status === 'approved').length;
+    summaryCounts?.approved ??
+    drivers.filter((d) => normalizedStatus(d.status) === 'approved').length;
   const computedOnline =
     summaryCounts?.online ??
-    drivers.filter((d) => d.status === 'approved' && Boolean(d.isOnline)).length;
+    drivers.filter((d) => normalizedStatus(d.status) === 'approved' && Boolean(d.isOnline)).length;
 
   return (
     <div className="w-full bg-[#1e120a] text-white p-3.5 sm:p-4 rounded-2xl border border-amber-900/60 shadow-lg">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <div className="space-y-0.5">
+      <div className="space-y-3 mb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm sm:text-base font-bold text-amber-400">
             {lang === 'te'
-              ? `రిజిస్టర్ అయిన డ్రైవర్ల లిస్ట్ (${drivers.length})`
-              : `Registered Drivers List (${drivers.length})`}
+              ? `రిజిస్టర్ అయిన డ్రైవర్ల లిస్ట్ (${computedTotal})`
+              : `Registered Drivers List (${computedTotal})`}
           </h3>
-          <p className="text-[11px] font-semibold text-amber-100/90 font-mono tabular-nums">
-            Total Registered: {computedTotal} | Pending Approval: {computedPending} | Approved:{' '}
-            {computedApproved} | Online Duty: {computedOnline}
-          </p>
+          <span className="text-[11px] text-amber-200/80">
+            {lang === 'te'
+              ? 'మరిన్ని వివరాలకు అడ్డంగా స్క్రోల్ చేయండి →'
+              : 'Scroll horizontally to see all columns →'}
+          </span>
         </div>
-        <span className="text-[11px] text-amber-200/80">
-          {lang === 'te'
-            ? 'మరిన్ని వివరాలకు అడ్డంగా స్క్రోల్ చేయండి →'
-            : 'Scroll horizontally to see all columns →'}
-        </span>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="rounded-xl border border-amber-700/60 bg-[#2a1a10] px-3 py-2">
+            <p className="text-[10px] sm:text-[11px] font-semibold text-amber-200/85">
+              {lang === 'te' ? 'మొత్తం (Total)' : 'Total Registered'}
+            </p>
+            <p className="text-lg sm:text-xl font-extrabold font-mono tabular-nums text-white leading-tight mt-0.5">
+              {computedTotal}
+            </p>
+          </div>
+          <div className="rounded-xl border border-blue-500/40 bg-blue-950/40 px-3 py-2">
+            <p className="text-[10px] sm:text-[11px] font-semibold text-blue-200">
+              {lang === 'te' ? 'పెండింగ్ (Pending)' : 'Pending Approval'}
+            </p>
+            <p className="text-lg sm:text-xl font-extrabold font-mono tabular-nums text-blue-300 leading-tight mt-0.5">
+              {computedPending}
+            </p>
+          </div>
+          <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 px-3 py-2">
+            <p className="text-[10px] sm:text-[11px] font-semibold text-emerald-200">
+              {lang === 'te' ? 'అప్రూవ్డ్ (Approved)' : 'Approved'}
+            </p>
+            <p className="text-lg sm:text-xl font-extrabold font-mono tabular-nums text-emerald-300 leading-tight mt-0.5">
+              {computedApproved}
+            </p>
+          </div>
+          <div className="rounded-xl border border-sky-500/40 bg-sky-950/40 px-3 py-2">
+            <p className="text-[10px] sm:text-[11px] font-semibold text-sky-200">
+              {lang === 'te' ? 'ఆన్‌లైన్ డ్యూటీ (Online)' : 'Online Duty'}
+            </p>
+            <p className="text-lg sm:text-xl font-extrabold font-mono tabular-nums text-sky-300 leading-tight mt-0.5">
+              {computedOnline}
+            </p>
+          </div>
+        </div>
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-amber-900/50">

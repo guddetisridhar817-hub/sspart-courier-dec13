@@ -78,6 +78,7 @@ import {
 } from './AdminDashboardHome';
 import {AdminDriversTable, type DriverEditPayload} from './AdminDriversTable';
 import {AdminPhoneSearch, type DirectoryUser} from './AdminPhoneSearch';
+import {AdminCourierRatesPanel} from './AdminCourierRatesPanel';
 import {BrandLogo} from './BrandLogo';
 import {RateCardAdminPanel} from './RateCardAdminPanel';
 import {ServiceIcon} from './ServiceIcon';
@@ -1587,6 +1588,7 @@ export function CareAdminView({
             defaultExpanded={true}
             onBack={handleAdminStepBack}
           />
+          <AdminCourierRatesPanel onNotify={onNotify} />
         </div>
       )}
 

@@ -213,6 +213,10 @@ export interface PartnerProfile {
   passwordHash: string;
   status: 'pending' | 'approved' | 'rejected';
   isOnline?: boolean;
+  subscriptionActive?: boolean;
+  subscriptionExpiresAt?: number | string | null;
+  planId?: string;
+  upiTxnRef?: string;
   lat?: number;
   lng?: number;
   lastLocationAt?: number;

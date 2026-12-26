@@ -1,4 +1,5 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useState} from 'react';
+import {AutoTrolleyTruckSheet, type TruckBookingKind} from './AutoTrolleyTruckSheet';
 
 export type DeliveryServiceType = 'auto_delivery' | 'big_truck_delivery' | 'bike_delivery';
 
@@ -8,105 +9,28 @@ interface AutoTrolleyBookingButtonProps {
   className?: string;
 }
 
-const TrolleyAutoThumb: React.FC = () => (
-  <svg viewBox="0 0 48 32" className="h-6 w-9 shrink-0" fill="none" aria-hidden="true">
-    {/* Goods Trolley / Cargo Body */}
-    <rect
-      x="3"
-      y="7"
-      width="23"
-      height="14"
-      rx="2.5"
-      fill="#FBBF24"
-      stroke="#78350F"
-      strokeWidth="1.8"
-    />
-    <path d="M7 12H22M7 16H18" stroke="#92400E" strokeWidth="1.6" strokeLinecap="round" />
-    {/* Auto Cabin */}
-    <path
-      d="M26 10H36L42 16V21H26V10Z"
-      fill="#F59E0B"
-      stroke="#78350F"
-      strokeWidth="1.8"
-      strokeLinejoin="round"
-    />
-    <path d="M31 12H35.5L39 16H31V12Z" fill="#FEF3C7" />
-    {/* Wheels */}
-    <circle cx="13" cy="23" r="4" fill="#1E293B" stroke="#F8FAFC" strokeWidth="1.4" />
-    <circle cx="36" cy="23" r="4" fill="#1E293B" stroke="#F8FAFC" strokeWidth="1.4" />
-  </svg>
-);
-
-const BigTruckThumb: React.FC = () => (
-  <svg viewBox="0 0 48 32" className="h-6 w-9 shrink-0" fill="none" aria-hidden="true">
-    {/* Heavy Container Body */}
-    <rect
-      x="2"
-      y="5"
-      width="27"
-      height="16"
-      rx="2"
-      fill="#10B981"
-      stroke="#064E3B"
-      strokeWidth="1.8"
-    />
-    <path d="M7 10H24M7 15H24" stroke="#D1FAE5" strokeWidth="1.5" strokeLinecap="round" />
-    {/* Truck Cabin */}
-    <path
-      d="M29 9H38.5L44 15.5V21H29V9Z"
-      fill="#059669"
-      stroke="#064E3B"
-      strokeWidth="1.8"
-      strokeLinejoin="round"
-    />
-    <path d="M32 11.5H37.5L41 15.5H32V11.5Z" fill="#ECFDF5" />
-    {/* Heavy Wheels */}
-    <circle cx="10" cy="23" r="4" fill="#0F172A" stroke="#F8FAFC" strokeWidth="1.4" />
-    <circle cx="22" cy="23" r="4" fill="#0F172A" stroke="#F8FAFC" strokeWidth="1.4" />
-    <circle cx="38" cy="23" r="4" fill="#0F172A" stroke="#F8FAFC" strokeWidth="1.4" />
-  </svg>
-);
-
 export const AutoTrolleyBookingButton: React.FC<AutoTrolleyBookingButtonProps> = ({
   onSelectService,
   lang = 'en',
   className = '',
 }) => {
   const [open, setOpen] = useState(false);
-  const wrapperRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, []);
-
-  const choose = (type: DeliveryServiceType) => {
+  const handleSelectKind = (kind: TruckBookingKind) => {
     setOpen(false);
-    onSelectService(type);
+    onSelectService(kind === 'auto_trolley' ? 'auto_delivery' : 'big_truck_delivery');
   };
 
   return (
-    <div ref={wrapperRef} className={`relative min-w-0 ${className}`}>
+    <div className={`min-w-0 ${className}`}>
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => setOpen(true)}
         aria-expanded={open}
-        aria-haspopup="menu"
-        className="group w-full h-full text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-[#FACC15] flex flex-col justify-end gap-1.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
+        aria-haspopup="dialog"
+        className="group w-full h-full text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-emerald-600/50 flex flex-col justify-end gap-1.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
       >
-        <div className="h-[72px] w-full sm:h-[82px] rounded-xl bg-gradient-to-b from-orange-50/80 to-white border border-orange-200/80 overflow-hidden flex items-end justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+        <div className="h-[72px] w-full sm:h-[82px] rounded-xl bg-gradient-to-b from-emerald-50/70 to-white border border-emerald-200/80 overflow-hidden flex items-end justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
           <img
             src="/assets/aistudio/Screenshot_20261220_161320_ChatGPT_e2d9dec5.jpg"
             alt="S Spot Courier Auto Trolley and Truck"
@@ -114,60 +38,20 @@ export const AutoTrolleyBookingButton: React.FC<AutoTrolleyBookingButtonProps> =
           />
         </div>
         <div className="min-w-0">
-          <p className="text-xs sm:text-sm font-extrabold text-[#2B1406] leading-snug line-clamp-2 group-hover:text-[#EA580C] transition-colors">
+          <p className="text-xs sm:text-sm font-extrabold text-[#0d2244] leading-snug line-clamp-2 group-hover:text-[#0d5c2d] transition-colors">
             {lang === 'te' ? 'ఆటో ట్రాలీ & ట్రక్' : 'Auto Trolley & Truck'}
           </p>
-          <p className="text-[11px] font-bold text-[#C2410C] mt-0.5">
+          <p className="text-[11px] font-bold text-[#0d5c2d] mt-0.5">
             {lang === 'te' ? 'గూడ్స్ / బిగ్ ట్రక్' : 'Goods & Big Truck'}
           </p>
         </div>
       </button>
 
-      {open && (
-        <div
-          role="menu"
-          className="absolute left-0 z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-[#FACC15]/45 bg-[#231107] p-2 shadow-[0_24px_48px_-12px_rgba(24,9,2,0.85)] space-y-1"
-        >
-          <div className="px-3 py-1.5 text-[10px] font-extrabold text-[#FACC15] border-b border-amber-400/20">
-            {lang === 'te'
-              ? 'తెలంగాణ & ఆంధ్రప్రదేశ్ (TS & AP) అంతటా'
-              : 'All Telangana & Andhra Pradesh (TS & AP)'}
-          </div>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => choose('auto_delivery')}
-            className="flex w-full min-h-[52px] items-center gap-3 rounded-xl px-3 py-2.5 text-left text-white transition hover:bg-[#3A1D0D] cursor-pointer"
-          >
-            <div className="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg bg-amber-400/20">
-              <TrolleyAutoThumb />
-            </div>
-            <div className="min-w-0 leading-snug">
-              <div className="text-sm font-semibold">గూడ్స్ ఆటో ట్రాలీ బుకింగ్</div>
-              <div className="text-[11px] font-bold text-[#FACC15]">
-                Goods Auto Trolley Booking
-              </div>
-              <div className="text-[11px] text-orange-100/80">ఆటో డెలివరీ • లగేజీ / సరుకులు</div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => choose('big_truck_delivery')}
-            className="flex w-full min-h-[52px] items-center gap-3 rounded-xl px-3 py-2.5 text-left text-white transition hover:bg-[#3A1D0D] cursor-pointer"
-          >
-            <div className="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20">
-              <BigTruckThumb />
-            </div>
-            <div className="min-w-0 leading-snug">
-              <div className="text-sm font-semibold">బిగ్ ట్రక్ బుకింగ్</div>
-              <div className="text-[11px] font-bold text-[#FACC15]">Big Truck Booking</div>
-              <div className="text-[11px] text-orange-100/80">పెద్ద ట్రక్ డెలివరీ • భారీ సరుకులు</div>
-            </div>
-          </button>
-        </div>
-      )}
+      <AutoTrolleyTruckSheet
+        open={open}
+        onClose={() => setOpen(false)}
+        onSelectBooking={handleSelectKind}
+      />
     </div>
   );
 };

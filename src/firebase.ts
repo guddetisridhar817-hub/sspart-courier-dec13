@@ -1792,6 +1792,14 @@ export function mapPartnerDoc(
     passwordHash: typeof d.passwordHash === 'string' ? d.passwordHash : '',
     status,
     isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : undefined,
+    subscriptionActive:
+      typeof d.subscriptionActive === 'boolean' ? d.subscriptionActive : undefined,
+    subscriptionExpiresAt:
+      typeof d.subscriptionExpiresAt === 'number' || typeof d.subscriptionExpiresAt === 'string'
+        ? d.subscriptionExpiresAt
+        : null,
+    planId: typeof d.planId === 'string' ? d.planId : undefined,
+    upiTxnRef: typeof d.upiTxnRef === 'string' ? d.upiTxnRef : undefined,
     lat: typeof d.lat === 'number' ? d.lat : undefined,
     lng: typeof d.lng === 'number' ? d.lng : undefined,
     lastLocationAt,

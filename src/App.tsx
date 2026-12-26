@@ -5065,7 +5065,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-[100dvh] w-full max-w-full min-w-0 overflow-x-clip box-border bg-[#9A3412] bg-gradient-to-b from-[#8A2C0A] via-[#C2410C] to-[#7C2D12] text-orange-50 flex flex-col">
+    <div className="min-h-[100dvh] w-full max-w-full min-w-0 overflow-x-clip box-border bg-[#e8f4ea] bg-gradient-to-b from-[#eff8f0] via-[#e4f2e6] to-[#d4ead7] text-[#0f2447] flex flex-col">
       {showSplash && !isCaptainSarathiMode && (
         <FastSplashVideoPopup onFinish={handleWelcomeVideoEnd} />
       )}
@@ -5129,16 +5129,16 @@ export function App() {
         </div>
       )}
 
-      <header className="sticky top-0 z-50 bg-[#231107] glass-header isolate w-full max-w-full overflow-x-clip">
+      <header className="sticky top-0 z-50 bg-[#0d5c2d] glass-header isolate w-full max-w-full overflow-x-clip">
         <div className="max-w-6xl w-full min-w-0 mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
           {isDeliveryPortal ? (
             <div className="flex items-center gap-2 min-w-0 text-left">
-              <BrandLogo className="w-8 h-8 sm:w-10 sm:h-10 ring-1 ring-[#FACC15]/55 shadow-sm shrink-0" />
+              <BrandLogo className="w-8 h-8 sm:w-10 sm:h-10 ring-1 ring-[#f6c41c]/65 shadow-sm shrink-0" />
               <div className="min-w-0">
                 <p className="text-xs sm:text-base font-extrabold tracking-tight text-white truncate">
                   {t.brand}
                 </p>
-                <p className="text-[10px] sm:text-[11px] font-bold text-[#FACC15] truncate">
+                <p className="text-[10px] sm:text-[11px] font-bold text-[#f6c41c] truncate">
                   {t.partnerPortalTitle}
                 </p>
               </div>
@@ -5149,12 +5149,12 @@ export function App() {
               onClick={() => setView('customer')}
               className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer tap-spring"
             >
-              <BrandLogo className="w-9 h-9 sm:w-10 sm:h-10 ring-1 ring-[#FACC15]/55 shadow-sm shrink-0" />
+              <BrandLogo className="w-9 h-9 sm:w-10 sm:h-10 ring-1 ring-[#f6c41c]/65 shadow-sm shrink-0" />
               <div className="min-w-0">
                 <p className="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">
                   {t.brand}
                 </p>
-                <p className="text-[11px] font-medium text-slate-300 truncate">{t.subtitle}</p>
+                <p className="text-[11px] font-medium text-emerald-100 truncate">{t.subtitle}</p>
               </div>
             </button>
           )}
@@ -5166,8 +5166,8 @@ export function App() {
                 onClick={() => setView('customer')}
                 className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors cursor-pointer tap-spring whitespace-nowrap ${
                   view === 'customer'
-                    ? 'bg-gradient-to-r from-[#FF6B00] to-[#F97316] text-white shadow-[0_6px_16px_-4px_rgba(255,107,0,0.65)] ring-1 ring-[#FACC15]/60'
-                    : 'text-orange-100 hover:bg-white/10 hover:text-white'
+                    ? 'bg-white text-[#0d5c2d] shadow-sm'
+                    : 'text-emerald-50 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 {t.navHome}
@@ -5177,8 +5177,8 @@ export function App() {
                 onClick={() => setView('my-bookings')}
                 className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors cursor-pointer tap-spring whitespace-nowrap ${
                   view === 'my-bookings'
-                    ? 'bg-gradient-to-r from-[#FF6B00] to-[#F97316] text-white shadow-[0_6px_16px_-4px_rgba(255,107,0,0.65)] ring-1 ring-[#FACC15]/60'
-                    : 'text-orange-100 hover:bg-white/10 hover:text-white'
+                    ? 'bg-white text-[#0d5c2d] shadow-sm'
+                    : 'text-emerald-50 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 {t.navBookings}
@@ -5188,8 +5188,8 @@ export function App() {
                 onClick={() => setView('technicians')}
                 className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors cursor-pointer tap-spring whitespace-nowrap ${
                   view === 'technicians'
-                    ? 'bg-gradient-to-r from-[#FF6B00] to-[#F97316] text-white shadow-[0_6px_16px_-4px_rgba(255,107,0,0.65)] ring-1 ring-[#FACC15]/60'
-                    : 'text-orange-100 hover:bg-white/10 hover:text-white'
+                    ? 'bg-white text-[#0d5c2d] shadow-sm'
+                    : 'text-emerald-50 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 {lang === 'te' ? 'టెక్నీషియన్లు' : 'Technicians'}
@@ -5200,8 +5200,8 @@ export function App() {
                   onClick={() => setView('admin')}
                   className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors cursor-pointer tap-spring whitespace-nowrap ${
                     view === 'admin'
-                      ? 'bg-gradient-to-r from-[#FF6B00] to-[#F97316] text-white shadow-[0_6px_16px_-4px_rgba(255,107,0,0.65)] ring-1 ring-[#FACC15]/60'
-                      : 'text-orange-100 hover:bg-white/10 hover:text-white'
+                      ? 'bg-white text-[#0d5c2d] shadow-sm'
+                      : 'text-emerald-50 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   {t.navAdmin}
@@ -5211,7 +5211,7 @@ export function App() {
                 href="https://play.google.com/store/apps/details?id=com.ridego.passenger"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-[#FACC15]/60 text-[#FDE047] text-xs font-extrabold inline-flex items-center gap-1.5 tap-spring whitespace-nowrap"
+                className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-[#f6c41c]/60 text-[#fde047] text-xs font-extrabold inline-flex items-center gap-1.5 tap-spring whitespace-nowrap"
               >
                 <img
                   src={RIDEGO_LOGO_URL}
@@ -5230,10 +5230,10 @@ export function App() {
               onClick={handleToggleLanguage}
               aria-label={lang === 'te' ? 'Switch language to English' : 'భాషను తెలుగులోకి మార్చండి'}
               title={lang === 'te' ? 'Switch to English' : 'తెలుగులోకి మార్చండి'}
-              className={`min-h-[36px] sm:min-h-[40px] px-2.5 sm:px-4 py-1.5 rounded-full text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
+              className={`min-h-[36px] sm:min-h-[40px] px-2.5 sm:px-4 py-1.5 rounded-full text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring transition-all hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
                 lang === 'te'
-                  ? 'bg-gradient-to-r from-[#FF6B00] via-[#F97316] to-[#EA580C] text-white shadow-[0_6px_18px_-4px_rgba(249,115,22,0.65)] ring-2 ring-[#FACC15]/70 focus-visible:ring-[#FACC15]'
-                  : 'bg-[#FACC15] text-[#2B1406] shadow-[0_6px_18px_-4px_rgba(250,204,21,0.55)] ring-2 ring-amber-200/75 focus-visible:ring-amber-300'
+                  ? 'bg-white text-[#0d5c2d] shadow-sm ring-2 ring-[#f6c41c]/70 focus-visible:ring-[#f6c41c]'
+                  : 'bg-[#f6c41c] text-[#0d2244] shadow-sm ring-2 ring-amber-200/70 focus-visible:ring-amber-300'
               }`}
             >
               <Languages className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" strokeWidth={2.3} aria-hidden="true" />
@@ -5254,7 +5254,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setView(loggedInPhone ? 'profile' : 'login')}
-                className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#FF6B00] to-[#EA580C] hover:brightness-110 ring-1 ring-[#FACC15]/60 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm cursor-pointer tap-spring"
+                className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 ring-1 ring-[#f6c41c]/60 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm cursor-pointer tap-spring"
               >
                 <User className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">{loggedInPhone ? t.navProfile : t.navLogin}</span>
@@ -5327,6 +5327,8 @@ export function App() {
                 onNotify={showToast}
                 onOpenMyBookings={() => setView('my-bookings')}
                 onOpenLogin={() => setView('login')}
+                onOpenCaptain={() => setShowPartnerPortalChooser(true)}
+                onOpenAdmin={() => setView(isAdminUser ? 'admin' : 'login')}
                 defaultName={userProfile.name}
                 onSubmitAutoDelivery={handleAutoDeliveryBooking}
                 onSubmitDirectBikeRide={handleDirectBikeRideBooking}
@@ -5490,20 +5492,20 @@ export function App() {
       </main>
 
       {!isCaptainSarathiMode && (
-      <footer className="hidden lg:block border-t border-[#FACC15]/25 bg-[#1B0C05] py-6 px-6">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4 text-xs text-orange-100/85">
+      <footer className="hidden lg:block border-t border-emerald-900/20 bg-[#0d5c2d] py-6 px-6">
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4 text-xs text-emerald-50">
           <div className="flex items-center gap-3">
-            <BrandLogo className="w-8 h-8 ring-1 ring-[#FACC15]/60" />
+            <BrandLogo className="w-8 h-8 ring-1 ring-[#f6c41c]/65" />
             <div>
               <p className="font-bold text-white">Sspart Courier · sspartcourier.online</p>
-              <p className="text-orange-200/75">{t.cityTag}</p>
+              <p className="text-emerald-100/85">{t.cityTag}</p>
             </div>
           </div>
           <div className="flex items-center gap-4">
             {!isAdminUser && (
               <a
                 href={`tel:${CARE_PHONE}`}
-                className="inline-flex items-center gap-1.5 font-bold text-[#FACC15] hover:underline"
+                className="inline-flex items-center gap-1.5 font-bold text-[#f6c41c] hover:underline"
               >
                 <Phone className="w-3.5 h-3.5" />
                 <span>{CARE_PHONE}</span>
@@ -5514,7 +5516,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setShowPartnerPortalChooser(true)}
-                  className="font-bold text-[#FB923C] hover:text-[#FACC15] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+                  className="font-bold text-[#fde047] hover:text-white hover:underline inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Bike className="w-3.5 h-3.5" />
                   <span>{lang === 'te' ? 'సర్వీస్ కెప్టెన్' : 'Service Captain'}</span>
@@ -5522,7 +5524,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setShowAppInfoRates(true)}
-                  className="font-semibold text-orange-100 hover:text-[#FACC15] hover:underline cursor-pointer"
+                  className="font-semibold text-emerald-50 hover:text-[#f6c41c] hover:underline cursor-pointer"
                 >
                   App Info &amp; Rates
                 </button>
@@ -5536,7 +5538,7 @@ export function App() {
       {!isDeliveryPortal && (
         <nav
           aria-label="Mobile bottom navigation"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 glass-bottom-nav bg-[#0D0906] px-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1.5 grid grid-cols-6 items-end gap-0.5 w-full max-w-[100vw] box-border overflow-x-hidden"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 glass-bottom-nav bg-white/95 px-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] pt-1.5 grid grid-cols-6 items-end gap-0.5 w-full max-w-[100vw] box-border overflow-x-hidden"
         >
           {buildUpdatedBottomNav<NavSlotItem & {render: () => ReactNode}>(
             [
@@ -5550,8 +5552,8 @@ export function App() {
                     onClick={() => setView('customer')}
                     className={`w-full min-w-0 min-h-[46px] px-1 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-extrabold cursor-pointer tap-spring ${
                       view === 'customer'
-                        ? 'bg-gradient-to-b from-[#FF7A18] to-[#EA580C] text-white shadow-[0_6px_16px_-4px_rgba(255,107,0,0.85)] ring-1 ring-[#FACC15]/70'
-                        : 'text-orange-100/80 hover:text-white'
+                        ? 'bg-[#e6f5ea] text-[#0d5c2d]'
+                        : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
                     }`}
                   >
                     <Home className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={view === 'customer' ? 2.5 : 2} />
@@ -5574,8 +5576,8 @@ export function App() {
                     onClick={() => setView('technicians')}
                     className={`w-full min-w-0 min-h-[46px] px-1 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
                       view === 'technicians'
-                        ? 'text-[#FACC15] bg-[#FF6B00]/25 ring-1 ring-[#FF6B00]/50'
-                        : 'text-orange-100/80 hover:text-white'
+                        ? 'bg-[#e6f5ea] text-[#0d5c2d]'
+                        : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
                     }`}
                   >
                     <Wrench className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={view === 'technicians' ? 2.4 : 2} />
@@ -5593,8 +5595,8 @@ export function App() {
                     onClick={() => setShowPartnerPortalChooser(true)}
                     className={`w-full min-w-0 min-h-[46px] px-1 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-extrabold cursor-pointer tap-spring ${
                       showPartnerPortalChooser
-                        ? 'text-[#FACC15] bg-[#FF6B00]/25 ring-1 ring-[#FACC15]/50'
-                        : 'text-[#FB923C] hover:bg-white/10'
+                        ? 'bg-[#e6f5ea] text-[#0d5c2d]'
+                        : 'text-[#0f2447]/80 hover:bg-emerald-50 hover:text-[#0d5c2d]'
                     }`}
                   >
                     <Bike className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={2.3} />
@@ -5613,8 +5615,8 @@ export function App() {
                       onClick={() => setView('admin')}
                       className={`w-full min-w-0 min-h-[46px] px-1 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
                         view === 'admin'
-                          ? 'text-[#FACC15] bg-[#FF6B00]/25 ring-1 ring-[#FF6B00]/50'
-                          : 'text-orange-100/80 hover:text-white'
+                          ? 'bg-[#e6f5ea] text-[#0d5c2d]'
+                          : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
                       }`}
                     >
                       <ShieldCheck className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={view === 'admin' ? 2.4 : 2} />
@@ -5625,7 +5627,7 @@ export function App() {
                       key="care"
                       loggedInPhone={loggedInPhone}
                       label={lang === 'te' ? 'కేర్' : 'Care'}
-                      className="w-full min-w-0 min-h-[46px] px-1 py-1 rounded-2xl hover:bg-white/10 tap-spring"
+                      className="w-full min-w-0 min-h-[46px] px-1 py-1 rounded-2xl hover:bg-emerald-50 tap-spring"
                     />
                   ),
               },
@@ -5639,8 +5641,8 @@ export function App() {
                     onClick={() => setView(loggedInPhone ? 'my-bookings' : 'login')}
                     className={`w-full min-w-0 min-h-[46px] px-1 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] font-bold cursor-pointer tap-spring ${
                       view === 'login' || view === 'my-bookings' || view === 'profile'
-                        ? 'text-[#FACC15] bg-[#FF6B00]/25 ring-1 ring-[#FF6B00]/50'
-                        : 'text-orange-100/80 hover:text-white'
+                        ? 'bg-[#e6f5ea] text-[#0d5c2d]'
+                        : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
                     }`}
                   >
                     {loggedInPhone ? (
@@ -5673,8 +5675,8 @@ export function App() {
                   aria-label={lang === 'te' ? 'కొరియర్ & పార్సెల్ బుకింగ్' : 'Courier & Parcel Booking'}
                   className={`w-full min-w-0 min-h-[46px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-[9px] leading-[1.05] font-extrabold cursor-pointer tap-spring ${
                     showCourierModeChooser || showInstantCourierModal || showSpotCourierModal
-                      ? 'text-[#FACC15] bg-[#FF6B00]/25 ring-1 ring-[#FACC15]/50'
-                      : 'text-[#FDE047] hover:bg-white/10'
+                      ? 'bg-[#e6f5ea] text-[#0d5c2d]'
+                      : 'text-[#0f2447]/80 hover:bg-emerald-50 hover:text-[#0d5c2d]'
                   }`}
                 >
                   <Package className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={2.3} />

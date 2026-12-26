@@ -53,6 +53,8 @@ import {
   tryResolveLocalityCoord,
 } from '../constants';
 import {translations} from '../i18n';
+import {getRechargeGateStatus} from '../utils/captainRecharge';
+import {CaptainRechargeModal} from './CaptainRechargeModal';
 import type {
   BigTruckSize,
   Booking,
@@ -313,6 +315,8 @@ export function PartnerPortalView({
   const [workTab, setWorkTab] = useState<'mine' | 'available'>('available');
   const [bookingFilter, setBookingFilter] = useState<'all' | 'accepted' | 'completed'>('all');
   const [showPendingInfo, setShowPendingInfo] = useState(false);
+  const [showRechargeModal, setShowRechargeModal] = useState(false);
+  const [localSubState, setLocalSubState] = useState<{active: boolean; expiresAt: number} | null>(null);
 
   const [leaveRequests, setLeaveRequests] = useState<PartnerLeaveEntry[]>(() =>
     loadFromStorage<PartnerLeaveEntry[]>(STORAGE_KEYS.partnerLeaves, []).filter(
@@ -568,6 +572,11 @@ export function PartnerPortalView({
   const dutyStatus: 'ON' | 'OFF' =
     isApprovedPartner && partnerProfile?.isOnline !== false ? 'ON' : 'OFF';
   const isDutyOnline = dutyStatus === 'ON';
+  const rechargeGate = getRechargeGateStatus({
+    approvalStatus: partnerProfile?.status,
+    subscriptionActive: localSubState?.active ?? partnerProfile?.subscriptionActive,
+    subscriptionExpiresAt: localSubState?.expiresAt ?? partnerProfile?.subscriptionExpiresAt,
+  });
   const isDualRoleTest = Boolean(
     partnerProfile?.isDualRoleTest || partnerProfile?.uid === PARTNER_TEST_UID
   );
@@ -2348,33 +2357,60 @@ export function PartnerPortalView({
 
               <div className="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
                 {partnerProfile.status === 'approved' && (
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={isDutyOnline}
-                    onClick={() => {
-                      const nextOnline = !isDutyOnline;
-                      unlockAudioContext();
-                      playDutySound(nextOnline ? 'ON' : 'OFF');
-                      if (nextOnline) {
-                        void requestAlertPermissions();
-                      } else {
-                        stopPartnerRingtone();
-                      }
-                      void onToggleDutyStatus(nextOnline);
-                    }}
-                    className={`min-h-[44px] px-4 py-2 rounded-xl border-2 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 transition-all cursor-pointer tap-spring whitespace-nowrap flex-1 sm:flex-none ${
-                      isDutyOnline
-                        ? 'bg-emerald-500 hover:bg-emerald-600 border-emerald-300 text-white shadow-md shadow-emerald-500/35'
-                        : 'bg-slate-800 hover:bg-slate-700 border-slate-500 text-slate-100'
-                    }`}
-                  >
-                    <Power className="w-4 h-4 shrink-0" />
-                    <span>
-                      {t.partnerDutyStatusLabel}:{' '}
-                      {isDutyOnline ? t.partnerDutyOnLabel : t.partnerDutyOffLabel}
-                    </span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={isDutyOnline}
+                      onClick={() => {
+                        const nextOnline = !isDutyOnline;
+                        if (nextOnline && rechargeGate.reason === 'RECHARGE_REQUIRED') {
+                          onNotify?.(rechargeGate.messageTe);
+                          setShowRechargeModal(true);
+                          return;
+                        }
+                        unlockAudioContext();
+                        playDutySound(nextOnline ? 'ON' : 'OFF');
+                        if (nextOnline) {
+                          void requestAlertPermissions();
+                        } else {
+                          stopPartnerRingtone();
+                        }
+                        void onToggleDutyStatus(nextOnline);
+                      }}
+                      className={`min-h-[44px] px-4 py-2 rounded-xl border-2 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 transition-all cursor-pointer tap-spring whitespace-nowrap flex-1 sm:flex-none ${
+                        isDutyOnline
+                          ? 'bg-emerald-500 hover:bg-emerald-600 border-emerald-300 text-white shadow-md shadow-emerald-500/35'
+                          : 'bg-slate-800 hover:bg-slate-700 border-slate-500 text-slate-100'
+                      }`}
+                    >
+                      <Power className="w-4 h-4 shrink-0" />
+                      <span>
+                        {t.partnerDutyStatusLabel}:{' '}
+                        {isDutyOnline ? t.partnerDutyOnLabel : t.partnerDutyOffLabel}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowRechargeModal(true)}
+                      className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring ${
+                        rechargeGate.canGoOnline
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                          : 'bg-[#f6c41c] hover:bg-[#eab308] border-amber-400 text-[#0d2244]'
+                      }`}
+                    >
+                      <IndianRupee className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {rechargeGate.canGoOnline
+                          ? lang === 'te'
+                            ? `ప్లాన్ యాక్టివ్ (${rechargeGate.daysLeft} రోజులు)`
+                            : `Plan Active (${rechargeGate.daysLeft}d)`
+                          : lang === 'te'
+                            ? '₹399 రీఛార్జ్'
+                            : 'Recharge ₹399'}
+                      </span>
+                    </button>
+                  </>
                 )}
 
                 {onRefreshJobs && (
@@ -2670,7 +2706,14 @@ export function PartnerPortalView({
               </div>
               <button
                 type="button"
-                onClick={() => void onToggleDutyStatus(true)}
+                onClick={() => {
+                  if (rechargeGate.reason === 'RECHARGE_REQUIRED') {
+                    onNotify?.(rechargeGate.messageTe);
+                    setShowRechargeModal(true);
+                    return;
+                  }
+                  void onToggleDutyStatus(true);
+                }}
                 className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
               >
                 <Power className="w-4 h-4" />
@@ -5477,6 +5520,26 @@ export function PartnerPortalView({
           isPdf={zoomedDocPreview.isPdf}
           lang={lang}
           onClose={() => setZoomedDocPreview(null)}
+        />
+      )}
+
+      {partnerProfile && (
+        <CaptainRechargeModal
+          isOpen={showRechargeModal}
+          lang={lang}
+          captainDocId={partnerProfile.docId || partnerProfile.uid}
+          captainDisplayId={partnerProfile.partnerId || partnerProfile.uid}
+          onClose={() => setShowRechargeModal(false)}
+          onNotify={onNotify}
+          onActivated={(expiresAt) => {
+            setLocalSubState({active: true, expiresAt});
+            setShowRechargeModal(false);
+            onNotify?.(
+              lang === 'te'
+                ? '₹399 (1 నెల) ప్లాన్ యాక్టివేట్ అయ్యింది! ఇప్పుడు ఆన్‌లైన్ డ్యూటీ ON చేయవచ్చు.'
+                : '₹399 monthly plan activated! You can now go Online.'
+            );
+          }}
         />
       )}
     </div>

@@ -197,6 +197,23 @@ service cloud.firestore {
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isOnline', 'lat', 'lng', 'lastLocationAt', 'updatedAt'])
           ) ||
           (
+            request.resource.data.passwordHash == resource.data.passwordHash &&
+            resource.data.status == 'approved' &&
+            request.resource.data.status == resource.data.status &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'subscriptionActive', 'planId', 'subscriptionAmount', 'upiId',
+              'upiTxnRef', 'subscriptionExpiresAt', 'updatedAt'
+            ]) &&
+            request.resource.data.subscriptionActive == true &&
+            request.resource.data.planId == 'monthly_399' &&
+            request.resource.data.subscriptionAmount == 399 &&
+            request.resource.data.upiId == '9491954341@axl' &&
+            request.resource.data.upiTxnRef is string &&
+            request.resource.data.upiTxnRef.matches('^[0-9]{12}$|^[A-Za-z0-9]{8,22}$') &&
+            request.resource.data.subscriptionExpiresAt is int &&
+            request.resource.data.subscriptionExpiresAt > 0
+          ) ||
+          (
             request.resource.data.status == resource.data.status &&
             request.resource.data.passwordHash is string &&
             request.resource.data.passwordHash.matches('^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$') &&
@@ -555,6 +572,41 @@ service cloud.firestore {
         ))
       );
       allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    function isValidCourierRateItem(item, expectedKey) {
+      return item is map &&
+        item.keys().hasAll(['key', 'labelEn', 'labelTe', 'baseFareInr', 'baseKm', 'perKmInr', 'showOnCard', 'active']) &&
+        item.keys().hasOnly(['key', 'labelEn', 'labelTe', 'baseFareInr', 'baseKm', 'perKmInr', 'perKgInr', 'showOnCard', 'active']) &&
+        item.key == expectedKey &&
+        item.labelEn is string && item.labelEn.size() >= 1 && item.labelEn.size() <= 120 &&
+        item.labelTe is string && item.labelTe.size() >= 1 && item.labelTe.size() <= 160 &&
+        item.baseFareInr is number && item.baseFareInr >= 0 && item.baseFareInr <= 100000 &&
+        item.baseKm is number && item.baseKm >= 0 && item.baseKm <= 500 &&
+        item.perKmInr is number && item.perKmInr >= 0 && item.perKmInr <= 5000 &&
+        (!('perKgInr' in item) || (item.perKgInr is number && item.perKgInr >= 0 && item.perKgInr <= 20000)) &&
+        item.showOnCard is bool &&
+        item.active is bool;
+    }
+
+    function isValidCourierRatesDoc(data) {
+      return data.keys().hasAll(['local_delivery', 'delivery_parcel', 'domestic_courier', 'international_courier', 'updatedAt']) &&
+        data.keys().hasOnly(['local_delivery', 'delivery_parcel', 'domestic_courier', 'international_courier', 'updatedAt']) &&
+        isValidCourierRateItem(data.local_delivery, 'local_delivery') &&
+        isValidCourierRateItem(data.delivery_parcel, 'delivery_parcel') &&
+        isValidCourierRateItem(data.domestic_courier, 'domestic_courier') &&
+        isValidCourierRateItem(data.international_courier, 'international_courier') &&
+        data.updatedAt == request.time;
+    }
+
+    match /pricing_config/{configId} {
+      allow get: if isValidId(configId) && configId == 'courier_rates';
+      allow list: if isAdmin();
+      allow create, update: if isValidId(configId) &&
+        configId == 'courier_rates' &&
+        isAdmin() &&
+        isValidCourierRatesDoc(request.resource.data);
+      allow delete: if isAdmin() && isValidId(configId);
     }
 
     match /admins/{adminId} {
