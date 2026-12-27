@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import {
   buildDirectionsUrl,
-  calculateCourierFare,
   haversineKm,
   HYDERABAD_LOCALITIES,
   LOCALITY_COORDS,
@@ -23,6 +22,10 @@ import {
 } from '../constants';
 import {translations} from '../i18n';
 import type {Coord, CourierMode, Lang, RouteSummary} from '../types';
+import {
+  calculateCourierFareFromRates,
+  useLiveCourierRates,
+} from '../utils/captainRecharge';
 
 export interface PlaceSuggestion {
   label: string;
@@ -352,6 +355,7 @@ export function SpotCourierMapSection({
   onBookCourierRoute,
 }: SpotCourierMapSectionProps) {
   const t = translations[lang];
+  const {rates: liveCourierRates} = useLiveCourierRates();
   const [flowTab, setFlowTab] = useState<'sending' | 'receiving'>('sending');
   const [activeMapPin, setActiveMapPin] = useState<'pickup' | 'drop'>(
     initialPickupLabel ? 'drop' : 'pickup'
@@ -846,7 +850,10 @@ export function SpotCourierMapSection({
     );
   }, [routeSummary, pickupCoord, dropCoord]);
 
-  const fareInr = useMemo(() => calculateCourierFare(distanceKm, courierMode), [distanceKm, courierMode]);
+  const fareInr = useMemo(
+    () => calculateCourierFareFromRates(distanceKm, liveCourierRates, courierMode),
+    [distanceKm, liveCourierRates, courierMode]
+  );
   const googleMapsUrl = useMemo(() => buildDirectionsUrl(pickupCoord, dropCoord), [pickupCoord, dropCoord]);
 
   const handlePickupChange = (val: string) => {

@@ -589,13 +589,32 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidPromoConfig(data) {
+      return data.keys().hasAll(['maxPromoPerOrderInr', 'enabled', 'updatedAt']) &&
+        data.keys().hasOnly(['maxPromoPerOrderInr', 'enabled', 'updatedAt']) &&
+        data.maxPromoPerOrderInr is int && data.maxPromoPerOrderInr >= 0 && data.maxPromoPerOrderInr <= 100 &&
+        data.enabled is bool &&
+        data.updatedAt == request.time;
+    }
+
+    function getMaxPromoPerOrder() {
+      return exists(/databases/$(database)/documents/settings/promoConfig)
+        ? (
+            get(/databases/$(database)/documents/settings/promoConfig).data.enabled == true
+              ? get(/databases/$(database)/documents/settings/promoConfig).data.maxPromoPerOrderInr
+              : 0
+          )
+        : 25;
+    }
+
     match /settings/{settingId} {
-      allow get: if isValidId(settingId) && (settingId == 'appConfig' || settingId == 'rateCard' || settingId == 'adminAuth');
+      allow get: if isValidId(settingId) && (settingId == 'appConfig' || settingId == 'rateCard' || settingId == 'adminAuth' || settingId == 'promoConfig');
       allow list: if isAdmin();
       allow create: if isValidId(settingId) && (
         (settingId == 'appConfig' && isValidAppConfig(request.resource.data)) ||
         (settingId == 'rateCard' && isValidRateCard(request.resource.data)) ||
-        (settingId == 'adminAuth' && isValidAdminAuth(request.resource.data))
+        (settingId == 'adminAuth' && isValidAdminAuth(request.resource.data)) ||
+        (settingId == 'promoConfig' && isAdmin() && isValidPromoConfig(request.resource.data))
       );
       allow update: if isValidId(settingId) && (
         (settingId == 'appConfig' && isValidAppConfig(request.resource.data) && (
@@ -614,7 +633,8 @@ service cloud.firestore {
             'updatedBy',
             'updatedAt'
           ])
-        ))
+        )) ||
+        (settingId == 'promoConfig' && isAdmin() && isValidPromoConfig(request.resource.data))
       );
       allow delete: if isAdmin() && isValidId(settingId);
     }
@@ -831,6 +851,95 @@ service cloud.firestore {
         isAdmin() &&
         isValidDriversSummary(request.resource.data);
       allow delete: if false;
+    }
+
+    function isValidWelcomeBonusClaim(data, deviceId) {
+      return data.keys().hasAll(['uid', 'deviceId', 'amount', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'deviceId', 'amount', 'createdAt']) &&
+        data.uid is string && isValidId(data.uid) &&
+        data.deviceId is string && data.deviceId == deviceId &&
+        data.amount is int && data.amount == 100 &&
+        data.createdAt == request.time;
+    }
+
+    function isValidPromoWallet(data) {
+      return data.keys().hasAll([
+          'promoBalance', 'withdrawableBalance', 'transferBlocked', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'promoBalance', 'withdrawableBalance', 'transferBlocked', 'updatedAt'
+        ]) &&
+        data.promoBalance is int && data.promoBalance >= 0 && data.promoBalance <= 100000 &&
+        data.withdrawableBalance is int && data.withdrawableBalance >= 0 && data.withdrawableBalance <= 1000000 &&
+        data.transferBlocked is bool && data.transferBlocked == true &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidWalletTransaction(data, txId) {
+      return txId.matches('^promo_[a-zA-Z0-9_\\-]+$') &&
+        data.keys().hasAll(['orderId', 'type', 'amount', 'withdrawable', 'createdAt']) &&
+        data.keys().hasOnly(['orderId', 'type', 'amount', 'withdrawable', 'createdAt']) &&
+        data.orderId is string && isValidId(data.orderId) &&
+        txId == ('promo_' + data.orderId) &&
+        data.type == 'service_redemption_only' &&
+        data.amount is int && data.amount >= -getMaxPromoPerOrder() && data.amount <= -1 &&
+        data.withdrawable is bool && data.withdrawable == false &&
+        data.createdAt == request.time;
+    }
+
+    match /welcome_bonus_claims/{deviceId} {
+      allow get: if isValidId(deviceId);
+      allow list: if isAdmin();
+      allow create: if isValidId(deviceId) &&
+        isValidWelcomeBonusClaim(request.resource.data, deviceId) &&
+        getAfter(/databases/$(database)/documents/wallets/$(request.resource.data.uid)).data.transferBlocked == true &&
+        getAfter(/databases/$(database)/documents/wallets/$(request.resource.data.uid)).data.promoBalance >= 100;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    match /wallets/{uid} {
+      allow get: if isValidId(uid);
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) &&
+        isValidPromoWallet(request.resource.data) &&
+        request.resource.data.promoBalance == 100 &&
+        request.resource.data.withdrawableBalance == 0;
+      allow update: if isValidId(uid) &&
+        isValidPromoWallet(request.resource.data) && (
+          isAdmin() || (
+            request.resource.data.withdrawableBalance == resource.data.withdrawableBalance &&
+            request.resource.data.transferBlocked == true && (
+              (
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                  'promoBalance', 'withdrawableBalance', 'transferBlocked', 'updatedAt'
+                ]) &&
+                request.resource.data.promoBalance == resource.data.promoBalance + 100
+              ) || (
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                  'promoBalance', 'transferBlocked', 'updatedAt'
+                ]) &&
+                request.resource.data.promoBalance < resource.data.promoBalance &&
+                (resource.data.promoBalance - request.resource.data.promoBalance) <= getMaxPromoPerOrder()
+              )
+            )
+          )
+        );
+      allow delete: if isAdmin();
+
+      match /transactions/{txId} {
+        allow get: if isValidId(uid) && isValidId(txId);
+        allow list: if isAdmin();
+        allow create: if isValidId(uid) &&
+          isValidId(txId) &&
+          isValidWalletTransaction(request.resource.data, txId) &&
+          exists(/databases/$(database)/documents/wallets/$(uid)) &&
+          (
+            get(/databases/$(database)/documents/wallets/$(uid)).data.promoBalance -
+            getAfter(/databases/$(database)/documents/wallets/$(uid)).data.promoBalance
+          ) == -request.resource.data.amount;
+        allow update, delete: if false;
+      }
     }
   }
 }

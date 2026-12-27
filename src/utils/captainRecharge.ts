@@ -307,3 +307,25 @@ export function calculateCourierEstimate(
   }
   return Math.round(item.baseFareInr + Math.max(0, distanceKm - item.baseKm) * item.perKmInr);
 }
+
+export function getActiveDeliveryRateItem(
+  rates: CourierRatesDocument,
+  mode: string = 'SpotDelivery'
+): CourierRateItem {
+  if (mode === 'Courier') return rates.domestic_courier;
+  if (mode === 'DeliveryBoy' || mode === 'Parcel') return rates.delivery_parcel;
+  return rates.local_delivery;
+}
+
+export function calculateCourierFareFromRates(
+  distanceKm: number,
+  rates: CourierRatesDocument,
+  mode: string = 'SpotDelivery'
+): number {
+  const item = getActiveDeliveryRateItem(rates, mode);
+  if (!Number.isFinite(distanceKm) || distanceKm <= item.baseKm) {
+    return item.baseFareInr;
+  }
+  const extraKm = Math.ceil(distanceKm - item.baseKm);
+  return Math.round(item.baseFareInr + extraKm * item.perKmInr);
+}

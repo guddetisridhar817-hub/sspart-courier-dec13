@@ -2,7 +2,6 @@ import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react';
 import {Check, CreditCard, Crosshair, Info, LoaderCircle, MapPin, QrCode, ShieldAlert, ShieldCheck, X} from 'lucide-react';
 import {
   calculateBikeRideFare,
-  calculateCourierFare,
   haversineKm,
   resolveLocalityCoord,
   TIME_SLOTS,
@@ -11,6 +10,12 @@ import {
 import {FIELD_LIMITS} from '../firebase';
 import {translations} from '../i18n';
 import type {Coord, CourierMode, Lang, SavedAddress, ServiceItem, UserProfile} from '../types';
+import {
+  calculateCourierFareFromRates,
+  getActiveDeliveryRateItem,
+  useLiveCourierRates,
+} from '../utils/captainRecharge';
+import {getCustomerLiveLocation} from '../utils/liveLocation';
 import {BrandLogo} from './BrandLogo';
 import {ServiceIcon} from './ServiceIcon';
 import {fetchActualRoadDistance} from './SpotCourierMapSection';
@@ -41,6 +46,8 @@ export interface BookingFormConfirmPayload {
   courierMode?: CourierMode;
   distanceKm?: number;
   estimatedAmount: number;
+  originalAmount?: number;
+  promoDiscountInr?: number;
   timeSlot: string;
   notes?: string;
   type: 'courier' | 'service';
@@ -60,6 +67,8 @@ interface BookingModalProps {
   savedAddresses: SavedAddress[];
   loggedInPhone?: string | null;
   isSubmitting?: boolean;
+  promoBalance?: number;
+  maxPromoPerOrder?: number;
   onClose: () => void;
   onConfirm: (
     payload: BookingFormConfirmPayload,
@@ -81,10 +90,13 @@ export function BookingModal({
   savedAddresses,
   loggedInPhone = null,
   isSubmitting = false,
+  promoBalance = 0,
+  maxPromoPerOrder = 25,
   onClose,
   onConfirm,
 }: BookingModalProps) {
   const t = translations[lang];
+  const {rates: liveCourierRates} = useLiveCourierRates();
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -98,6 +110,7 @@ export function BookingModal({
   const [hasManualDistance, setHasManualDistance] = useState(false);
   const [courierPayMethod, setCourierPayMethod] = useState<'online_card' | 'cod'>('online_card');
   const [techPayMethod, setTechPayMethod] = useState<'online' | 'cash'>('cash');
+  const [usePromoBalance, setUsePromoBalance] = useState(true);
   const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[0]?.id ?? 'now');
   const [notes, setNotes] = useState('');
   const [parcelSafetyAccepted, setParcelSafetyAccepted] = useState(false);
@@ -106,21 +119,16 @@ export function BookingModal({
   const [livePickupCoord, setLivePickupCoord] = useState<Coord | null>(null);
   const [gpsStatus, setGpsStatus] = useState('');
   const [gpsLoading, setGpsLoading] = useState(false);
-  const watchIdRef = useRef<number | null>(null);
-  const lastGeocodeRef = useRef<number>(0);
+  const liveStopRef = useRef<(() => void) | null>(null);
   const manualPickupRef = useRef(false);
   const manualSenderNameRef = useRef(false);
   const manualSenderPhoneRef = useRef(false);
   const manualSenderEmailRef = useRef(false);
 
   const stopModalWatch = useCallback(() => {
-    if (
-      watchIdRef.current !== null &&
-      typeof navigator !== 'undefined' &&
-      navigator.geolocation
-    ) {
-      navigator.geolocation.clearWatch(watchIdRef.current);
-      watchIdRef.current = null;
+    if (liveStopRef.current) {
+      liveStopRef.current();
+      liveStopRef.current = null;
     }
   }, []);
 
@@ -128,58 +136,9 @@ export function BookingModal({
     return () => stopModalWatch();
   }, [stopModalWatch]);
 
-  const applyModalPosition = useCallback(
-    async (pos: GeolocationPosition, force = false) => {
-      if (manualPickupRef.current) return;
-      const lat = Number(pos.coords.latitude.toFixed(6));
-      const lng = Number(pos.coords.longitude.toFixed(6));
-      setLivePickupCoord({lat, lng});
-      setGpsLoading(false);
-      setGpsStatus(
-        lang === 'te'
-          ? `GPS లైవ్ లొకేషన్ యాక్టివేట్ అయింది (${lat}, ${lng})`
-          : `GPS live location active (${lat}, ${lng})`
-      );
-
-      const now = Date.now();
-      if (!force && now - lastGeocodeRef.current < 8000) return;
-      lastGeocodeRef.current = now;
-
-      let resolvedLabel = `Live GPS (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
-      try {
-        const res = await fetch(
-          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`,
-          {headers: {Accept: 'application/json', 'Accept-Language': lang === 'te' ? 'te,en' : 'en'}}
-        );
-        if (res.ok) {
-          const data = (await res.json()) as {display_name?: string};
-          if (data.display_name) {
-            resolvedLabel = data.display_name.split(',').slice(0, 3).join(', ');
-          }
-        }
-      } catch {
-        // Fallback to coordinates label
-      }
-      if (!manualPickupRef.current) {
-        setPickupLocality(resolvedLabel);
-      }
-    },
-    [lang]
-  );
-
   const fetchLivePickupForModal = useCallback(
-    (silentIfBlocked = false) => {
+    (_silentIfBlocked = false) => {
       manualPickupRef.current = false;
-      if (typeof navigator === 'undefined' || !navigator.geolocation) {
-        if (!silentIfBlocked) {
-          setGpsStatus(
-            lang === 'te'
-              ? 'ఈ బ్రౌజర్‌లో GPS సపోర్ట్ లేదు — పికప్ అడ్రస్ టైప్ చేయండి.'
-              : 'GPS not supported — please enter pickup address.'
-          );
-        }
-        return;
-      }
       stopModalWatch();
       setGpsLoading(true);
       setGpsStatus(
@@ -187,44 +146,41 @@ export function BookingModal({
           ? 'GPS లైవ్ లొకేషన్ యాక్టివేట్ అవుతోంది...'
           : 'Activating GPS live location...'
       );
-      let lockedOnce = false;
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          lockedOnce = true;
-          void applyModalPosition(pos, true);
-        },
-        (err) => {
-          setGpsLoading(false);
-          if (silentIfBlocked && err.code === err.PERMISSION_DENIED) {
+      liveStopRef.current = getCustomerLiveLocation(
+        (loc) => {
+          if (manualPickupRef.current) return;
+          const lat = Number(loc.lat.toFixed(6));
+          const lng = Number(loc.lng.toFixed(6));
+          setLivePickupCoord({lat, lng});
+          const shortAddr = loc.address
+            ? loc.address.split(',').slice(0, 3).join(', ')
+            : `Live GPS (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
+          setPickupLocality(shortAddr);
+          if (loc.source === 'gps') {
+            setGpsLoading(false);
             setGpsStatus(
               lang === 'te'
-                ? 'GPS యాక్టివ్ (బ్రౌజర్ లొకేషన్ పర్మిషన్ Allow చేయండి లేదా From లొకేషన్ టైప్ చేయండి)'
-                : 'Location permission declined — enter pickup address manually.'
+                ? `GPS లైవ్ లొకేషన్ యాక్టివేట్ అయింది (${lat}, ${lng})`
+                : `GPS live location active (${lat}, ${lng})`
             );
-            return;
+          } else if (loc.source === 'cached') {
+            setGpsStatus(
+              lang === 'te'
+                ? 'చివరి సేవ్ లొకేషన్ చూపుతున్నాము — లైవ్ GPS లాక్ అవుతోంది...'
+                : 'Showing last saved location — locking live GPS...'
+            );
+          } else {
+            setGpsLoading(false);
+            setGpsStatus(shortAddr);
           }
-          setGpsStatus(
-            lang === 'te'
-              ? 'GPS లైవ్ లొకేషన్ యాక్టివ్ (సిగ్నల్ కోసం లైవ్ వాచ్ కొనసాగుతోంది)'
-              : 'GPS live watch active — waiting for signal or enter pickup manually.'
-          );
         },
-        {enableHighAccuracy: true, timeout: 10000, maximumAge: 30000}
-      );
-
-      watchIdRef.current = navigator.geolocation.watchPosition(
-        (pos) => {
-          const isInitial = !lockedOnce;
-          lockedOnce = true;
-          void applyModalPosition(pos, isInitial);
-        },
-        () => {
+        (reason) => {
           setGpsLoading(false);
-        },
-        {enableHighAccuracy: true, timeout: 15000, maximumAge: 5000}
+          setGpsStatus(reason);
+        }
       );
     },
-    [applyModalPosition, lang, stopModalWatch]
+    [lang, stopModalWatch]
   );
 
   const primarySavedAddress = savedAddresses?.[0]?.fullAddress?.trim() || '';
@@ -367,13 +323,22 @@ export function BookingModal({
     distanceInput.trim() !== '' && !Number.isNaN(parsedDist) && parsedDist > 0
       ? Math.max(1, Math.min(200, Math.round(parsedDist * 10) / 10))
       : 1;
-  const extraKm = effectiveDistKm > 3 ? Math.ceil(effectiveDistKm - 3) : 0;
+  const activeDeliveryRate = getActiveDeliveryRateItem(liveCourierRates, courierMode);
+  const extraKm =
+    effectiveDistKm > activeDeliveryRate.baseKm
+      ? Math.ceil(effectiveDistKm - activeDeliveryRate.baseKm)
+      : 0;
   const rawFareAmount = isCourier
     ? isBikeRide
       ? calculateBikeRideFare(effectiveDistKm)
-      : calculateCourierFare(effectiveDistKm, courierMode)
+      : calculateCourierFareFromRates(effectiveDistKm, liveCourierRates, courierMode)
     : 199;
-  const estimatedAmount = rawFareAmount;
+  const isPromoEligibleBooking = !isBikeRide && maxPromoPerOrder > 0 && promoBalance > 0;
+  const maxApplicablePromo = isPromoEligibleBooking
+    ? Math.max(0, Math.min(Math.floor(promoBalance), Math.floor(maxPromoPerOrder), rawFareAmount))
+    : 0;
+  const promoDiscountInr = usePromoBalance ? maxApplicablePromo : 0;
+  const estimatedAmount = Math.max(0, rawFareAmount - promoDiscountInr);
 
   const showSelfBookingToggle = isCourier && !isBikeRide;
   const effectiveIsSelfBooking = showSelfBookingToggle ? isSelfBooking : true;
@@ -509,6 +474,8 @@ export function BookingModal({
           courierMode: isCourier ? courierMode : undefined,
           distanceKm: isCourier ? effectiveDistKm : undefined,
           estimatedAmount,
+          originalAmount: rawFareAmount,
+          promoDiscountInr,
           timeSlot: timeSlot.slice(0, FIELD_LIMITS.timeSlotMax),
           notes: combinedNotes || undefined,
           type: service.type,
@@ -694,14 +661,23 @@ export function BookingModal({
                   className="w-full accent-[#1D6FB8] cursor-pointer"
                 />
                 <div className="flex justify-between text-[11px] text-slate-500 font-mono tabular-nums">
-                  <span>1–3 km (₹30)</span>
+                  <span>
+                    1–{activeDeliveryRate.baseKm} km (₹
+                    {isBikeRide ? calculateBikeRideFare(1) : activeDeliveryRate.baseFareInr})
+                  </span>
                   <span>
                     15 km (₹
-                    {isBikeRide ? calculateBikeRideFare(15) : calculateCourierFare(15, courierMode)})
+                    {isBikeRide
+                      ? calculateBikeRideFare(15)
+                      : calculateCourierFareFromRates(15, liveCourierRates, courierMode)}
+                    )
                   </span>
                   <span>
                     35 km (₹
-                    {isBikeRide ? calculateBikeRideFare(35) : calculateCourierFare(35, courierMode)})
+                    {isBikeRide
+                      ? calculateBikeRideFare(35)
+                      : calculateCourierFareFromRates(35, liveCourierRates, courierMode)}
+                    )
                   </span>
                 </div>
               </div>
@@ -1289,6 +1265,51 @@ export function BookingModal({
                     : 'You must tick the declaration checkbox above to continue with booking and payment.'}
                 </p>
               )}
+            </div>
+          )}
+
+          {isPromoEligibleBooking && maxApplicablePromo > 0 && (
+            <div className="p-3.5 rounded-2xl bg-emerald-50/90 border border-emerald-300 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="use-promo-balance-toggle"
+                  className="inline-flex items-center gap-2 text-xs font-extrabold text-[#0B5E2E] cursor-pointer"
+                >
+                  <input
+                    id="use-promo-balance-toggle"
+                    type="checkbox"
+                    checked={usePromoBalance}
+                    onChange={(e) => setUsePromoBalance(e.target.checked)}
+                    className="h-4 w-4 rounded accent-[#0B5E2E] cursor-pointer"
+                  />
+                  <span>
+                    {lang === 'te'
+                      ? `ప్రోమో బ్యాలెన్స్ వాడండి (−₹${maxApplicablePromo})`
+                      : `Apply Promo Balance (−₹${maxApplicablePromo})`}
+                  </span>
+                </label>
+                <span className="inline-flex items-center rounded-full bg-amber-100 border border-amber-300 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-950 whitespace-nowrap">
+                  Service bookings only · Non-transferable
+                </span>
+              </div>
+              <div className="text-[11px] font-semibold text-slate-700 space-y-1 pt-1 border-t border-emerald-200/80">
+                <div className="flex items-center justify-between">
+                  <span>{lang === 'te' ? 'సర్వీస్ మొత్తం' : 'Service total'}</span>
+                  <span className="font-mono tabular-nums">₹{rawFareAmount}</span>
+                </div>
+                <div className="flex items-center justify-between text-emerald-800">
+                  <span>
+                    {lang === 'te'
+                      ? `ప్రోమో తగ్గింపు (గరిష్ఠం ₹${maxPromoPerOrder})`
+                      : `Promo discount (max ₹${maxPromoPerOrder})`}
+                  </span>
+                  <span className="font-mono tabular-nums font-bold">−₹{promoDiscountInr}</span>
+                </div>
+                <div className="flex items-center justify-between text-xs font-extrabold text-slate-950 pt-1 border-t border-emerald-200/80">
+                  <span>{lang === 'te' ? 'చెల్లించాల్సిన మొత్తం' : 'Payable by customer'}</span>
+                  <span className="font-mono tabular-nums">₹{estimatedAmount}</span>
+                </div>
+              </div>
             </div>
           )}
 

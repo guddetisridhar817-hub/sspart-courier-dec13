@@ -1,7 +1,7 @@
 import {useEffect} from 'react';
 import {X} from 'lucide-react';
-import {calculateCourierFare} from '../constants';
 import type {Coord, CourierMode, Lang} from '../types';
+import {getActiveDeliveryRateItem, useLiveCourierRates} from '../utils/captainRecharge';
 import {BrandLogo} from './BrandLogo';
 import {SpotCourierMapSection} from './SpotCourierMapSection';
 
@@ -39,6 +39,8 @@ export function SpotCourierModal({
   onNotify,
   onBookCourierRoute,
 }: SpotCourierModalProps) {
+  const {rates: liveCourierRates} = useLiveCourierRates();
+  const activeRate = getActiveDeliveryRateItem(liveCourierRates, initialCourierMode);
   useEffect(() => {
     if (!isOpen) return;
     const prevOverflow = document.body.style.overflow;
@@ -84,8 +86,8 @@ export function SpotCourierModal({
               </h2>
               <p className="text-[11px] sm:text-xs text-slate-300 mt-0.5 truncate">
                 {lang === 'te'
-                  ? `sspartcourier.online · ₹${calculateCourierFare(3)} (≤3 కి.మీ) + ₹8/అదనపు కి.మీ`
-                  : 'Instant Spot Delivery · ₹30 up to 3 km + ₹8/extra km'}
+                  ? `sspartcourier.online · ₹${activeRate.baseFareInr} (≤${activeRate.baseKm} కి.మీ) + ₹${activeRate.perKmInr}/అదనపు కి.మీ`
+                  : `Instant Spot Delivery · ₹${activeRate.baseFareInr} up to ${activeRate.baseKm} km + ₹${activeRate.perKmInr}/extra km`}
               </p>
             </div>
           </div>

@@ -197,9 +197,17 @@ import {
 } from './utils/routing';
 import {
   getOrCreateClientId,
+  getOrCreateDeviceId,
   loadFromStorage,
   STORAGE_KEYS,
 } from './utils/storage';
+import {
+  applyPromoToBooking,
+  fetchPromoConfig,
+  getPromoWallet,
+  grantWelcomeBonusOnce,
+  MAX_PROMO_PER_ORDER_INR,
+} from './services/promoWallet';
 import {
   getBookingMatchKeys,
   isBookingCleared,
@@ -373,6 +381,19 @@ export function App() {
     }
   });
   const [clientId] = useState<string>(() => getOrCreateClientId());
+  const [deviceId] = useState<string>(() => getOrCreateDeviceId());
+  const [promoBalance, setPromoBalance] = useState<number>(0);
+  const [withdrawableBalance, setWithdrawableBalance] = useState<number>(0);
+  const [maxPromoPerOrder, setMaxPromoPerOrder] = useState<number>(MAX_PROMO_PER_ORDER_INR);
+  const [promoLoading, setPromoLoading] = useState<boolean>(false);
+  const [promoClaiming, setPromoClaiming] = useState<boolean>(false);
+  const [promoAlreadyClaimed, setPromoAlreadyClaimed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.welcomePromoChecked) === '1';
+    } catch {
+      return false;
+    }
+  });
 
   const [clearedTestKeys, setClearedTestKeys] = useState<string[]>(() =>
     loadFromStorage<string[]>(STORAGE_KEYS.clearedTestBookings, []).filter(
@@ -1448,6 +1469,101 @@ export function App() {
     }
   }, [isDeliveryPortal, view, fetchBookings, fetchLegacyBookings]);
 
+  const refreshPromoWallet = useCallback(async () => {
+    setPromoLoading(true);
+    try {
+      const [wallet, config] = await Promise.all([
+        getPromoWallet(clientId),
+        fetchPromoConfig(),
+      ]);
+      setPromoBalance(wallet.promoBalance);
+      setWithdrawableBalance(wallet.withdrawableBalance);
+      setMaxPromoPerOrder(config.maxPromoPerOrderInr);
+      if (wallet.exists && wallet.promoBalance > 0) {
+        setPromoAlreadyClaimed(true);
+      }
+    } catch {
+      // Fail quietly to keep UI responsive when offline or quota-limited
+    } finally {
+      setPromoLoading(false);
+    }
+  }, [clientId]);
+
+  const handleClaimWelcomeBonus = useCallback(async () => {
+    if (promoClaiming) return;
+    setPromoClaiming(true);
+    try {
+      const res = await grantWelcomeBonusOnce(clientId, deviceId);
+      try {
+        localStorage.setItem(STORAGE_KEYS.welcomePromoChecked, '1');
+      } catch {
+        // Ignore storage errors
+      }
+      setPromoAlreadyClaimed(true);
+      if (res.granted) {
+        setPromoBalance((prev) => prev + (res.credited ?? 100));
+        showToast(
+          lang === 'te'
+            ? '₹100 వెల్‌కమ్ ప్రోమో బోనస్ మీ వాలెట్‌లో క్రెడిట్ అయింది (సర్వీస్ బుకింగ్స్ మాత్రమే).'
+            : '₹100 Welcome Promo Bonus credited to your wallet (service bookings only).'
+        );
+      } else {
+        await refreshPromoWallet();
+        showToast(
+          lang === 'te'
+            ? 'ఈ డివైజ్‌లో వెల్‌కమ్ బోనస్ ఇప్పటికే క్లెయిమ్ చేయబడింది.'
+            : 'Welcome bonus has already been claimed on this device.'
+        );
+      }
+    } catch {
+      showToast(
+        lang === 'te'
+          ? 'ప్రోమో బోనస్ క్లెయిమ్ చేయడంలో సమస్య వచ్చింది. మళ్ళీ ప్రయత్నించండి.'
+          : 'Could not claim welcome bonus right now. Please try again.'
+      );
+    } finally {
+      setPromoClaiming(false);
+    }
+  }, [clientId, deviceId, lang, promoClaiming, refreshPromoWallet, showToast]);
+
+  // Load promo wallet & auto-grant ₹100 welcome bonus once per device for customers
+  useEffect(() => {
+    if (isDeliveryPortal || view === 'admin') return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const checked = localStorage.getItem(STORAGE_KEYS.welcomePromoChecked) === '1';
+        if (!checked) {
+          const res = await grantWelcomeBonusOnce(clientId, deviceId);
+          if (cancelled) return;
+          try {
+            localStorage.setItem(STORAGE_KEYS.welcomePromoChecked, '1');
+          } catch {
+            // Ignore storage errors
+          }
+          setPromoAlreadyClaimed(true);
+          if (res.granted) {
+            setPromoBalance((prev) => prev + (res.credited ?? 100));
+            showToast(
+              lang === 'te'
+                ? '₹100 వెల్‌కమ్ ప్రోమో బోనస్ మీ వాలెట్‌లో క్రెడిట్ అయింది!'
+                : '₹100 Welcome Promo Bonus credited (Service bookings only)!'
+            );
+          }
+        }
+      } catch {
+        // Ignore offline/quota errors during initial promo check
+      } finally {
+        if (!cancelled) {
+          await refreshPromoWallet();
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isDeliveryPortal, view === 'admin', clientId, deviceId, refreshPromoWallet, lang, showToast]);
+
   // Load ONLY Captain live dispatches & own session doc when inside Captain Portal
   useEffect(() => {
     if (!isDeliveryPortal) return;
@@ -2320,6 +2436,27 @@ export function App() {
       console.error('Post-login customer directory sync failed:', syncErr);
     });
 
+    void grantWelcomeBonusOnce(clientId, deviceId)
+      .then((res) => {
+        try {
+          localStorage.setItem(STORAGE_KEYS.welcomePromoChecked, '1');
+        } catch {
+          // Ignore storage errors
+        }
+        setPromoAlreadyClaimed(true);
+        if (res.granted) {
+          setPromoBalance((prev) => prev + (res.credited ?? 100));
+          showToast(
+            lang === 'te'
+              ? '₹100 వెల్‌కమ్ ప్రోమో బోనస్ మీ వాలెట్‌లో క్రెడిట్ అయింది (సర్వీస్ బుకింగ్స్ మాత్రమే).'
+              : '₹100 Welcome Promo Bonus credited to your wallet (service bookings only).'
+          );
+        }
+      })
+      .catch(() => {
+        // Non-blocking: login succeeds even if promo grant hits offline/quota
+      });
+
     playSoundEffect('login');
     showToast(t.welcomeAppToast);
 
@@ -2373,11 +2510,30 @@ export function App() {
 
       const legacyBookingRef = doc(db, BOOKINGS_COLLECTION, bookingRef.id);
       const resolvedVehicleCategory = resolveBookingVehicleCategory(payload);
+      const promoRequested =
+        typeof payload.promoDiscountInr === 'number' && payload.promoDiscountInr > 0
+          ? Math.round(payload.promoDiscountInr)
+          : 0;
+      const originalTotal =
+        typeof payload.originalAmount === 'number' && payload.originalAmount > 0
+          ? Math.round(payload.originalAmount)
+          : verifiedAmount;
       const bookingInput = {
         ...payload,
         vehicleCategory: resolvedVehicleCategory,
-        assignedCaptainId: null,
         estimatedAmount: verifiedAmount,
+        ...(promoRequested > 0
+          ? {
+              notes: [
+                payload.notes?.trim() || '',
+                `[Promo Applied: -₹${promoRequested} · Orig: ₹${originalTotal}]`,
+              ]
+                .filter(Boolean)
+                .join(' · ')
+                .slice(0, 400),
+            }
+          : {}),
+        assignedCaptainId: null,
         orderNumber: nextOrderNumber,
         bookingId: bookingRef.id,
         trackingId,
@@ -2403,6 +2559,22 @@ export function App() {
       }
 
       await batch.commit();
+
+      if (promoRequested > 0) {
+        try {
+          const promoResult = await applyPromoToBooking(
+            clientId,
+            bookingRef.id,
+            originalTotal,
+            maxPromoPerOrder
+          );
+          if (promoResult.promoUsed > 0) {
+            setPromoBalance((prev) => Math.max(0, prev - promoResult.promoUsed));
+          }
+        } catch (promoErr) {
+          console.error('Promo wallet deduction skipped:', promoErr);
+        }
+      }
 
       const resolvedSenderName = (payload.senderName || payload.customer).trim();
       const resolvedSenderPhone = (payload.senderPhone || payload.phone).trim();
@@ -5528,6 +5700,13 @@ export function App() {
                 onNotify={showToast}
                 onOpenLogin={() => setView('login')}
                 onLogout={handleCustomerLogout}
+                promoBalance={promoBalance}
+                withdrawableBalance={withdrawableBalance}
+                maxPromoPerOrder={maxPromoPerOrder}
+                promoLoading={promoLoading}
+                promoClaiming={promoClaiming}
+                promoAlreadyClaimed={promoAlreadyClaimed}
+                onClaimWelcomeBonus={() => void handleClaimWelcomeBonus()}
               />
             )}
 
@@ -5904,6 +6083,8 @@ export function App() {
             savedAddresses={savedAddresses}
             loggedInPhone={loggedInPhone}
             isSubmitting={isSubmittingBooking}
+            promoBalance={promoBalance}
+            maxPromoPerOrder={maxPromoPerOrder}
             onClose={() => setBookingPrefill(null)}
             onConfirm={handleConfirmBooking}
           />

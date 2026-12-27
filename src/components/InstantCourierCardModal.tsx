@@ -12,15 +12,19 @@ import {
   Zap,
 } from 'lucide-react';
 import {
-  calculateCourierFare,
   haversineKm,
   LOCALITY_COORDS,
   SPOT_MAP_DEFAULT_COORD,
 } from '../constants';
 import type {Coord, CourierMode, Lang} from '../types';
 import {
+  calculateCourierFareFromRates,
+  getActiveDeliveryRateItem,
+  useLiveCourierRates,
+} from '../utils/captainRecharge';
+import {getCustomerLiveLocation} from '../utils/liveLocation';
+import {
   fetchActualRoadDistance,
-  reverseGeocodeSpotCoord,
   searchOsmNominatim,
   type PlaceSuggestion,
 } from './SpotCourierMapSection';
@@ -58,6 +62,7 @@ export function InstantCourierCardModal({
   onNotify,
   onConfirmInstantRoute,
 }: InstantCourierCardModalProps) {
+  const {rates: liveCourierRates} = useLiveCourierRates();
   const [pickupLabel, setPickupLabel] = useState('');
   const [dropLabel, setDropLabel] = useState('');
   const [pickupCoord, setPickupCoord] = useState<Coord>(SPOT_MAP_DEFAULT_COORD);
@@ -84,182 +89,90 @@ export function InstantCourierCardModal({
   const userEditedDropRef = useRef(false);
   const pickupGeoSeqRef = useRef(0);
   const dropGeoSeqRef = useRef(0);
-  const watchIdRef = useRef<number | null>(null);
-  const lastGeoTimeRef = useRef(0);
+  const watchIdRef = useRef<(() => void) | null>(null);
   const searchSeqRef = useRef(0);
   const searchDebounceRef = useRef<number | null>(null);
 
   const stopGpsWatch = useCallback(() => {
-    if (
-      watchIdRef.current !== null &&
-      typeof navigator !== 'undefined' &&
-      navigator.geolocation
-    ) {
-      navigator.geolocation.clearWatch(watchIdRef.current);
+    if (watchIdRef.current) {
+      watchIdRef.current();
       watchIdRef.current = null;
     }
   }, []);
 
-  const applyGpsPosition = useCallback(
-    async (
-      pos: GeolocationPosition,
-      pin: 'pickup' | 'drop',
-      forceGeocode = false,
-      silentToast = false
-    ) => {
-      if (pin === 'pickup' && !forceGeocode && userEditedPickupRef.current) return;
-      if (pin === 'drop' && !forceGeocode && userEditedDropRef.current) return;
-
-      const next: Coord = {
-        lat: Number(pos.coords.latitude.toFixed(6)),
-        lng: Number(pos.coords.longitude.toFixed(6)),
-      };
-      const acc =
-        typeof pos.coords.accuracy === 'number' && Number.isFinite(pos.coords.accuracy)
-          ? Math.round(pos.coords.accuracy)
-          : null;
-
-      if (pin === 'pickup') {
-        setPickupCoord(next);
-        setPickupSet(true);
-        setPickupLabel((prev) =>
-          prev && !forceGeocode
-            ? prev
-            : lang === 'te'
-              ? 'అడ్రస్ తీసుకుంటోంది...'
-              : 'Resolving street address...'
-        );
-      } else {
-        setDropCoord(next);
-        setDropSet(true);
-        setDropLabel((prev) =>
-          prev && !forceGeocode
-            ? prev
-            : lang === 'te'
-              ? 'అడ్రస్ తీసుకుంటోంది...'
-              : 'Resolving street address...'
-        );
-      }
-
-      setGpsLockedPin(pin);
-      setGpsLockedCoord(next);
-      setGpsAccuracyM(acc);
-      setGpsLoadingPin(null);
-      setFormError('');
-      setGpsStatusMsg(
-        lang === 'te'
-          ? `${pin === 'pickup' ? 'పికప్' : 'డ్రాప్'} లైవ్ GPS సెట్ అయింది${acc ? ` (±${acc}m)` : ''} · ${next.lat.toFixed(4)}, ${next.lng.toFixed(4)}`
-          : `${pin === 'pickup' ? 'Pickup' : 'Drop'} live GPS locked${acc ? ` (±${acc}m)` : ''} · ${next.lat.toFixed(4)}, ${next.lng.toFixed(4)}`
-      );
-
-      const now = Date.now();
-      if (!forceGeocode && now - lastGeoTimeRef.current < 8000) return;
-      lastGeoTimeRef.current = now;
-
-      const seq = pin === 'pickup' ? ++pickupGeoSeqRef.current : ++dropGeoSeqRef.current;
-      const address = await reverseGeocodeSpotCoord(next, lang);
-      if (pin === 'pickup') {
-        if (seq !== pickupGeoSeqRef.current) return;
-        setPickupLabel(address);
-      } else {
-        if (seq !== dropGeoSeqRef.current) return;
-        setDropLabel(address);
-      }
-      if (!silentToast) {
-        onNotify?.(
-          lang === 'te'
-            ? `లైవ్ ${pin === 'pickup' ? 'పికప్' : 'డ్రాప్'} లొకేషన్ సెట్ అయింది: ${address}`
-            : `Live ${pin} location set: ${address}`
-        );
-      }
-    },
-    [lang, onNotify]
-  );
-
   const captureLiveGps = useCallback(
     (pin: 'pickup' | 'drop' = 'pickup', silent = false) => {
-      if (typeof navigator === 'undefined' || !navigator.geolocation) {
-        setGpsLoadingPin(null);
-        setGpsLockedPin(null);
-        setGpsStatusMsg(
-          lang === 'te'
-            ? 'GPS అందుబాటులో లేదు — ఏరియా టైప్ చేయండి'
-            : 'GPS unavailable — search area manually'
-        );
-        if (!silent) {
-          onNotify?.(
-            lang === 'te'
-              ? 'మీ ఫోన్‌లో GPS అందుబాటులో లేదు.'
-              : 'GPS is not available on this device.'
-          );
-        }
-        return;
-      }
-
       stopGpsWatch();
       setGpsLoadingPin(pin);
       setEditingPin(null);
       setSuggestions([]);
       setGpsStatusMsg(
         lang === 'te'
-          ? `${pin === 'pickup' ? 'పికప్' : 'డ్రాప్'} కోసం లైవ్ Google / GPS లొకేషన్ తీసుకుంటోంది...`
-          : `Detecting your live Google / GPS location for ${pin}...`
+          ? `${pin === 'pickup' ? 'పికప్' : 'డ్రాప్'} కోసం లైవ్ GPS లొకేషన్ తీసుకుంటోంది...`
+          : `Detecting your live GPS location for ${pin}...`
       );
 
-      let lockedOnce = false;
+      let notifiedGpsLock = false;
+      watchIdRef.current = getCustomerLiveLocation(
+        (loc) => {
+          if (pin === 'pickup' && loc.source === 'cached' && userEditedPickupRef.current) return;
+          if (pin === 'drop' && loc.source === 'cached' && userEditedDropRef.current) return;
 
-      const onFinalError = (err: GeolocationPositionError) => {
-        setGpsLoadingPin(null);
-        setGpsLockedPin(null);
-        setGpsAccuracyM(null);
-        const msg =
-          err.code === err.PERMISSION_DENIED
-            ? lang === 'te'
-              ? 'బ్రౌజర్ లొకేషన్ పర్మిషన్ Allow చేయండి లేదా ఏరియా టైప్ చేయండి'
-              : 'Allow browser location permission or search area manually'
-            : lang === 'te'
-              ? 'GPS దొరకలేదు — మళ్ళీ GPS నొక్కండి లేదా టైప్ చేయండి'
-              : 'Could not lock GPS — tap Retry GPS or search area';
-        setGpsStatusMsg(msg);
-        if (!silent) onNotify?.(msg);
-      };
-
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          lockedOnce = true;
-          void applyGpsPosition(pos, pin, true, silent);
-        },
-        (err) => {
-          if (err.code === err.PERMISSION_DENIED) {
-            onFinalError(err);
-            return;
+          const next: Coord = {
+            lat: Number(loc.lat.toFixed(6)),
+            lng: Number(loc.lng.toFixed(6)),
+          };
+          const acc = loc.accuracy > 0 ? Math.round(loc.accuracy) : null;
+          if (pin === 'pickup') {
+            setPickupCoord(next);
+            setPickupSet(true);
+            setPickupLabel(loc.address);
+          } else {
+            setDropCoord(next);
+            setDropSet(true);
+            setDropLabel(loc.address);
           }
-          // Fallback to Wi-Fi / cell location (reliable indoors)
-          navigator.geolocation.getCurrentPosition(
-            (fallbackPos) => {
-              lockedOnce = true;
-              void applyGpsPosition(fallbackPos, pin, true, silent);
-            },
-            (fallbackErr) => onFinalError(fallbackErr),
-            {enableHighAccuracy: false, timeout: 12000, maximumAge: 60000}
-          );
-        },
-        {enableHighAccuracy: true, timeout: 9000, maximumAge: 10000}
-      );
+          setGpsLockedPin(pin);
+          setGpsLockedCoord(next);
+          setGpsAccuracyM(acc);
+          setFormError('');
 
-      watchIdRef.current = navigator.geolocation.watchPosition(
-        (pos) => {
-          const isInitial = !lockedOnce;
-          lockedOnce = true;
-          void applyGpsPosition(pos, pin, isInitial, true);
+          if (loc.source === 'gps') {
+            setGpsLoadingPin(null);
+            setGpsStatusMsg(
+              lang === 'te'
+                ? `${pin === 'pickup' ? 'పికప్' : 'డ్రాప్'} లైవ్ GPS సెట్ అయింది${acc ? ` (±${acc}m)` : ''} · ${next.lat.toFixed(4)}, ${next.lng.toFixed(4)}`
+                : `${pin === 'pickup' ? 'Pickup' : 'Drop'} live GPS locked${acc ? ` (±${acc}m)` : ''} · ${next.lat.toFixed(4)}, ${next.lng.toFixed(4)}`
+            );
+            if (!silent && !notifiedGpsLock) {
+              notifiedGpsLock = true;
+              onNotify?.(
+                lang === 'te'
+                  ? `లైవ్ ${pin === 'pickup' ? 'పికప్' : 'డ్రాప్'} లొకేషన్ సెట్ అయింది: ${loc.address}`
+                  : `Live ${pin} location set: ${loc.address}`
+              );
+            }
+          } else if (loc.source === 'cached') {
+            setGpsStatusMsg(
+              lang === 'te'
+                ? 'చివరి సేవ్ లొకేషన్ చూపుతున్నాము — లైవ్ GPS లాక్ అవుతోంది...'
+                : 'Showing last saved location — locking live GPS...'
+            );
+          } else {
+            setGpsLoadingPin(null);
+            setGpsStatusMsg(loc.address);
+          }
         },
-        () => {
-          // Keep initial error handling from getCurrentPosition
-        },
-        {enableHighAccuracy: true, timeout: 15000, maximumAge: 10000}
+        (reason) => {
+          setGpsLoadingPin(null);
+          setGpsLockedPin(null);
+          setGpsAccuracyM(null);
+          setGpsStatusMsg(reason);
+          if (!silent) onNotify?.(reason);
+        }
       );
     },
-    [applyGpsPosition, lang, onNotify, stopGpsWatch]
+    [lang, onNotify, stopGpsWatch]
   );
 
   // Reset cleanly on every open, lock body scroll, and auto-capture customer's live GPS
@@ -362,10 +275,12 @@ export function InstantCourierCardModal({
     return Math.max(5, Math.round(distanceKm * 3.5));
   }, [pickupSet, dropSet, roadDurationMin, distanceKm]);
 
-  const fareInr = useMemo(
-    () => (pickupSet && dropSet ? calculateCourierFare(distanceKm, 'SpotDelivery') : 30),
-    [pickupSet, dropSet, distanceKm]
-  );
+  const fareInr = useMemo(() => {
+    if (pickupSet && dropSet) {
+      return calculateCourierFareFromRates(distanceKm, liveCourierRates, 'SpotDelivery');
+    }
+    return getActiveDeliveryRateItem(liveCourierRates, 'SpotDelivery').baseFareInr;
+  }, [pickupSet, dropSet, distanceKm, liveCourierRates]);
 
   const runPlaceSearch = (pin: 'pickup' | 'drop', query: string) => {
     if (searchDebounceRef.current !== null) window.clearTimeout(searchDebounceRef.current);

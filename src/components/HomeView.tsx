@@ -215,7 +215,7 @@ export function HomeView({
 
   return (
     <div className="space-y-6 sm:space-y-8 w-full max-w-full min-w-0 overflow-x-clip box-border pb-24">
-      {/* 1–4: Green S SPOT SERVICES Hero Banner */}
+      {/* 1. Green S SPOT SERVICES Hero Banner (First Page / Top) */}
       <GreenHomePage
         embedded
         lang={lang}
@@ -223,7 +223,43 @@ export function HomeView({
         onNavigate={handleGreenNavigate}
       />
 
-      {/* 5–10: Quick Booking Section */}
+      {/* 2. Instant Spot & Parcel Delivery / Book Sspot Card */}
+      <section aria-label="Sspart Courier Hero Banner" className="bento-card overflow-hidden">
+        <div className="relative w-full bg-gradient-to-b from-[#dff2e2] via-[#eef8ef] to-white overflow-hidden">
+          <img
+            src={SCOOTERS_BANNER_IMAGE_URL}
+            alt="Sspart Courier delivery scooters with parcel boxes"
+            referrerPolicy="no-referrer"
+            className="w-full h-[185px] sm:h-[245px] md:h-[285px] object-contain object-center mx-auto block"
+          />
+        </div>
+        <div className="px-5 pb-5 pt-3 sm:px-7 sm:pb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border-t border-emerald-100">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <BrandLogo className="w-12 h-12 sm:w-13 sm:h-13 ring-1 ring-emerald-200 shadow-xs" />
+            <div className="min-w-0">
+              <p className="text-sm font-medium tracking-tight text-[#0d5c2d] truncate">
+                Sspart Courier · sspartcourier.online
+              </p>
+              <h2 className="text-lg font-bold tracking-tight text-[#0d2244] mt-0.5 leading-snug">
+                {lang === 'te'
+                  ? 'తక్షణ స్పాట్ & పార్సల్ డెలివరీ'
+                  : 'Instant Spot & Parcel Delivery'}
+              </h2>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleAction('SpotDelivery')}
+            className="group w-full sm:w-auto min-h-[54px] px-5 py-3 rounded-2xl bg-[#0d5c2d] hover:bg-[#094722] border border-emerald-900/20 text-white text-lg sm:text-xl font-bold inline-flex items-center justify-center gap-2 text-center leading-tight shrink-0 shadow-[0_10px_24px_-10px_rgba(13,92,45,0.5)] cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f6c41c]"
+          >
+            <Package className="w-5 h-5 text-[#f6c41c] shrink-0" strokeWidth={2.3} />
+            <span>{lang === 'te' ? 'Sspot బుక్ చేయండి' : 'Book Sspot'}</span>
+            <ArrowRight className="w-5 h-5 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" />
+          </button>
+        </div>
+      </section>
+
+      {/* 3. Quick Booking Section */}
       <section className="space-y-4 w-full min-w-0">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -422,48 +458,13 @@ export function HomeView({
         )}
       </section>
 
-      {/* Recharge & Bill Payments Section (directly visible on Home Screen) */}
+      {/* 4. Recharge & Bill Payments Section (directly below Quick Booking / All Services) */}
       <RechargeBillPaymentsSection
         lang={lang}
         loggedInPhone={loggedInPhone}
         defaultName={defaultName}
         onNotify={onNotify}
       />
-
-      <section aria-label="Sspart Courier Hero Banner" className="bento-card overflow-hidden">
-        <div className="relative w-full bg-gradient-to-b from-[#dff2e2] via-[#eef8ef] to-white overflow-hidden">
-          <img
-            src={SCOOTERS_BANNER_IMAGE_URL}
-            alt="Sspart Courier delivery scooters with parcel boxes"
-            referrerPolicy="no-referrer"
-            className="w-full h-[185px] sm:h-[245px] md:h-[285px] object-contain object-center mx-auto block"
-          />
-        </div>
-        <div className="px-5 pb-5 pt-3 sm:px-7 sm:pb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border-t border-emerald-100">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <BrandLogo className="w-12 h-12 sm:w-13 sm:h-13 ring-1 ring-emerald-200 shadow-xs" />
-            <div className="min-w-0">
-              <p className="text-sm font-medium tracking-tight text-[#0d5c2d] truncate">
-                Sspart Courier · sspartcourier.online
-              </p>
-              <h2 className="text-lg font-bold tracking-tight text-[#0d2244] mt-0.5 leading-snug">
-                {lang === 'te'
-                  ? 'తక్షణ స్పాట్ & పార్సల్ డెలివరీ'
-                  : 'Instant Spot & Parcel Delivery'}
-              </h2>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => handleAction('SpotDelivery')}
-            className="group w-full sm:w-auto min-h-[54px] px-5 py-3 rounded-2xl bg-[#0d5c2d] hover:bg-[#094722] border border-emerald-900/20 text-white text-lg sm:text-xl font-bold inline-flex items-center justify-center gap-2 text-center leading-tight shrink-0 shadow-[0_10px_24px_-10px_rgba(13,92,45,0.5)] cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f6c41c]"
-          >
-            <Package className="w-5 h-5 text-[#f6c41c] shrink-0" strokeWidth={2.3} />
-            <span>{lang === 'te' ? 'Sspot బుక్ చేయండి' : 'Book Sspot'}</span>
-            <ArrowRight className="w-5 h-5 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" />
-          </button>
-        </div>
-      </section>
 
       <section aria-labelledby="sspart-hub-heading" className="space-y-6 w-full max-w-full min-w-0 overflow-x-clip box-border">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
@@ -558,23 +559,8 @@ export function HomeView({
                 <span className="font-bold text-[#2B1406] text-base">
                   {t.sameDayCardTitle}
                 </span>
-                <span className="text-base font-mono font-bold tabular-nums text-[#C2410C] shrink-0">
-                  ₹30+
-                </span>
               </div>
-              <p className="text-sm font-medium text-[#6B3A1F] mb-3 leading-relaxed">{t.sameDayCardDesc}</p>
-              <div className="space-y-2 text-sm font-medium text-[#4A2511] border-t border-orange-200/80 pt-3">
-                <div className="flex justify-between items-center gap-2">
-                  <span>{t.sameDayMinChargeLabel}</span>
-                  <span className="font-mono font-bold tabular-nums text-[#2B1406]">₹30</span>
-                </div>
-                <div className="flex justify-between items-center gap-2">
-                  <span>{t.sameDayExtraChargeLabel}</span>
-                  <span className="font-mono font-bold tabular-nums text-[#2B1406]">
-                    {t.sameDayExtraRateValue}
-                  </span>
-                </div>
-              </div>
+              <p className="text-sm font-medium text-[#6B3A1F] leading-relaxed">{t.sameDayCardDesc}</p>
             </div>
 
             <div className="pt-1 flex flex-wrap items-center justify-between gap-3">

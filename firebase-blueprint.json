@@ -1619,6 +1619,96 @@
         "onlineDuty",
         "updatedAt"
       ]
+    },
+    "PromoWallet": {
+      "title": "PromoWallet",
+      "description": "Non-transferable customer promotional wallet stored at /wallets/{uid}.",
+      "type": "object",
+      "properties": {
+        "promoBalance": { "type": "integer", "description": "Non-withdrawable promotional credit balance in INR (0 to 100000)." },
+        "withdrawableBalance": { "type": "integer", "description": "Withdrawable cash balance in INR (starts at 0; immutable for client writes)." },
+        "transferBlocked": { "type": "boolean", "description": "Must always be true to block peer-to-peer transfers." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of the latest wallet mutation." }
+      },
+      "required": [
+        "promoBalance",
+        "withdrawableBalance",
+        "transferBlocked",
+        "updatedAt"
+      ]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Immutable promo redemption ledger entry stored at /wallets/{uid}/transactions/promo_{orderId}.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "description": "Booking/order identifier redeemed against.",
+          "minLength": 1,
+          "maxLength": 122,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "description": "Ledger entry type restricting credit to service redemptions.",
+          "enum": ["service_redemption_only"]
+        },
+        "amount": { "type": "integer", "description": "Negative INR delta between -25 and -1." },
+        "withdrawable": { "type": "boolean", "description": "Always false for promo redemptions." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when redemption occurred." }
+      },
+      "required": [
+        "orderId",
+        "type",
+        "amount",
+        "withdrawable",
+        "createdAt"
+      ]
+    },
+    "WelcomeBonusClaim": {
+      "title": "WelcomeBonusClaim",
+      "description": "One-time device claim record preventing repeat welcome bonus grants on the same device.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Customer wallet ID that received the welcome bonus.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceId": {
+          "type": "string",
+          "description": "Device identifier matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "amount": { "type": "integer", "description": "Fixed INR 100 welcome bonus grant." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when the claim was recorded." }
+      },
+      "required": [
+        "uid",
+        "deviceId",
+        "amount",
+        "createdAt"
+      ]
+    },
+    "PromoConfig": {
+      "title": "PromoConfig",
+      "description": "Optional admin-controlled promotional discount cap stored at /settings/promoConfig.",
+      "type": "object",
+      "properties": {
+        "maxPromoPerOrderInr": { "type": "integer", "description": "Maximum INR promo credit deductible per order (0 to 100; default 25)." },
+        "enabled": { "type": "boolean", "description": "Whether promo redemption is enabled at checkout." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of latest update." }
+      },
+      "required": [
+        "maxPromoPerOrderInr",
+        "enabled",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1707,6 +1797,24 @@
         "$ref": "#/entities/AdminDriversSummary"
       },
       "description": "Pre-aggregated admin summary documents (driversSummary) updated atomically via runTransaction to eliminate full collection scans."
+    },
+    "/wallets/{uid}": {
+      "schema": {
+        "$ref": "#/entities/PromoWallet"
+      },
+      "description": "Customer non-transferable promotional wallet balances (transferBlocked: true)."
+    },
+    "/wallets/{uid}/transactions/{txId}": {
+      "schema": {
+        "$ref": "#/entities/WalletTransaction"
+      },
+      "description": "Immutable service-redemption-only promo ledger entries keyed by promo_{orderId}."
+    },
+    "/welcome_bonus_claims/{deviceId}": {
+      "schema": {
+        "$ref": "#/entities/WelcomeBonusClaim"
+      },
+      "description": "One-time per-device claim markers for the INR 100 welcome promo bonus."
     }
   }
 }

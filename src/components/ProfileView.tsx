@@ -24,6 +24,7 @@ import {translations} from '../i18n';
 import type {Booking, BookingStatus, Lang, SavedAddress, UserProfile} from '../types';
 import {isAdminLoginPhone} from './AdminPrivacyControls';
 import {BrandLogo} from './BrandLogo';
+import {PromoWalletCard} from './PromoWalletCard';
 
 interface ProfileViewProps {
   lang: Lang;
@@ -42,6 +43,13 @@ interface ProfileViewProps {
   onNotify?: (message: string) => void;
   onOpenLogin: () => void;
   onLogout: () => void;
+  promoBalance?: number;
+  withdrawableBalance?: number;
+  maxPromoPerOrder?: number;
+  promoLoading?: boolean;
+  promoClaiming?: boolean;
+  promoAlreadyClaimed?: boolean;
+  onClaimWelcomeBonus?: () => void;
 }
 
 export function ProfileView({
@@ -61,6 +69,13 @@ export function ProfileView({
   onNotify,
   onOpenLogin,
   onLogout,
+  promoBalance = 0,
+  withdrawableBalance = 0,
+  maxPromoPerOrder = 25,
+  promoLoading = false,
+  promoClaiming = false,
+  promoAlreadyClaimed = false,
+  onClaimWelcomeBonus,
 }: ProfileViewProps) {
   const t = translations[lang];
   const [editing, setEditing] = useState(false);
@@ -140,6 +155,16 @@ export function ProfileView({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <div className="lg:col-span-5 space-y-5">
+        <PromoWalletCard
+          lang={lang}
+          promoBalance={promoBalance}
+          withdrawableBalance={withdrawableBalance}
+          maxPromoPerOrder={maxPromoPerOrder}
+          loading={promoLoading}
+          claiming={promoClaiming}
+          alreadyClaimed={promoAlreadyClaimed}
+          onClaimWelcomeBonus={onClaimWelcomeBonus}
+        />
         <section id="profile-section" className="scroll-mt-24 bento-card p-6 sm:p-7">
           <div className="flex flex-wrap items-center justify-between gap-2.5 pb-4 mb-4 border-b border-slate-100">
             <div className="min-w-0">

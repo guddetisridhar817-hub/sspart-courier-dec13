@@ -207,6 +207,12 @@ export function CustomerLoginModal({
               </div>
             </div>
 
+            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-[11px] sm:text-xs font-bold text-emerald-900">
+              {lang === 'te'
+                ? '₹100 వెల్‌కమ్ ప్రోమో బోనస్ (ఒక్కో డివైజ్‌కు ఒక్కసారే · కేవలం సర్వీస్ బుకింగ్స్‌లో ₹25 వరకు తగ్గింపు)'
+                : '₹100 Welcome Promo Bonus (once per device · Service bookings only · Non-transferable)'}
+            </div>
+
             {errorMsg && (
               <div
                 role="alert"

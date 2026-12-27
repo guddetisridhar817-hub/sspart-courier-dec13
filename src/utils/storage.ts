@@ -17,6 +17,8 @@ export const STORAGE_KEYS = {
   partnerItemReceived: 'sspart_partner_item_received_v1',
   pendingReferralCode: 'sspot_pending_ref_code_v1',
   clearedTestBookings: 'sspart_cleared_test_bookings_v1',
+  deviceId: 'sspart_device_id_v1',
+  welcomePromoChecked: 'sspart_welcome_promo_checked_v1',
 } as const;
 
 export function loadFromStorage<T>(key: string, fallback: T): T {
@@ -49,6 +51,20 @@ export function getOrCreateClientId(): string {
     return created;
   } catch {
     return `cust_fallback_${Date.now().toString(36)}`;
+  }
+}
+
+export function getOrCreateDeviceId(): string {
+  try {
+    const existing = localStorage.getItem(STORAGE_KEYS.deviceId);
+    if (existing && /^dev_[a-zA-Z0-9_-]{6,80}$/.test(existing)) {
+      return existing;
+    }
+    const created = `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(STORAGE_KEYS.deviceId, created);
+    return created;
+  } catch {
+    return `dev_fallback_${Date.now().toString(36)}`;
   }
 }
 
