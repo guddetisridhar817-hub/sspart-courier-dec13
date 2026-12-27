@@ -27,6 +27,7 @@ interface AdminCaptainDocVerifierProps {
   onAdminUploadDoc: (captainId: string, docKey: DocKey, file: File) => Promise<void> | void;
   onApproveAll?: (captainId: string) => void;
   onRejectAll?: (captainId: string, reason: string) => void;
+  disabled?: boolean;
 }
 
 function isPdfItem(doc: CaptainDocItem): boolean {
@@ -47,6 +48,7 @@ export function AdminCaptainDocVerifier({
   onAdminUploadDoc,
   onApproveAll,
   onRejectAll,
+  disabled = false,
 }: AdminCaptainDocVerifierProps) {
   const [activeDoc, setActiveDoc] = useState<CaptainDocItem | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -228,8 +230,9 @@ export function AdminCaptainDocVerifier({
             {onApproveAll && (
               <button
                 type="button"
+                disabled={disabled}
                 onClick={() => onApproveAll(captainId)}
-                className="flex-1 rounded-xl bg-emerald-500 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-400 transition cursor-pointer"
+                className="flex-1 rounded-xl bg-emerald-500 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
               >
                 Approve Captain
               </button>
@@ -237,8 +240,9 @@ export function AdminCaptainDocVerifier({
             {onRejectAll && (
               <button
                 type="button"
+                disabled={disabled}
                 onClick={() => onRejectAll(captainId, rejectReason)}
-                className="flex-1 rounded-xl bg-rose-500 py-2.5 text-sm font-bold text-white hover:bg-rose-400 transition cursor-pointer"
+                className="flex-1 rounded-xl bg-rose-500 py-2.5 text-sm font-bold text-white hover:bg-rose-400 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
               >
                 Reject
               </button>

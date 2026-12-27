@@ -35,6 +35,7 @@ import {GreenHomePage, type AppTab} from './GreenHomePage';
 import {GoodsAutoTrolleySection} from './GoodsAutoTrolleySection';
 import type {RateCardConfig} from '../hooks/useCourierAppConfig';
 import {InstallAppCard} from './InstallAppCard';
+import {RechargeBillPaymentsSection} from './RechargeBillPaymentsSection';
 import {SpotBikeRideBookingPanel, SpotBikeRideCard} from './SpotBikeRideSection';
 
 interface HomeViewProps {
@@ -55,7 +56,6 @@ interface HomeViewProps {
   onNotify?: (message: string) => void;
   onOpenMyBookings?: () => void;
   onOpenLogin?: () => void;
-  onOpenCaptain?: () => void;
   onOpenAdmin?: () => void;
   onSubmitDirectBikeRide?: (input: {
     pickup: string;
@@ -111,7 +111,6 @@ export function HomeView({
   onNotify,
   onOpenMyBookings,
   onOpenLogin,
-  onOpenCaptain,
   onOpenAdmin,
   onSubmitDirectBikeRide,
   onCancelBikeRide,
@@ -203,10 +202,6 @@ export function HomeView({
     }
     if (tab === 'tech') {
       handleAction('AllTechnicians');
-      return;
-    }
-    if (tab === 'captain') {
-      onOpenCaptain?.();
       return;
     }
     if (tab === 'orders') {
@@ -414,8 +409,8 @@ export function HomeView({
                 </p>
                 <p className="text-sm font-medium text-emerald-100 mt-0.5 truncate">
                   {lang === 'te'
-                    ? 'కొరియర్ · పార్సెల్ · ఆటో ట్రాలీ · ట్రక్ · టెక్నీషియన్లు · అన్నీ చూడండి'
-                    : 'Courier · Parcel · Auto Trolley · Truck · Technicians & More'}
+                    ? 'పార్సెల్ · ఆటో ట్రాలీ · ట్రక్ · టెక్నీషియన్లు · అన్నీ చూడండి'
+                    : 'Parcel · Auto Trolley · Truck · Technicians & More'}
                 </p>
               </div>
             </div>
@@ -426,6 +421,14 @@ export function HomeView({
           </button>
         )}
       </section>
+
+      {/* Recharge & Bill Payments Section (directly visible on Home Screen) */}
+      <RechargeBillPaymentsSection
+        lang={lang}
+        loggedInPhone={loggedInPhone}
+        defaultName={defaultName}
+        onNotify={onNotify}
+      />
 
       <section aria-label="Sspart Courier Hero Banner" className="bento-card overflow-hidden">
         <div className="relative w-full bg-gradient-to-b from-[#dff2e2] via-[#eef8ef] to-white overflow-hidden">
@@ -445,8 +448,8 @@ export function HomeView({
               </p>
               <h2 className="text-lg font-bold tracking-tight text-[#0d2244] mt-0.5 leading-snug">
                 {lang === 'te'
-                  ? 'తక్షణ స్పాట్ కొరియర్ & పార్సల్ డెలివరీ (₹30 up to 3 km + ₹8/extra km)'
-                  : 'Instant Spot Courier & Parcel Delivery (₹30 up to 3 km + ₹8/extra km)'}
+                  ? 'తక్షణ స్పాట్ & పార్సల్ డెలివరీ'
+                  : 'Instant Spot & Parcel Delivery'}
               </h2>
             </div>
           </div>
@@ -456,7 +459,7 @@ export function HomeView({
             className="group w-full sm:w-auto min-h-[54px] px-5 py-3 rounded-2xl bg-[#0d5c2d] hover:bg-[#094722] border border-emerald-900/20 text-white text-lg sm:text-xl font-bold inline-flex items-center justify-center gap-2 text-center leading-tight shrink-0 shadow-[0_10px_24px_-10px_rgba(13,92,45,0.5)] cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f6c41c]"
           >
             <Package className="w-5 h-5 text-[#f6c41c] shrink-0" strokeWidth={2.3} />
-            <span>{lang === 'te' ? 'Sspart Courier బుక్ చేయండి' : 'Book Sspart Courier'}</span>
+            <span>{lang === 'te' ? 'Sspot బుక్ చేయండి' : 'Book Sspot'}</span>
             <ArrowRight className="w-5 h-5 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" />
           </button>
         </div>
@@ -470,8 +473,8 @@ export function HomeView({
             </h2>
             <p className="text-sm font-medium text-[#1b4332] mt-0.5">
               {lang === 'te'
-                ? 'హైదరాబాద్ అంతటా తక్షణ పికప్ · స్పష్టమైన ధరలు'
-                : 'Rapid point-to-point pickup across Hyderabad · Transparent pricing'}
+                ? 'హైదరాబాద్ అంతటా వేగవంతమైన పాయింట్-టు-పాయింట్ పికప్'
+                : 'Rapid point-to-point pickup across Hyderabad'}
             </p>
           </div>
         </div>

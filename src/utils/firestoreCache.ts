@@ -1,5 +1,5 @@
-export const DEFAULT_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
-export const FIRESTORE_PAGE_LIMIT = 25;
+export const DEFAULT_CACHE_TTL_MS = 3 * 60 * 1000; // 3 minutes
+export const FIRESTORE_PAGE_LIMIT = 20;
 
 export interface CacheEnvelope<T> {
   key: string;
@@ -18,6 +18,7 @@ export const CACHE_PREFIX = {
   technicians: 'sspart_cache_technicians_',
   captains: 'sspart_cache_captains_',
   drivers: 'sspart_cache_drivers_',
+  driversSummary: 'sspart_cache_drivers_summary_',
   customers: 'sspart_cache_customers_',
   customersTotalCount: 'sspart_cache_customers_count_',
   partnerLivePending: 'sspart_cache_partner_live_pending_',
@@ -36,6 +37,7 @@ export const CACHE_KEYS = {
   technicians: (status: DriverStatusFilter = 'all') => `${CACHE_PREFIX.technicians}${status}`,
   captains: (status: DriverStatusFilter = 'all') => `${CACHE_PREFIX.captains}${status}`,
   drivers: (status: DriverStatusFilter = 'all') => `${CACHE_PREFIX.drivers}${status}`,
+  driversSummary: () => `${CACHE_PREFIX.driversSummary}global`,
   customers: () => `${CACHE_PREFIX.customers}all`,
   customersTotalCount: () => `${CACHE_PREFIX.customersTotalCount}all`,
   partnerLivePending: (vehicleCategory: string = 'all') =>
@@ -45,6 +47,9 @@ export const CACHE_KEYS = {
   rateCard: () => CACHE_PREFIX.rateCard,
   trackingPartner: (key: string) => `${CACHE_PREFIX.trackingPartner}${key}`,
 } as const;
+
+// In-memory cache layered over sessionStorage for zero-read tab switches within TTL
+const memoryCache = new Map<string, CacheEnvelope<unknown>>();
 
 export function getDriverStatusQueryValues(
   status: Exclude<DriverStatusFilter, 'all'>
@@ -82,13 +87,28 @@ function stripLargeDataUrls(value: unknown): unknown {
   return value;
 }
 
+function getStorage(): Storage | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
 export function readCache<T>(
   key: string,
   ttlMs: number = DEFAULT_CACHE_TTL_MS
 ): CacheEnvelope<T> | null {
-  if (typeof window === 'undefined') return null;
+  const memHit = memoryCache.get(key);
+  if (memHit && Date.now() - memHit.savedAt <= ttlMs) {
+    return memHit as CacheEnvelope<T>;
+  }
+
+  const storage = getStorage();
+  if (!storage) return null;
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = storage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<CacheEnvelope<T>> | null;
     if (
@@ -104,30 +124,34 @@ export function readCache<T>(
     if (Date.now() - parsed.savedAt > ttlMs) {
       return null;
     }
-    return {
+    const envelope: CacheEnvelope<T> = {
       key: parsed.key,
       data: parsed.data as T,
       savedAt: parsed.savedAt,
     };
+    memoryCache.set(key, envelope);
+    return envelope;
   } catch {
     return null;
   }
 }
 
 export function writeCache<T>(key: string, data: T, savedAt: number = Date.now()): number {
-  if (typeof window === 'undefined') return savedAt;
   const envelope: CacheEnvelope<T> = {key, data, savedAt};
+  memoryCache.set(key, envelope);
+
+  const storage = getStorage();
+  if (!storage) return savedAt;
   try {
-    window.localStorage.setItem(key, JSON.stringify(envelope));
+    storage.setItem(key, JSON.stringify(envelope));
   } catch {
-    // Handle QuotaExceededError (e.g. inline base64 KYC docs) by stripping large data URLs
     try {
       const compactEnvelope: CacheEnvelope<unknown> = {
         key,
         data: stripLargeDataUrls(data),
         savedAt,
       };
-      window.localStorage.setItem(key, JSON.stringify(compactEnvelope));
+      storage.setItem(key, JSON.stringify(compactEnvelope));
     } catch {
       // Ignore storage errors if browser storage is full/disabled
     }
@@ -143,27 +167,50 @@ export function updateCache<T>(key: string, updater: (prev: T) => T): void {
 }
 
 export function updateCachePrefix<T>(prefix: string, updater: (prev: T) => T): void {
-  if (typeof window === 'undefined') return;
-  const matchingKeys: string[] = [];
-  try {
-    for (let i = 0; i < window.localStorage.length; i += 1) {
-      const k = window.localStorage.key(i);
-      if (k && k.startsWith(prefix)) {
-        matchingKeys.push(k);
-      }
-    }
-  } catch {
-    return;
+  const matched = new Set<string>();
+  for (const k of memoryCache.keys()) {
+    if (k.startsWith(prefix)) matched.add(k);
   }
-  for (const key of matchingKeys) {
+  const storage = getStorage();
+  if (storage) {
+    try {
+      for (let i = 0; i < storage.length; i += 1) {
+        const k = storage.key(i);
+        if (k && k.startsWith(prefix)) matched.add(k);
+      }
+    } catch {
+      // Ignore storage iteration failures
+    }
+  }
+  for (const key of matched) {
     updateCache<T>(key, updater);
   }
 }
 
 export function clearCache(key: string): void {
-  if (typeof window === 'undefined') return;
+  memoryCache.delete(key);
+  const storage = getStorage();
+  if (!storage) return;
   try {
-    window.localStorage.removeItem(key);
+    storage.removeItem(key);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearCachePrefix(prefix: string): void {
+  for (const k of Array.from(memoryCache.keys())) {
+    if (k.startsWith(prefix)) memoryCache.delete(k);
+  }
+  const storage = getStorage();
+  if (!storage) return;
+  try {
+    const toRemove: string[] = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const k = storage.key(i);
+      if (k && k.startsWith(prefix)) toRemove.push(k);
+    }
+    toRemove.forEach((k) => storage.removeItem(k));
   } catch {
     // Ignore storage errors
   }

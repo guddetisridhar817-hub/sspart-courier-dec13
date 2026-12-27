@@ -137,31 +137,30 @@ export async function uploadKycDocument(
   const docType: 'image' | 'pdf' = prepared.isPdf ? 'pdf' : 'image';
   const filePath = `kyc_docs/${folder}/${safeUid}/${kind}_${Date.now()}.${prepared.extension}`;
 
-  try {
-    const fileRef = storageRef(storage, filePath);
-    const uploadPromise = (async () => {
-      await uploadBytes(fileRef, prepared.blob, {contentType: prepared.contentType});
-      return getDownloadURL(fileRef);
-    })();
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error('STORAGE_UPLOAD_TIMEOUT')), 9000);
-    });
-    const downloadUrl = await Promise.race([uploadPromise, timeoutPromise]);
-    if (isValidDocUrl(downloadUrl)) {
-      return {url: downloadUrl, docType, storedInCloudStorage: true};
+  let lastErr: unknown = null;
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const fileRef = storageRef(storage, filePath);
+      const uploadPromise = (async () => {
+        await uploadBytes(fileRef, prepared.blob, {contentType: prepared.contentType});
+        return getDownloadURL(fileRef);
+      })();
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error('STORAGE_UPLOAD_TIMEOUT')), 15000);
+      });
+      const downloadUrl = await Promise.race([uploadPromise, timeoutPromise]);
+      if (downloadUrl.startsWith('https://') && isValidDocUrl(downloadUrl)) {
+        return {url: downloadUrl, docType, storedInCloudStorage: true};
+      }
+    } catch (err) {
+      lastErr = err;
+      console.warn(`Firebase Storage upload attempt ${attempt} failed (${filePath}):`, err);
     }
-  } catch (err) {
-    console.warn(`Firebase Storage upload fallback (${filePath}):`, err);
   }
 
-  if (prepared.fallbackDataUrl && isValidDocUrl(prepared.fallbackDataUrl)) {
-    return {url: prepared.fallbackDataUrl, docType, storedInCloudStorage: false};
-  }
-
+  const errMsg = lastErr instanceof Error ? lastErr.message : String(lastErr ?? '');
   throw new Error(
-    prepared.isPdf
-      ? 'PDF file is over 250 KB and Cloud Storage upload was declined. Please upload a smaller PDF (under 250 KB) or upload a clear photo/screenshot instead.'
-      : 'Document file is too large. Please upload a clearer smaller photo.'
+    `Cloud Storage upload failed (${errMsg || 'network error'}). Raw base64 images are not stored in Firestore to protect quota. Please try again or send docs on WhatsApp (9491954341).`
   );
 }
 

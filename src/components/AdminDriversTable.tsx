@@ -64,6 +64,7 @@ interface AdminDriversTableProps {
   onEditDriver: (uid: string, updates: DriverEditPayload) => Promise<void> | void;
   onDeleteDriver: (uid: string) => Promise<void> | void;
   onOpenFullVerifier?: (driver: PartnerProfile) => void;
+  isQuotaExceeded?: boolean;
 }
 
 function formatRegisterDate(ms?: number): string {
@@ -105,6 +106,7 @@ export function AdminDriversTable({
   onEditDriver,
   onDeleteDriver,
   onOpenFullVerifier,
+  isQuotaExceeded = false,
 }: AdminDriversTableProps) {
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [modalType, setModalType] = useState<'personal' | 'vehicle' | 'edit' | 'delete' | null>(
@@ -668,13 +670,13 @@ export function AdminDriversTable({
               </label>
               <select
                 value={selectedDriver.status}
-                disabled={saving}
+                disabled={saving || isQuotaExceeded}
                 onChange={(e) =>
                   void handleStatusChange(
                     e.target.value as 'pending' | 'approved' | 'rejected'
                   )
                 }
-                className="w-full p-2.5 rounded-xl bg-[#1a1008] border border-amber-700 text-white text-sm font-semibold"
+                className="w-full p-2.5 rounded-xl bg-[#1a1008] border border-amber-700 text-white text-sm font-semibold disabled:opacity-50"
               >
                 <option value="pending">Pending (పెండింగ్)</option>
                 <option value="approved">Approved (అప్రూవ్డ్)</option>
@@ -788,18 +790,18 @@ export function AdminDriversTable({
                     <div className="flex gap-1.5 shrink-0">
                       <button
                         type="button"
-                        disabled={saving}
+                        disabled={saving || isQuotaExceeded}
                         onClick={() => void handleDocApproval(item.key, 'Approved')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded-lg hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded-lg hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                       >
                         <Check className="w-3.5 h-3.5" />
                         <span>Approve</span>
                       </button>
                       <button
                         type="button"
-                        disabled={saving}
+                        disabled={saving || isQuotaExceeded}
                         onClick={() => void handleDocApproval(item.key, 'Rejected')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-red-600 text-white text-xs font-bold rounded-lg hover:bg-red-500 disabled:opacity-50 cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-red-600 text-white text-xs font-bold rounded-lg hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
                         <span>Reject</span>

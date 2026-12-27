@@ -1,6 +1,5 @@
 import {useEffect} from 'react';
 import {ArrowRight, Clock, Package, X, Zap} from 'lucide-react';
-import {calculateCourierFare} from '../constants';
 import type {Lang} from '../types';
 import {BrandLogo} from './BrandLogo';
 
@@ -34,8 +33,6 @@ export function CourierModeChooserModal({
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
-
-  const baseFare = calculateCourierFare(3);
 
   return (
     <div
@@ -101,8 +98,8 @@ export function CourierModeChooserModal({
                 </div>
                 <p className="text-xs text-slate-600 mt-0.5 leading-snug">
                   {lang === 'te'
-                    ? `తక్షణ పికప్ & డెలివరీ కార్డ్ · ₹${baseFare} (≤3 కి.మీ)`
-                    : `Quick fare card & immediate pickup · ₹${baseFare} (≤3 km)`}
+                    ? 'త్వరిత పికప్ & ఫేర్ కార్డ్'
+                    : 'Quick pickup & fare card'}
                 </p>
               </div>
             </div>
@@ -130,9 +127,7 @@ export function CourierModeChooserModal({
                   </span>
                 </div>
                 <p className="text-xs text-slate-600 mt-0.5 leading-snug">
-                  {lang === 'te'
-                    ? `మ్యాప్ రూట్‌తో సేమ్ డే పార్సల్ · ₹${baseFare} (≤3 కి.మీ) + ₹8/కి.మీ`
-                    : `S Spot Courier map & route booking · ₹${baseFare} (≤3 km) + ₹8/km`}
+                  {lang === 'te' ? 'మ్యాప్ & రూట్ బుకింగ్' : 'Map & route booking'}
                 </p>
               </div>
             </div>

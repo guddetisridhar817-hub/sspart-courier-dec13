@@ -68,6 +68,10 @@ import {
   resolveCaptainType,
 } from '../utils/captainTypes';
 import {isPdfDocUrl, isSafeDocumentUrl} from '../utils/imageCompress';
+import {
+  buildQuotaWhatsAppFallbackUrl,
+  type DriversSummaryCounts,
+} from '../utils/quotaGuard';
 import {getPartnerPortalShareUrl, getTechnicianRegistrationShareUrl} from '../utils/routing';
 import {AdminCaptainDocVerifier, type CaptainDocItem, type DocKey} from './AdminCaptainDocVerifier';
 import {
@@ -79,6 +83,7 @@ import {
 import {AdminDriversTable, type DriverEditPayload} from './AdminDriversTable';
 import {AdminPhoneSearch, type DirectoryUser} from './AdminPhoneSearch';
 import {AdminCourierRatesPanel} from './AdminCourierRatesPanel';
+import {AdminTestBookingsPurgeCard} from './AdminTestBookingsPurgeCard';
 import {BrandLogo} from './BrandLogo';
 import {RateCardAdminPanel} from './RateCardAdminPanel';
 import {ServiceIcon} from './ServiceIcon';
@@ -91,6 +96,8 @@ interface CareAdminViewProps {
   partners: PartnerProfile[];
   drivers?: PartnerProfile[];
   driversError?: string | null;
+  driversSummary?: DriversSummaryCounts | null;
+  isQuotaExceeded?: boolean;
   technicians: PartnerProfile[];
   serviceCaptains?: ServiceCaptain[];
   customers: CustomerRecord[];
@@ -141,6 +148,8 @@ export function CareAdminView({
   partners,
   drivers = [],
   driversError = null,
+  driversSummary = null,
+  isQuotaExceeded = false,
   technicians,
   serviceCaptains = [],
   customers,
@@ -784,12 +793,16 @@ export function CareAdminView({
   const pendingCount = safeBookings.filter((b) => isPendingStatus(b.status)).length;
   const acceptedCount = safeBookings.filter((b) => isAcceptedStatus(b.status)).length;
   const completedCount = safeBookings.filter((b) => isCompletedStatus(b.status)).length;
-  const pendingPartnersCount = mergedDriversList.filter((p) => p.status === 'pending').length;
-  const approvedDriversCount = mergedDriversList.filter((p) => p.status === 'approved').length;
-  const rejectedDriversCount = mergedDriversList.filter((p) => p.status === 'rejected').length;
-  const onlineDriversCount = mergedDriversList.filter(
-    (p) => p.status === 'approved' && Boolean(p.isOnline)
-  ).length;
+  const totalDriversCount = driversSummary?.totalRegistered ?? mergedDriversList.length;
+  const pendingPartnersCount =
+    driversSummary?.pendingApproval ?? mergedDriversList.filter((p) => p.status === 'pending').length;
+  const approvedDriversCount =
+    driversSummary?.approved ?? mergedDriversList.filter((p) => p.status === 'approved').length;
+  const rejectedDriversCount =
+    driversSummary?.rejected ?? mergedDriversList.filter((p) => p.status === 'rejected').length;
+  const onlineDriversCount =
+    driversSummary?.onlineDuty ??
+    mergedDriversList.filter((p) => p.status === 'approved' && Boolean(p.isOnline)).length;
   const bigTruckBookingsCount = safeBookings.filter(isBigTruckBooking).length;
   const technicianBookingsList = safeBookings.filter(isTechnicianBooking);
   const technicianBookingsCount = technicianBookingsList.length;
@@ -803,7 +816,7 @@ export function CareAdminView({
     pendingBookings: pendingCount,
     acceptedBookings: acceptedCount,
     completedBookings: completedCount,
-    totalDrivers: mergedDriversList.length,
+    totalDrivers: totalDriversCount,
     pendingDrivers: pendingPartnersCount,
     approvedDrivers: approvedDriversCount,
     bigTruckBookings: bigTruckBookingsCount,
@@ -959,7 +972,40 @@ export function CareAdminView({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-28">
+      {isQuotaExceeded && (
+        <div
+          role="alert"
+          className="rounded-2xl border border-amber-400/70 bg-amber-950/90 text-amber-100 px-4 py-3 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
+            <div className="space-y-0.5 text-xs sm:text-sm">
+              <p className="font-extrabold text-amber-200">
+                {lang === 'te'
+                  ? 'రోజువారీ Firestore కోటా పరిమితి ముగిసింది — చివరి క్యాష్ డేటా చూపిస్తున్నాము'
+                  : 'Daily Firestore quota limit reached — showing last cached data'}
+              </p>
+              <p className="text-amber-100/90">
+                {lang === 'te'
+                  ? `మొత్తం: ${totalDriversCount} · పెండింగ్: ${pendingPartnersCount} · అప్రూవ్డ్: ${approvedDriversCount} · ఆన్‌లైన్: ${onlineDriversCount}. కోటా రీసెట్ అయ్యే వరకు Approve / Reject తాత్కాలికంగా నిలిపివేయబడ్డాయి.`
+                  : `Total: ${totalDriversCount} · Pending: ${pendingPartnersCount} · Approved: ${approvedDriversCount} · Online: ${onlineDriversCount}. Approve / Reject actions are paused until daily quota resets.`}
+              </p>
+            </div>
+          </div>
+          <a
+            href={buildQuotaWhatsAppFallbackUrl(
+              `Sspart Courier Admin Quota Alert: Total ${totalDriversCount}, Pending ${pendingPartnersCount}, Approved ${approvedDriversCount}, Online ${onlineDriversCount}`
+            )}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap"
+          >
+            <MessageCircle className="w-4 h-4" />
+            <span>{lang === 'te' ? 'WhatsApp 9491954341' : 'WhatsApp 9491954341'}</span>
+          </a>
+        </div>
+      )}
       <div className="sticky top-0 z-30 -mx-1 px-1 py-1.5 flex items-center justify-between gap-2 bg-[#160c06]/90 backdrop-blur-xs rounded-2xl border border-amber-500/25 shadow-sm">
         <button
           type="button"
@@ -1589,6 +1635,11 @@ export function CareAdminView({
             onBack={handleAdminStepBack}
           />
           <AdminCourierRatesPanel onNotify={onNotify} />
+          <AdminTestBookingsPurgeCard
+            lang={lang}
+            onNotify={onNotify}
+            onPurgeComplete={onRefreshData}
+          />
         </div>
       )}
 
@@ -1607,7 +1658,7 @@ export function CareAdminView({
       )}
 
       {!showCustomers && activeAdminTab === 'drivers' && (
-        <>
+        <div className="space-y-4 pb-28">
           <section aria-labelledby="partner-approvals-heading" className="bento-card p-5 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-start gap-3">
@@ -1616,7 +1667,7 @@ export function CareAdminView({
                 </div>
                 <div>
                   <h2 id="partner-approvals-heading" className="text-base font-bold text-slate-900">
-                    {lang === 'te' ? 'డ్రైవర్లు & కెప్టెన్లు' : 'Drivers & Captains'} ({mergedDriversList.length})
+                    {lang === 'te' ? 'డ్రైవర్లు & కెప్టెన్లు' : 'Drivers & Captains'} ({totalDriversCount})
                   </h2>
                   <p className="text-xs text-slate-600 mt-0.5">{t.carePartnerApprovalsSub}</p>
                 </div>
@@ -1677,7 +1728,7 @@ export function CareAdminView({
                   {lang === 'te' ? 'మొత్తం రిజిస్టర్ అయినవారు' : 'Total Registered'}
                 </p>
                 <p className="text-xl font-extrabold font-mono tabular-nums text-slate-900 mt-0.5">
-                  {mergedDriversList.length}
+                  {totalDriversCount}
                 </p>
               </div>
               <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5">
@@ -1709,7 +1760,7 @@ export function CareAdminView({
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  {id: 'all', labelEn: 'All Drivers', labelTe: 'అందరూ', count: mergedDriversList.length},
+                  {id: 'all', labelEn: 'All Drivers', labelTe: 'అందరూ', count: totalDriversCount},
                   {id: 'pending', labelEn: 'Pending', labelTe: 'పెండింగ్', count: pendingPartnersCount},
                   {id: 'approved', labelEn: 'Approved', labelTe: 'అప్రూవ్డ్', count: approvedDriversCount},
                   {
@@ -1759,8 +1810,9 @@ export function CareAdminView({
               <AdminDriversTable
                 drivers={filteredDriversList}
                 lang={lang}
+                isQuotaExceeded={isQuotaExceeded}
                 summaryCounts={{
-                  total: mergedDriversList.length,
+                  total: totalDriversCount,
                   pending: pendingPartnersCount,
                   approved: approvedDriversCount,
                   online: onlineDriversCount,
@@ -2096,8 +2148,9 @@ export function CareAdminView({
                           {p.status !== 'approved' && (
                             <button
                               type="button"
+                              disabled={isQuotaExceeded}
                               onClick={() => onUpdatePartnerStatus(p.uid, 'approved', '')}
-                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
                             >
                               <UserCheck className="w-3.5 h-3.5" />
                               <span>{t.careCourierApproveBtn}</span>
@@ -2106,11 +2159,12 @@ export function CareAdminView({
                           {p.status !== 'rejected' && (
                             <button
                               type="button"
+                              disabled={isQuotaExceeded}
                               onClick={() => {
                                 setRejectTarget(p);
                                 setRejectReason(p.rejectionReason ?? '');
                               }}
-                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
                             >
                               <XCircle className="w-3.5 h-3.5" />
                               <span>{t.careCourierRejectBtn}</span>
@@ -2130,7 +2184,7 @@ export function CareAdminView({
               </div>
             )}
           </section>
-        </>
+        </div>
       )}
 
       {!showCustomers && activeAdminTab === 'technicians' && (
@@ -3314,8 +3368,9 @@ export function CareAdminView({
                   {profile.status !== 'approved' && (
                     <button
                       type="button"
+                      disabled={isQuotaExceeded}
                       onClick={() => handleStatusAction('approved')}
-                      className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <UserCheck className="w-4 h-4" />
                       <span>{isTech ? t.careApproveTechBtn : t.careCourierApproveBtn}</span>
@@ -3324,8 +3379,9 @@ export function CareAdminView({
                   {profile.status !== 'rejected' && (
                     <button
                       type="button"
+                      disabled={isQuotaExceeded}
                       onClick={() => handleStatusAction('rejected')}
-                      className="min-h-[42px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[42px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <XCircle className="w-4 h-4" />
                       <span>{isTech ? t.careRejectTechBtn : t.careCourierRejectBtn}</span>
@@ -3439,6 +3495,7 @@ export function CareAdminView({
               </button>
               <button
                 type="button"
+                disabled={isQuotaExceeded}
                 onClick={() => {
                   const reason =
                     rejectReason.trim() ||
@@ -3447,7 +3504,7 @@ export function CareAdminView({
                   setRejectTarget(null);
                   setRejectReason('');
                 }}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <XCircle className="w-4 h-4" />
                 <span>{lang === 'te' ? 'రిజెక్ట్ కన్ఫర్మ్' : 'Confirm Reject'}</span>
@@ -3583,6 +3640,7 @@ export function CareAdminView({
                   }
                   vehicleNumber={verifierTarget.isTech ? undefined : liveProfile.bikeNumber}
                   docs={docItems}
+                  disabled={isQuotaExceeded}
                   onAdminUploadDoc={onAdminUploadCaptainDoc}
                   onApproveAll={(id) => {
                     if (verifierTarget.isTech) {

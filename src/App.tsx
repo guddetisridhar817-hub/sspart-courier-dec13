@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
-import {getCountFromServer, onSnapshot} from 'firebase/firestore';
+import {getCountFromServer} from 'firebase/firestore';
 import {
   Bike,
   CheckCircle2,
@@ -24,7 +24,7 @@ import {BrandLogo} from './components/BrandLogo';
 import {AdminRouteGate} from './components/AdminRouteGate';
 import {isCaptainDirectExitSearch} from './components/CaptainDirectControls';
 import {CareAdminView} from './components/CareAdminView';
-import {CourierModeChooserModal} from './components/CourierModeChooserModal';
+import {ChooseCourierTypeSheet} from './components/ChooseCourierTypeSheet';
 import {CustomerLoginModal} from './components/CustomerLoginModal';
 import {DraggableOnlineLogo} from './components/DraggableOnlineLogo';
 import {HomeView} from './components/HomeView';
@@ -159,6 +159,8 @@ import {
 import {
   CACHE_KEYS,
   CACHE_PREFIX,
+  clearCache,
+  clearCachePrefix,
   FIRESTORE_PAGE_LIMIT,
   getBookingStatusQueryValues,
   getDriverStatusQueryValues,
@@ -168,6 +170,15 @@ import {
   type BookingStatusFilter,
   type DriverStatusFilter,
 } from './utils/firestoreCache';
+import {
+  ADMIN_STATS_COLLECTION,
+  computeNextDriversSummary,
+  DRIVERS_SUMMARY_DOC_ID,
+  enqueuePendingSubmission,
+  isQuotaExceededError,
+  normalizeDriverStatusKey,
+  type DriversSummaryCounts,
+} from './utils/quotaGuard';
 import {
   disableDriverScreenLockOnLogout,
   enableDriverScreenKeepAwake,
@@ -393,6 +404,11 @@ export function App() {
   const [customersError, setCustomersError] = useState<string | null>(null);
   const [drivers, setDrivers] = useState<PartnerProfile[]>([]);
   const [driversError, setDriversError] = useState<string | null>(null);
+  const [driversSummary, setDriversSummary] = useState<DriversSummaryCounts | null>(() => {
+    const hit = readCache<DriversSummaryCounts>(CACHE_KEYS.driversSummary(), Number.MAX_SAFE_INTEGER);
+    return hit?.data ?? null;
+  });
+  const [isQuotaExceeded, setIsQuotaExceeded] = useState<boolean>(false);
   const [isAdminFirebaseVerified, setIsAdminFirebaseVerified] = useState<boolean>(() =>
     isVerifiedAdminFirebaseUser(auth.currentUser)
   );
@@ -701,7 +717,11 @@ export function App() {
         setLastAdminUpdatedMs(savedAt);
         fetchedKeysRef.current.add(cacheKey);
         firstBookingsLoadRef.current = false;
+        setIsQuotaExceeded(false);
       } catch (err) {
+        if (isQuotaExceededError(err)) {
+          setIsQuotaExceeded(true);
+        }
         console.error('Firestore bookings getDocs error (sspart_bookings):', err);
       } finally {
         inFlightFetchesRef.current.delete(cacheKey);
@@ -832,7 +852,11 @@ export function App() {
         const savedAt = writeCache(cacheKey, list);
         setLastAdminUpdatedMs(savedAt);
         fetchedKeysRef.current.add(cacheKey);
+        setIsQuotaExceeded(false);
       } catch (err) {
+        if (isQuotaExceededError(err)) {
+          setIsQuotaExceeded(true);
+        }
         console.error('Firestore partners getDocs error (sspart_partners):', err);
       } finally {
         inFlightFetchesRef.current.delete(cacheKey);
@@ -966,13 +990,64 @@ export function App() {
         const savedAt = writeCache(cacheKey, list);
         setLastAdminUpdatedMs(savedAt);
         fetchedKeysRef.current.add(cacheKey);
+        setIsQuotaExceeded(false);
       } catch (err) {
-        console.error('Firestore drivers getDocs error (drivers):', err);
-        setDriversError(
-          err instanceof Error && err.message
-            ? err.message
-            : 'Could not load drivers list.'
-        );
+        if (isQuotaExceededError(err)) {
+          setIsQuotaExceeded(true);
+          setDriversError(
+            lang === 'te'
+              ? 'Firestore రోజువారీ కోటా పూర్తయింది. క్యాష్ చేసిన చివరి డేటా చూపుతున్నాము.'
+              : 'Firestore daily quota reached. Showing last cached data.'
+          );
+        } else {
+          console.error('Firestore drivers getDocs error (drivers):', err);
+          setDriversError(
+            err instanceof Error && err.message
+              ? err.message
+              : 'Could not load drivers list.'
+          );
+        }
+      } finally {
+        inFlightFetchesRef.current.delete(cacheKey);
+      }
+    },
+    [lang]
+  );
+
+  // Read single pre-aggregated summary document adminStats/driversSummary (1 read!)
+  const fetchDriversSummary = useCallback(
+    async (forceRefresh = false) => {
+      const cacheKey = CACHE_KEYS.driversSummary();
+      if (inFlightFetchesRef.current.has(cacheKey)) return;
+      if (!forceRefresh) {
+        const hit = readCache<DriversSummaryCounts>(cacheKey);
+        if (hit) {
+          setDriversSummary(hit.data);
+          return;
+        }
+      }
+      inFlightFetchesRef.current.add(cacheKey);
+      try {
+        const snap = await getDoc(doc(db, ADMIN_STATS_COLLECTION, DRIVERS_SUMMARY_DOC_ID));
+        if (snap.exists()) {
+          const d = snap.data() as Partial<DriversSummaryCounts>;
+          const summary: DriversSummaryCounts = {
+            totalRegistered: Math.max(0, Number(d.totalRegistered) || 0),
+            pendingApproval: Math.max(0, Number(d.pendingApproval) || 0),
+            approved: Math.max(0, Number(d.approved) || 0),
+            rejected: Math.max(0, Number(d.rejected) || 0),
+            onlineDuty: Math.max(0, Number(d.onlineDuty) || 0),
+            updatedAtMs: Date.now(),
+          };
+          setDriversSummary(summary);
+          writeCache(cacheKey, summary);
+          setIsQuotaExceeded(false);
+        }
+      } catch (err) {
+        if (isQuotaExceededError(err)) {
+          setIsQuotaExceeded(true);
+        }
+        console.warn('Firestore driversSummary getDoc warning:', err);
       } finally {
         inFlightFetchesRef.current.delete(cacheKey);
       }
@@ -1039,18 +1114,27 @@ export function App() {
       setLastAdminUpdatedMs(savedAt);
       fetchedKeysRef.current.add(cacheKey);
     } catch (err) {
-      console.error('Firestore customers directory getDocs error:', err);
-      setCustomers([]);
-      setCustomersTotalCount(null);
-      setCustomersError(
-        err instanceof Error && err.message
-          ? err.message
-          : 'Could not load customer records.'
-      );
+      if (isQuotaExceededError(err)) {
+        setIsQuotaExceeded(true);
+        setCustomersError(
+          lang === 'te'
+            ? 'Firestore కోటా పూర్తయింది. క్యాష్ డేటా చూపుతున్నాము.'
+            : 'Firestore daily quota reached. Showing last cached data.'
+        );
+      } else {
+        console.error('Firestore customers directory getDocs error:', err);
+        setCustomers([]);
+        setCustomersTotalCount(null);
+        setCustomersError(
+          err instanceof Error && err.message
+            ? err.message
+            : 'Could not load customer records.'
+        );
+      }
     } finally {
       inFlightFetchesRef.current.delete(cacheKey);
     }
-  }, []);
+  }, [lang]);
 
   const fetchPartnerLiveDispatches = useCallback(
     async (forceRefresh = false) => {
@@ -1271,6 +1355,7 @@ export function App() {
           tasks.push(fetchLegacyBookings(true, adminBookingStatusFilter));
         }
         if (scope === 'all' || scope === 'drivers') {
+          tasks.push(fetchDriversSummary(true));
           tasks.push(fetchDrivers(true, adminDriverStatusFilter));
           tasks.push(fetchPartners(true, adminDriverStatusFilter));
           tasks.push(fetchTechnicians(true, adminDriverStatusFilter));
@@ -1291,6 +1376,7 @@ export function App() {
       fetchBookings,
       fetchCustomers,
       fetchDrivers,
+      fetchDriversSummary,
       fetchLegacyBookings,
       fetchPartners,
       fetchServiceCaptains,
@@ -1538,15 +1624,16 @@ export function App() {
     };
   }, [isDeliveryPortal, partnerSessionUid, partnerSessionStatus, partnerSessionIsOnline]);
 
-  // Load Admin Panel collections ONLY when verified Admin Panel is open
-  // Uses live onSnapshot listeners for Registered Drivers (drivers + sspart_partners)
-  // so newly registered captains and live duty status changes appear automatically.
+  // Load Admin Panel collections ONLY when verified Admin Panel is open.
+  // Uses one-time cached getDocs queries (limit 20, 3-minute TTL) plus a single
+  // adminStats/driversSummary summary doc to avoid Firestore free-tier quota exhaustion.
   useEffect(() => {
     if (!isCareAuthenticated || view !== 'admin' || !isAdminFirebaseVerified) {
       setCustomersError(null);
       setDriversError(null);
       return;
     }
+    void fetchDriversSummary(false);
     void fetchBookings(false, adminBookingStatusFilter);
     void fetchLegacyBookings(false, adminBookingStatusFilter);
     void fetchDrivers(false, adminDriverStatusFilter);
@@ -1554,80 +1641,13 @@ export function App() {
     void fetchTechnicians(false, adminDriverStatusFilter);
     void fetchServiceCaptains(false, adminDriverStatusFilter);
     void fetchCustomers(false);
-
-    const ADMIN_LIVE_DRIVERS_LIMIT = 100;
-    const qDriversLive =
-      adminDriverStatusFilter === 'all'
-        ? query(
-            collection(db, DRIVERS_COLLECTION),
-            orderBy('createdAt', 'desc'),
-            limit(ADMIN_LIVE_DRIVERS_LIMIT)
-          )
-        : query(
-            collection(db, DRIVERS_COLLECTION),
-            where('status', 'in', getDriverStatusQueryValues(adminDriverStatusFilter)),
-            limit(ADMIN_LIVE_DRIVERS_LIMIT)
-          );
-
-    const unsubscribeDrivers = onSnapshot(
-      qDriversLive,
-      (snap) => {
-        const list = snap.docs
-          .map((d) => mapDriverDoc(d))
-          .filter((p): p is PartnerProfile => Boolean(p))
-          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
-        setDriversError(null);
-        setDrivers(list);
-        const savedAt = writeCache(CACHE_KEYS.drivers(adminDriverStatusFilter), list);
-        setLastAdminUpdatedMs(savedAt);
-        fetchedKeysRef.current.add(CACHE_KEYS.drivers(adminDriverStatusFilter));
-      },
-      (err) => {
-        console.error('Firestore drivers onSnapshot error:', err);
-        setDriversError(
-          err instanceof Error && err.message
-            ? err.message
-            : 'Could not sync live drivers list.'
-        );
-      }
-    );
-
-    const statuses =
-      adminDriverStatusFilter === 'all'
-        ? VALID_PARTNER_STATUSES
-        : getDriverStatusQueryValues(adminDriverStatusFilter);
-    const qPartnersLive = query(
-      collection(db, SSPART_PARTNERS_COLLECTION),
-      where('status', 'in', statuses),
-      limit(ADMIN_LIVE_DRIVERS_LIMIT)
-    );
-
-    const unsubscribePartners = onSnapshot(
-      qPartnersLive,
-      (snap) => {
-        const list = snap.docs
-          .map((d) => mapPartnerDoc(d, 'partner'))
-          .filter((p): p is PartnerProfile => Boolean(p));
-        setPartners(list);
-        const savedAt = writeCache(CACHE_KEYS.partners(adminDriverStatusFilter), list);
-        setLastAdminUpdatedMs(savedAt);
-        fetchedKeysRef.current.add(CACHE_KEYS.partners(adminDriverStatusFilter));
-      },
-      (err) => {
-        console.error('Firestore sspart_partners onSnapshot error:', err);
-      }
-    );
-
-    return () => {
-      unsubscribeDrivers();
-      unsubscribePartners();
-    };
   }, [
     isCareAuthenticated,
     isAdminFirebaseVerified,
     view,
     adminBookingStatusFilter,
     adminDriverStatusFilter,
+    fetchDriversSummary,
     fetchBookings,
     fetchLegacyBookings,
     fetchDrivers,
@@ -2462,6 +2482,29 @@ export function App() {
       playSoundEffect('success');
       showToast(t.bookingSuccessToast);
     } catch (err) {
+      if (isQuotaExceededError(err)) {
+        setIsQuotaExceeded(true);
+        enqueuePendingSubmission({
+          kind: 'customer_booking',
+          phone: payload.phone,
+          summary: `Booking: ${payload.serviceEn} | ${payload.pickupLocality || payload.address || ''}`,
+          payload: {
+            serviceId: payload.serviceId,
+            serviceEn: payload.serviceEn,
+            customer: payload.customer,
+            phone: payload.phone,
+            address: payload.address,
+            timeSlot: payload.timeSlot,
+            notes: payload.notes || '',
+          },
+        });
+        showToast(
+          lang === 'te'
+            ? 'మీ బుకింగ్ వివరాలు సేఫ్‌గా సేవ్ చేయబడ్డాయి. డేటాబేస్ రీసెట్ అయిన తర్వాత ఆటోమేటిక్‌గా సింక్ అవుతాయి లేదా 9491954341 కి WhatsApp చేయండి.'
+            : 'Booking saved locally in pending queue and will sync automatically when database resets (or WhatsApp 9491954341).'
+        );
+        return;
+      }
       console.error('Customer booking submit Firestore error:', err);
       handleFirestoreError(err, OperationType.CREATE, BOOKINGS_COLLECTION);
     } finally {
@@ -3728,6 +3771,30 @@ export function App() {
       );
       return {ok: true, partner: created};
     } catch (err) {
+      if (isQuotaExceededError(err)) {
+        setIsQuotaExceeded(true);
+        enqueuePendingSubmission({
+          kind: 'driver_registration',
+          phone: payload.phone,
+          summary: `Driver Reg: ${payload.name} (${payload.specialty || payload.serviceScope || 'Captain'}) - ${payload.area}`,
+          payload: {
+            name: payload.name,
+            phone: payload.phone,
+            area: payload.area,
+            bikeNumber: payload.bikeNumber,
+            houseAddress: payload.houseAddress,
+            specialty: payload.specialty || '',
+            email: payload.email || '',
+            truckSize: payload.truckSize || '',
+          },
+        });
+        const savedMsg =
+          lang === 'te'
+            ? 'మీ డ్రైవర్ రిజిస్ట్రేషన్ వివరాలు సేఫ్‌గా సేవ్ చేయబడ్డాయి! కోటా రీసెట్ అయ్యాక ఆటోమేటిక్‌గా సింక్ అవుతాయి. తక్షణ సాయం కోసం 9491954341 కి WhatsApp చేయండి.'
+            : 'Your registration details are saved locally and will sync automatically once the database quota resets. For urgent approval, WhatsApp 9491954341.';
+        showToast(savedMsg);
+        return {ok: false, error: savedMsg};
+      }
       console.error('Partner registration Firestore error:', err);
       const msg = err instanceof Error ? err.message : t.partnerAcceptGenericErrorToast;
       return {ok: false, error: msg};
@@ -4673,25 +4740,111 @@ export function App() {
     const partnerDocId = partnerTarget?.docId || driverTarget?.docId;
     const driverDocId = driverTarget?.driverDocId || partnerTarget?.driverDocId;
 
-    if (driverDocId) {
-      await updateDoc(doc(db, DRIVERS_COLLECTION, driverDocId), {
-        status: titleStatus,
-        updatedAt: serverTimestamp(),
-      });
-    }
-    if (partnerDocId) {
-      try {
-        await updateDoc(doc(db, SSPART_PARTNERS_COLLECTION, partnerDocId), {
+    const prevStatusNormalized = normalizeDriverStatusKey(
+      driverTarget?.status ?? partnerTarget?.status ?? 'pending'
+    );
+    const wasOnline = Boolean(partnerTarget?.isOnline ?? driverTarget?.isOnline);
+    const willBeOnline = status === 'approved' ? wasOnline : false;
+    const summaryRef = doc(db, ADMIN_STATS_COLLECTION, DRIVERS_SUMMARY_DOC_ID);
+    let updatedSummary: DriversSummaryCounts | null = null;
+
+    try {
+      await runTransaction(db, async (tx) => {
+        const summarySnap = await tx.get(summaryRef);
+        const driverRef = driverDocId ? doc(db, DRIVERS_COLLECTION, driverDocId) : null;
+        const partnerRef = partnerDocId ? doc(db, SSPART_PARTNERS_COLLECTION, partnerDocId) : null;
+
+        let txPrevStatus = prevStatusNormalized;
+        let txWasOnline = wasOnline;
+        if (driverRef) {
+          const dSnap = await tx.get(driverRef);
+          if (dSnap.exists()) {
+            txPrevStatus = normalizeDriverStatusKey(String(dSnap.data().status ?? 'pending'));
+          }
+        }
+        if (partnerRef) {
+          const pSnap = await tx.get(partnerRef);
+          if (pSnap.exists()) {
+            txWasOnline = Boolean(pSnap.data().isOnline);
+            if (!driverRef) {
+              txPrevStatus = normalizeDriverStatusKey(String(pSnap.data().status ?? 'pending'));
+            }
+          }
+        }
+
+        if (driverRef) {
+          tx.update(driverRef, {
+            status: titleStatus,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        if (partnerRef) {
+          tx.update(partnerRef, {
+            status,
+            rejectionReason: cleanReason,
+            ...(status !== 'approved' ? {isOnline: false} : {}),
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        const baseSummary: DriversSummaryCounts = summarySnap.exists()
+          ? {
+              totalRegistered: Math.max(0, Number(summarySnap.data().totalRegistered) || 0),
+              pendingApproval: Math.max(0, Number(summarySnap.data().pendingApproval) || 0),
+              approved: Math.max(0, Number(summarySnap.data().approved) || 0),
+              rejected: Math.max(0, Number(summarySnap.data().rejected) || 0),
+              onlineDuty: Math.max(0, Number(summarySnap.data().onlineDuty) || 0),
+            }
+          : driversSummary ?? {
+              totalRegistered: Math.max(drivers.length, partners.length),
+              pendingApproval: partners.filter((p) => p.status === 'pending').length,
+              approved: partners.filter((p) => p.status === 'approved').length,
+              rejected: partners.filter((p) => p.status === 'rejected').length,
+              onlineDuty: partners.filter((p) => p.status === 'approved' && p.isOnline).length,
+            };
+
+        updatedSummary = computeNextDriversSummary(
+          baseSummary,
+          txPrevStatus,
           status,
-          rejectionReason: cleanReason,
-          ...(status !== 'approved' ? {isOnline: false} : {}),
+          txWasOnline,
+          status === 'approved' ? txWasOnline : willBeOnline
+        );
+
+        tx.set(summaryRef, {
+          totalRegistered: updatedSummary.totalRegistered,
+          pendingApproval: updatedSummary.pendingApproval,
+          approved: updatedSummary.approved,
+          rejected: updatedSummary.rejected,
+          onlineDuty: updatedSummary.onlineDuty,
           updatedAt: serverTimestamp(),
         });
-      } catch (err) {
-        console.error('Partner approval status Firestore error:', err);
-        if (!driverDocId) throw err;
+      });
+
+      setIsQuotaExceeded(false);
+    } catch (err) {
+      if (isQuotaExceededError(err)) {
+        setIsQuotaExceeded(true);
+        showToast(
+          lang === 'te'
+            ? 'Firestore కోటా పూర్తయింది. Approve/Reject తాత్కాలికంగా నిలిపివేయబడింది.'
+            : 'Firestore quota reached. Approve/Reject is temporarily paused.'
+        );
+        return;
       }
+      console.error('Atomic driver status transaction error:', err);
+      throw err;
     }
+
+    // Clear cached lists + summary so subsequent tab reads stay consistent
+    clearCachePrefix(CACHE_PREFIX.drivers);
+    clearCachePrefix(CACHE_PREFIX.partners);
+    clearCache(CACHE_KEYS.driversSummary());
+    if (updatedSummary) {
+      setDriversSummary(updatedSummary);
+      writeCache(CACHE_KEYS.driversSummary(), updatedSummary);
+    }
+
     const patchDrivers = (prev: PartnerProfile[]) =>
       prev.map((d) =>
         d.driverDocId === driverDocId || d.uid === uid
@@ -4711,8 +4864,6 @@ export function App() {
       );
     setDrivers(patchDrivers);
     setPartners(patchPartners);
-    updateCachePrefix<PartnerProfile[]>(CACHE_PREFIX.drivers, patchDrivers);
-    updateCachePrefix<PartnerProfile[]>(CACHE_PREFIX.partners, patchPartners);
     showToast(t.partnerStatusUpdatedToast);
   };
 
@@ -5257,7 +5408,7 @@ export function App() {
 
       <main
         className={`flex-1 max-w-6xl w-full min-w-0 overflow-x-clip box-border mx-auto px-3.5 sm:px-6 py-4 sm:py-7 ${
-          isDeliveryPortal ? 'pb-12' : 'pb-24 lg:pb-12'
+          isDeliveryPortal ? 'pb-28' : 'pb-28 lg:pb-12'
         }`}
       >
         <div key={isDeliveryPortal ? 'partner' : view} className="view-stage-enter w-full max-w-full min-w-0 overflow-x-clip box-border">
@@ -5318,7 +5469,6 @@ export function App() {
                 onNotify={showToast}
                 onOpenMyBookings={() => setView('my-bookings')}
                 onOpenLogin={() => setView('login')}
-                onOpenCaptain={() => setShowPartnerPortalChooser(true)}
                 defaultName={userProfile.name}
                 onSubmitAutoDelivery={handleAutoDeliveryBooking}
                 onSubmitDirectBikeRide={handleDirectBikeRideBooking}
@@ -5437,6 +5587,8 @@ export function App() {
                     partners={partners}
                     drivers={drivers}
                     driversError={driversError}
+                    driversSummary={driversSummary}
+                    isQuotaExceeded={isQuotaExceeded}
                     technicians={technicians}
                     serviceCaptains={serviceCaptains}
                     customers={customers}
@@ -5508,23 +5660,13 @@ export function App() {
               </a>
             )}
             {!isDeliveryPortal && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setShowPartnerPortalChooser(true)}
-                  className="font-bold text-[#fde047] hover:text-white hover:underline inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Bike className="w-3.5 h-3.5" />
-                  <span>{lang === 'te' ? 'సర్వీస్ కెప్టెన్' : 'Service Captain'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowAppInfoRates(true)}
-                  className="font-semibold text-emerald-50 hover:text-[#f6c41c] hover:underline cursor-pointer"
-                >
-                  App Info &amp; Rates
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => setShowAppInfoRates(true)}
+                className="font-semibold text-emerald-50 hover:text-[#f6c41c] hover:underline cursor-pointer"
+              >
+                App Info &amp; Rates
+              </button>
             )}
           </div>
         </div>
@@ -5534,7 +5676,7 @@ export function App() {
       {!isDeliveryPortal && (
         <nav
           aria-label="Mobile bottom navigation"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 glass-bottom-nav bg-white/95 px-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] pt-1.5 grid grid-cols-5 items-end gap-1 w-full max-w-[100vw] box-border overflow-x-clip"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 glass-bottom-nav bg-white/95 px-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] pt-1.5 grid grid-cols-4 items-end gap-1 w-full max-w-[100vw] box-border overflow-x-clip"
         >
           <button
             key="home"
@@ -5579,20 +5721,6 @@ export function App() {
           >
             <Wrench className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={view === 'technicians' ? 2.4 : 2} />
             <span className="w-full truncate text-center">{lang === 'te' ? 'టెక్' : 'Tech'}</span>
-          </button>
-
-          <button
-            key="captain"
-            type="button"
-            onClick={() => setShowPartnerPortalChooser(true)}
-            className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
-              showPartnerPortalChooser
-                ? 'bg-[#e6f5ea] text-[#0d5c2d]'
-                : 'text-[#0f2447]/80 hover:bg-emerald-50 hover:text-[#0d5c2d]'
-            }`}
-          >
-            <Bike className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={2.3} />
-            <span className="w-full truncate text-center">{lang === 'te' ? 'కెప్టెన్' : 'Captain'}</span>
           </button>
 
           <button
@@ -5701,19 +5829,19 @@ export function App() {
             }}
           />
 
-          <CourierModeChooserModal
+          <ChooseCourierTypeSheet
             isOpen={showCourierModeChooser}
             lang={lang}
             onClose={() => setShowCourierModeChooser(false)}
-            onSelectInstant={() => {
+            onSelect={(mode) => {
               setShowCourierModeChooser(false);
-              setShowInstantCourierModal(true);
-            }}
-            onSelectSameDay={() => {
-              setShowCourierModeChooser(false);
-              setSpotCourierInitialRoute(null);
-              setSpotCourierInitialMode('SameDayDelivery');
-              setShowSpotCourierModal(true);
+              if (mode === 'instant') {
+                setShowInstantCourierModal(true);
+              } else {
+                setSpotCourierInitialRoute(null);
+                setSpotCourierInitialMode('SameDayDelivery');
+                setShowSpotCourierModal(true);
+              }
             }}
           />
 

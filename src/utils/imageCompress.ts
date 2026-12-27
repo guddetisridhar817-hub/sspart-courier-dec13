@@ -34,11 +34,13 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
+export const MAX_KYC_JPEG_BYTES = 300 * 1024; // 300 KB binary JPEG cap
+
 export async function compressDocumentImage(
   file: File,
-  maxDimension = 760,
-  quality = 0.6,
-  maxDataUrlLength = 340000
+  maxDimension = 1024,
+  quality = 0.72,
+  maxDataUrlLength = 280000
 ): Promise<string> {
   if (!file.type.startsWith('image/')) {
     throw new Error('Please upload an image file (JPG, PNG, or WebP).');
@@ -134,14 +136,14 @@ export async function prepareKycDocument(
     }
     const buffer = await file.arrayBuffer();
     const blob = new Blob([buffer], {type: 'application/pdf'});
-    const dataUrl = await readFileAsDataUrl(file);
     return {
       blob,
       contentType: 'application/pdf',
       extension: 'pdf',
       fileName: file.name,
       isPdf: true,
-      fallbackDataUrl: dataUrl.length <= maxPdfFallback ? dataUrl : null,
+      // Never embed raw base64 documents directly inside Firestore documents
+      fallbackDataUrl: null,
     };
   }
 
@@ -153,20 +155,45 @@ export async function prepareKycDocument(
     );
   }
 
-  const compressedDataUrl = await compressDocumentImage(
+  // Re-compress iteratively until the resulting JPEG Blob is strictly under 300 KB
+  let workingMaxDim = options?.maxDimension ?? 960;
+  let workingQuality = options?.quality ?? 0.68;
+  let workingMaxLen = Math.min(options?.maxDataUrlLength ?? 280000, 390000);
+  let compressedDataUrl = await compressDocumentImage(
     file,
-    options?.maxDimension ?? 760,
-    options?.quality ?? 0.6,
-    maxDataUrlLength
+    workingMaxDim,
+    workingQuality,
+    workingMaxLen
   );
-  const blob = dataUrlToBlob(compressedDataUrl, 'image/jpeg');
+  let blob = dataUrlToBlob(compressedDataUrl, 'image/jpeg');
+
+  let attempts = 0;
+  while (blob.size > MAX_KYC_JPEG_BYTES && attempts < 3) {
+    attempts += 1;
+    workingMaxDim = Math.max(480, Math.round(workingMaxDim * 0.78));
+    workingQuality = Math.max(0.35, workingQuality - 0.14);
+    workingMaxLen = Math.max(120000, Math.round(workingMaxLen * 0.72));
+    compressedDataUrl = await compressDocumentImage(
+      file,
+      workingMaxDim,
+      workingQuality,
+      workingMaxLen
+    );
+    blob = dataUrlToBlob(compressedDataUrl, 'image/jpeg');
+  }
+
+  if (blob.size > MAX_KYC_JPEG_BYTES) {
+    throw new Error('Compressed JPEG is still over 300 KB. Please choose a clearer, smaller photo.');
+  }
+
   return {
     blob,
     contentType: 'image/jpeg',
     extension: 'jpg',
     fileName: file.name,
     isPdf: false,
-    fallbackDataUrl: compressedDataUrl,
+    // Never embed raw base64 strings directly inside Firestore documents
+    fallbackDataUrl: null,
   };
 }
 

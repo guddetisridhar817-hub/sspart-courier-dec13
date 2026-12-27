@@ -85,7 +85,7 @@ service cloud.firestore {
 
     match /bookings/{bookingId} {
       allow get: if isValidId(bookingId);
-      allow list: if resource.data.status in ['pending', 'available', 'searching_rider', 'accepted', 'picked_up', 'out_for_delivery', 'delivered', 'completed', 'cancelled'];
+      allow list: if isAdmin() || resource.data.status in ['pending', 'available', 'searching_rider', 'accepted', 'picked_up', 'out_for_delivery', 'delivered', 'completed', 'cancelled'];
       allow create: if isValidId(bookingId) &&
         request.resource.data.status in ['pending', 'available', 'searching_rider'] &&
         !('acceptedByUid' in request.resource.data) &&
@@ -97,7 +97,7 @@ service cloud.firestore {
 
     match /sspart_bookings/{bookingId} {
       allow get: if isValidId(bookingId);
-      allow list: if resource.data.status in ['pending', 'available', 'searching_rider', 'accepted', 'picked_up', 'out_for_delivery', 'delivered', 'completed', 'cancelled'];
+      allow list: if isAdmin() || resource.data.status in ['pending', 'available', 'searching_rider', 'accepted', 'picked_up', 'out_for_delivery', 'delivered', 'completed', 'cancelled'];
       allow create: if isValidId(bookingId) &&
         request.resource.data.ownerUid is string &&
         request.resource.data.ownerUid.matches('^cust_[a-zA-Z0-9_\\-]+$') &&
@@ -113,7 +113,7 @@ service cloud.firestore {
 
     match /sspart_courier_dispatch/{dispatchId} {
       allow get: if isValidId(dispatchId);
-      allow list: if resource.data.status in ['pending', 'available', 'searching_rider', 'accepted', 'picked_up', 'out_for_delivery', 'delivered', 'completed', 'cancelled'];
+      allow list: if isAdmin() || resource.data.status in ['pending', 'available', 'searching_rider', 'accepted', 'picked_up', 'out_for_delivery', 'delivered', 'completed', 'cancelled'];
       allow create: if isValidId(dispatchId) &&
         request.resource.data.ownerUid is string &&
         request.resource.data.ownerUid.matches('^cust_[a-zA-Z0-9_\\-]+$') &&
@@ -755,6 +755,82 @@ service cloud.firestore {
         (!('insurance' in request.resource.data.vehicleDocsStatus) || request.resource.data.vehicleDocsStatus.insurance in ['Pending', 'Approved', 'Rejected']) &&
         (!('fitness' in request.resource.data.vehicleDocsStatus) || request.resource.data.vehicleDocsStatus.fitness in ['Pending', 'Approved', 'Rejected']);
       allow delete: if isValidId(driverId) && isAdmin();
+    }
+
+    function isValidBillPaymentCreate(data, requestId) {
+      return requestId.matches('^bpr_[a-zA-Z0-9_\\-]+$') &&
+        data.keys().hasAll([
+          'requestId', 'ownerUid', 'category', 'provider', 'accountNumber',
+          'amount', 'customerPhone', 'paymentMethod', 'upiId', 'status',
+          'createdAtLabel', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'requestId', 'ownerUid', 'category', 'provider', 'accountNumber',
+          'rechargeType', 'amount', 'customerName', 'customerPhone',
+          'paymentMethod', 'upiId', 'upiTxnRef', 'status',
+          'createdAtLabel', 'createdAt', 'updatedAt'
+        ]) &&
+        data.requestId == requestId &&
+        data.requestId.size() >= 6 && data.requestId.size() <= 64 &&
+        data.ownerUid is string &&
+        data.ownerUid.matches('^cust_[a-zA-Z0-9_\\-]+$') &&
+        data.ownerUid.size() >= 6 && data.ownerUid.size() <= 128 &&
+        data.category in ['mobile_recharge', 'dth_recharge', 'electricity_bill', 'water_bill'] &&
+        data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 80 &&
+        data.accountNumber is string && data.accountNumber.size() >= 4 && data.accountNumber.size() <= 40 &&
+        (!('rechargeType' in data) || data.rechargeType in ['prepaid', 'postpaid']) &&
+        data.amount is number && data.amount >= 1 && data.amount <= 100000 &&
+        (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 100)) &&
+        data.customerPhone is string && data.customerPhone.matches('^[0-9]{10,15}$') &&
+        data.paymentMethod in ['upi', 'support_assisted'] &&
+        data.upiId is string && data.upiId == '9491954341@axl' &&
+        (!('upiTxnRef' in data) || (data.upiTxnRef is string && data.upiTxnRef.matches('^[0-9]{12}$|^[A-Za-z0-9]{8,22}$'))) &&
+        data.status == 'pending' &&
+        data.createdAtLabel is string && data.createdAtLabel.size() >= 1 && data.createdAtLabel.size() <= 60 &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
+    match /bill_payment_requests/{requestId} {
+      allow get: if isValidId(requestId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(requestId) && isValidBillPaymentCreate(request.resource.data, requestId);
+      allow update: if isValidId(requestId) && isAdmin() &&
+        request.resource.data.requestId == resource.data.requestId &&
+        request.resource.data.ownerUid == resource.data.ownerUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'upiTxnRef', 'updatedAt']) &&
+        request.resource.data.status in ['pending', 'processing', 'completed', 'failed', 'cancelled'] &&
+        (!('upiTxnRef' in request.resource.data) || (request.resource.data.upiTxnRef is string && request.resource.data.upiTxnRef.matches('^[0-9]{12}$|^[A-Za-z0-9]{8,22}$')));
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    function isValidDriversSummary(data) {
+      return data.keys().hasAll([
+          'totalRegistered', 'pendingApproval', 'approved',
+          'rejected', 'onlineDuty', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'totalRegistered', 'pendingApproval', 'approved',
+          'rejected', 'onlineDuty', 'updatedAt'
+        ]) &&
+        data.totalRegistered is int && data.totalRegistered >= 0 && data.totalRegistered <= 10000000 &&
+        data.pendingApproval is int && data.pendingApproval >= 0 && data.pendingApproval <= 10000000 &&
+        data.approved is int && data.approved >= 0 && data.approved <= 10000000 &&
+        data.rejected is int && data.rejected >= 0 && data.rejected <= 10000000 &&
+        data.onlineDuty is int && data.onlineDuty >= 0 && data.onlineDuty <= 10000000 &&
+        data.updatedAt == request.time;
+    }
+
+    match /adminStats/{statId} {
+      allow get: if isValidId(statId) && statId == 'driversSummary' && isAdmin();
+      allow list: if false;
+      allow create, update: if isValidId(statId) &&
+        statId == 'driversSummary' &&
+        isAdmin() &&
+        isValidDriversSummary(request.resource.data);
+      allow delete: if false;
     }
   }
 }

@@ -1486,6 +1486,139 @@
         "passwordHash",
         "updatedAt"
       ]
+    },
+    "BillPaymentRequest": {
+      "title": "BillPaymentRequest",
+      "description": "Customer Mobile Recharge, DTH Recharge, Electricity Bill, or Water Bill payment request submitted from the S Spot Services Home Screen.",
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "description": "Document identifier matching bill_payment_requests.",
+          "minLength": 6,
+          "maxLength": 64,
+          "pattern": "^bpr_[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Device client identifier (cust_<id>) for the customer submitting the request.",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^cust_[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "description": "Selected recharge or utility bill service category.",
+          "enum": ["mobile_recharge", "dth_recharge", "electricity_bill", "water_bill"],
+          "maxLength": 24
+        },
+        "provider": {
+          "type": "string",
+          "description": "Telecom operator, DTH provider, electricity board, or water board.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "accountNumber": {
+          "type": "string",
+          "description": "Mobile number, DTH Subscriber/VC ID, Electricity USC No., or Water CAN No.",
+          "minLength": 4,
+          "maxLength": 40
+        },
+        "rechargeType": {
+          "type": "string",
+          "description": "Optional prepaid or postpaid selection for mobile recharge.",
+          "enum": ["prepaid", "postpaid"]
+        },
+        "amount": {
+          "type": "number",
+          "description": "Requested recharge or bill payment amount in INR (1 to 100000)."
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Optional customer name for the receipt.",
+          "maxLength": 100
+        },
+        "customerPhone": {
+          "type": "string",
+          "description": "10-digit customer contact phone number.",
+          "minLength": 10,
+          "maxLength": 15,
+          "pattern": "^[0-9]{10,15}$"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "description": "Selected payment mode (UPI or support-assisted).",
+          "enum": ["upi", "support_assisted"]
+        },
+        "upiId": {
+          "type": "string",
+          "description": "Official S Spot UPI ID shown for payment.",
+          "maxLength": 80
+        },
+        "upiTxnRef": {
+          "type": "string",
+          "description": "Optional UPI UTR or transaction reference number.",
+          "maxLength": 32,
+          "pattern": "^([0-9]{12}|[A-Za-z0-9]{8,22})$"
+        },
+        "status": {
+          "type": "string",
+          "description": "Request processing status.",
+          "enum": ["pending", "processing", "completed", "failed", "cancelled"]
+        },
+        "createdAtLabel": {
+          "type": "string",
+          "description": "Localized display timestamp string.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when request was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when request was last updated."
+        }
+      },
+      "required": [
+        "requestId",
+        "ownerUid",
+        "category",
+        "provider",
+        "accountNumber",
+        "amount",
+        "customerPhone",
+        "paymentMethod",
+        "upiId",
+        "status",
+        "createdAtLabel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminDriversSummary": {
+      "title": "AdminDriversSummary",
+      "description": "Pre-aggregated single summary document stored at /adminStats/driversSummary to avoid scanning the entire drivers collection.",
+      "type": "object",
+      "properties": {
+        "totalRegistered": { "type": "integer", "description": "Total registered drivers count." },
+        "pendingApproval": { "type": "integer", "description": "Drivers awaiting admin approval." },
+        "approved": { "type": "integer", "description": "Approved drivers count." },
+        "rejected": { "type": "integer", "description": "Rejected drivers count." },
+        "onlineDuty": { "type": "integer", "description": "Currently online approved drivers count." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of latest atomic summary update." }
+      },
+      "required": [
+        "totalRegistered",
+        "pendingApproval",
+        "approved",
+        "rejected",
+        "onlineDuty",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1562,6 +1695,18 @@
         "description": "Atomic sequential ID counter (e.g. DRV-1001, DRV-1002) with no PII."
       },
       "description": "Atomic non-PII counters for auto-generating unique sequential driver IDs."
+    },
+    "/bill_payment_requests/{requestId}": {
+      "schema": {
+        "$ref": "#/entities/BillPaymentRequest"
+      },
+      "description": "Customer Mobile Recharge, DTH Recharge, Electricity Bill, and Water Bill payment requests submitted directly from the Home Screen."
+    },
+    "/adminStats/{statId}": {
+      "schema": {
+        "$ref": "#/entities/AdminDriversSummary"
+      },
+      "description": "Pre-aggregated admin summary documents (driversSummary) updated atomically via runTransaction to eliminate full collection scans."
     }
   }
 }

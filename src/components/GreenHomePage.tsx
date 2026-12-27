@@ -1,6 +1,5 @@
 import React, {useState} from 'react';
 import {
-  Bike,
   CheckCircle2,
   ClipboardList,
   Clock,
@@ -13,7 +12,7 @@ import {
 } from 'lucide-react';
 import {BRAND_LOGO_URL} from '../constants';
 
-export type AppTab = 'home' | 'parcel' | 'tech' | 'captain' | 'orders';
+export type AppTab = 'home' | 'parcel' | 'tech' | 'orders';
 
 interface GreenHomePageProps {
   lang?: 'en' | 'te';
@@ -40,7 +39,6 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
     {id: 'home', label: lang === 'te' ? 'హోమ్' : 'Home', icon: Home},
     {id: 'parcel', label: lang === 'te' ? 'పార్సెల్ డెలివరీ' : 'Parcel Delivery', icon: Package},
     {id: 'tech', label: lang === 'te' ? 'టెక్' : 'Tech', icon: Wrench},
-    {id: 'captain', label: lang === 'te' ? 'కెప్టెన్' : 'Captain', icon: Bike},
     {id: 'orders', label: lang === 'te' ? 'ఆర్డర్లు' : 'Orders', icon: ClipboardList},
   ];
 
@@ -118,8 +116,8 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
 
             <p className="text-sm sm:text-base font-medium text-[#16324f] leading-relaxed max-w-xl">
               {lang === 'te'
-                ? 'హైదరాబాద్ అంతటా వేగవంతమైన పాయింట్-టు-పాయింట్ కొరియర్ & స్పాట్ పార్సల్ డెలివరీ, మరియు మీ ఇంటి వద్దే వెరిఫైడ్ హోమ్ టెక్నీషియన్ సేవలు — స్పష్టమైన ధరలతో.'
-                : 'Rapid point-to-point courier and spot parcel delivery across Hyderabad, followed by verified home technician services at your doorstep with upfront, transparent pricing.'}
+                ? 'హైదరాబాద్ అంతటా వేగవంతమైన పాయింట్-టు-పాయింట్ & స్పాట్ పార్సల్ డెలివరీ, మరియు మీ ఇంటి వద్దే వెరిఫైడ్ హోమ్ టెక్నీషియన్ సేవలు — స్పష్టమైన ధరలతో.'
+                : 'Rapid point-to-point and spot parcel delivery across Hyderabad, followed by verified home technician services at your doorstep with upfront, transparent pricing.'}
             </p>
           </div>
 
@@ -127,15 +125,12 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
           <div className="space-y-2.5 pt-0.5">
             <div className="flex items-start gap-2.5 text-sm font-bold text-[#0f2447]">
               <MapPin className="w-5 h-5 text-[#0b6e30] shrink-0 mt-0.5" strokeWidth={2.4} />
-              <div className="space-y-1.5 min-w-0">
+              <div className="space-y-1 min-w-0">
                 <p className="leading-snug">
                   {lang === 'te'
-                    ? 'హైదరాబాద్ · సేమ్-డే కొరియర్ & స్పాట్ డెలివరీ'
-                    : 'Hyderabad · Same-Day Courier & Spot Delivery'}
+                    ? 'హైదరాబాద్ · సేమ్-డే & స్పాట్ డెలివరీ'
+                    : 'Hyderabad · Same-Day & Spot Delivery'}
                 </p>
-                <span className="inline-block rounded-full bg-[#0d5c2d] px-3.5 py-1 text-xs sm:text-sm font-mono font-extrabold tabular-nums text-white shadow-xs">
-                  {lang === 'te' ? '₹30 / 3 కి.మీ + ₹8/కి.మీ' : '₹30 / 3 km + ₹8/km'}
-                </span>
               </div>
             </div>
 
@@ -207,7 +202,7 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
 
       <nav
         aria-label="Primary navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 items-center gap-1 border-t border-emerald-900/15 bg-white/95 backdrop-blur-md px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgba(13,92,45,0.28)]"
+        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-4 items-center gap-1 border-t border-emerald-900/15 bg-white/95 backdrop-blur-md px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgba(13,92,45,0.28)]"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
