@@ -382,7 +382,7 @@ export function AdminDriversTable({
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-amber-900/50">
+      <div className="w-full max-w-full overflow-x-auto overscroll-x-contain touch-pan-x touch-pan-y rounded-xl border border-amber-900/50">
         <table className="w-full text-xs sm:text-sm text-left border-collapse whitespace-nowrap">
           <thead>
             <tr className="bg-[#2a1a10] text-amber-300 border-b border-amber-800/60">
