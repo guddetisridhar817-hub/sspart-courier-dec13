@@ -6,6 +6,7 @@ import {
   Clock,
   KeyRound,
   MapPin,
+  MessageCircle,
   Navigation,
   Phone,
   RefreshCw,
@@ -23,6 +24,7 @@ import {
   useOrderLiveSync,
 } from '../hooks/useOrderLiveSync';
 import type {Booking, BookingStatus, Lang, ServiceItem} from '../types';
+import {buildTechnicianBookingWhatsAppUrl} from '../utils/technicianServices';
 import {isTestBookingRecord} from '../utils/testBookings';
 import {BrandLogo} from './BrandLogo';
 import {DriverRadarPulse} from './DriverRadarPulse';
@@ -353,6 +355,34 @@ export function MyBookingsView({
                       : 'Technician assigned to your booking.'
                   : t.bookingDispatchedNote}
               </p>
+
+              {safeLastConfirmed.type === 'service' && (
+                <div className="pt-1.5">
+                  <a
+                    href={buildTechnicianBookingWhatsAppUrl({
+                      orderId: safeLastConfirmed.id ?? safeLastConfirmed.orderNumber,
+                      serviceTe: safeLastConfirmed.serviceTe,
+                      serviceEn: safeLastConfirmed.serviceEn,
+                      customerName: safeLastConfirmed.customerName || safeLastConfirmed.customer,
+                      phone: safeLastConfirmed.customerPhone || safeLastConfirmed.phone,
+                      address: safeLastConfirmed.address,
+                      timeSlotLabel: formatSlot(safeLastConfirmed.timeSlot),
+                      estimatedAmount: safeLastConfirmed.estimatedAmount,
+                      notes: safeLastConfirmed.notes,
+                    })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-2xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-sm transition-colors tap-spring"
+                  >
+                    <MessageCircle className="w-4 h-4 shrink-0" />
+                    <span>
+                      {lang === 'te'
+                        ? 'WhatsApp (9491954341) కు మెసేజ్ పంపండి'
+                        : 'Send to WhatsApp (9491954341)'}
+                    </span>
+                  </a>
+                </div>
+              )}
 
               {(() => {
                 const tripStartBanner = getCustomerTripStartBanner(
@@ -857,6 +887,27 @@ export function MyBookingsView({
                       >
                         {t.cancelBooking}
                       </button>
+                    )}
+                    {!isCourier && (
+                      <a
+                        href={buildTechnicianBookingWhatsAppUrl({
+                          orderId: displayOrderId,
+                          serviceTe: booking.serviceTe,
+                          serviceEn: booking.serviceEn,
+                          customerName: booking.customerName || booking.customer,
+                          phone: booking.customerPhone || booking.phone,
+                          address: booking.address,
+                          timeSlotLabel: formatSlot(booking.timeSlot),
+                          estimatedAmount: booking.estimatedAmount,
+                          notes: booking.notes,
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap tap-spring"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{lang === 'te' ? 'WhatsApp 9491954341' : 'WhatsApp 9491954341'}</span>
+                      </a>
                     )}
                     {serviceObj && (
                       <button

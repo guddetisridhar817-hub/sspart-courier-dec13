@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react';
-import {Check, CreditCard, Crosshair, Info, LoaderCircle, MapPin, QrCode, ShieldAlert, ShieldCheck, X} from 'lucide-react';
+import {Check, CreditCard, Crosshair, Info, LoaderCircle, MapPin, MessageCircle, QrCode, ShieldAlert, ShieldCheck, X} from 'lucide-react';
 import {
   calculateBikeRideFare,
   haversineKm,
@@ -19,6 +19,7 @@ import {getCustomerLiveLocation} from '../utils/liveLocation';
 import {BrandLogo} from './BrandLogo';
 import {ServiceIcon} from './ServiceIcon';
 import {fetchActualRoadDistance} from './SpotCourierMapSection';
+import {buildTechnicianBookingWhatsAppUrl} from '../utils/technicianServices';
 import {TechTermsBox} from './TechTermsBox';
 import {TechVisitQrBox} from './TechVisitQrBox';
 
@@ -364,6 +365,30 @@ export function BookingModal({
       : customerName.trim().length > 0 || phoneDigitsCount >= 10 || dropLocality.trim().length > 0
         ? 52
         : 34;
+
+  const activeTimeSlotObj = TIME_SLOTS.find((s) => s.id === timeSlot);
+  const techTimeSlotLabel = activeTimeSlotObj
+    ? `${activeTimeSlotObj.te} / ${activeTimeSlotObj.en}`
+    : timeSlot;
+  const techPaymentLabel =
+    techPayMethod === 'online'
+      ? 'Online UPI (₹199 Visiting Charge)'
+      : 'Cash on Visit (₹199)';
+  const techWhatsappUrl = !isCourier
+    ? buildTechnicianBookingWhatsAppUrl({
+        serviceTe: service.te,
+        serviceEn: service.en,
+        customerName: customerName.trim(),
+        phone: phone.replace(/\D/g, '').slice(-10),
+        address: dropLocality.trim(),
+        timeSlotLabel: techTimeSlotLabel,
+        estimatedAmount,
+        originalAmount: rawFareAmount,
+        promoDiscountInr,
+        paymentLabel: techPaymentLabel,
+        notes: notes.trim(),
+      })
+    : '';
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -1162,6 +1187,41 @@ export function BookingModal({
           </div>
 
           {!isCourier && <TechTermsBox lang={lang} compact />}
+
+          {!isCourier && (
+            <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-emerald-950">
+                  {lang === 'te'
+                    ? 'WhatsApp (9491954341) కు డైరెక్ట్ మెసేజ్'
+                    : 'Direct WhatsApp Message (9491954341)'}
+                </p>
+                <p className="text-[11px] font-medium text-emerald-800 mt-0.5 leading-snug">
+                  {lang === 'te'
+                    ? 'బుక్ చేసిన వెంటనే లేదా ఇప్పుడే మీ వివరాలను 9491954341 నంబర్‌కు WhatsApp చేయవచ్చు.'
+                    : 'Send your booking details directly to 9491954341 on WhatsApp now or right after confirming.'}
+                </p>
+              </div>
+              <a
+                href={techWhatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => {
+                  const digits = phone.replace(/\D/g, '');
+                  if (!customerName.trim() || digits.length < 10 || !dropLocality.trim()) {
+                    e.preventDefault();
+                    setErrorMsg(t.validationError);
+                    return;
+                  }
+                  setErrorMsg('');
+                }}
+                className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs transition-colors tap-spring"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                <span>{lang === 'te' ? 'WhatsApp 9491954341' : 'WhatsApp 9491954341'}</span>
+              </a>
+            </div>
+          )}
 
           {requiresParcelSafetyDeclaration && (
             <div

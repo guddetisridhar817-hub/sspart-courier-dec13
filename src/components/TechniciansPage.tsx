@@ -1,7 +1,8 @@
-import {ArrowLeft, ArrowRight, ShieldCheck, Wrench, Zap} from 'lucide-react';
+import {ArrowLeft, ArrowRight, MessageCircle, ShieldCheck, Wrench, Zap} from 'lucide-react';
 import {SERVICES, TECH_SERVICE_ORDER} from '../constants';
 import {translations} from '../i18n';
 import type {Lang, ServiceItem} from '../types';
+import {buildTechnicianInquiryWhatsAppUrl} from '../utils/technicianServices';
 import {BrandLogo} from './BrandLogo';
 import {ServiceIcon} from './ServiceIcon';
 import {TechTermsBox} from './TechTermsBox';
@@ -60,14 +61,25 @@ export function TechniciansPage({
             </div>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onBackToHome}
-          className="min-h-[44px] px-4 py-2 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs sm:text-sm font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
-        >
-          <ArrowLeft className="w-4 h-4 shrink-0" />
-          <span>{t.navHome}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <a
+            href={buildTechnicianInquiryWhatsAppUrl(lang)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[44px] px-4 py-2 rounded-2xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs transition-colors tap-spring"
+          >
+            <MessageCircle className="w-4 h-4 shrink-0" />
+            <span>{lang === 'te' ? 'WhatsApp 9491954341' : 'WhatsApp 9491954341'}</span>
+          </a>
+          <button
+            type="button"
+            onClick={onBackToHome}
+            className="min-h-[44px] px-4 py-2 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs sm:text-sm font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
+          >
+            <ArrowLeft className="w-4 h-4 shrink-0" />
+            <span>{t.navHome}</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
