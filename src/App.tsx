@@ -36,7 +36,6 @@ import {PartnerPortalChooserModal} from './components/PartnerPortalChooserModal'
 import {PartnerPortalView, type PartnerAuthPortalTab} from './components/PartnerPortalView';
 import {ProfileView} from './components/ProfileView';
 import {RatingModal} from './components/RatingModal';
-import {RegistrationChoiceModal} from './components/RegistrationChoiceModal';
 import {SpotCourierModal} from './components/SpotCourierModal';
 import {fetchActualRoadDistance} from './components/SpotCourierMapSection';
 import {FastSplashVideoPopup} from './components/SplashVideoPopup';
@@ -343,15 +342,6 @@ export function App() {
   const [showRegistrationChoice, setShowRegistrationChoice] = useState(false);
   const hasEvaluatedRegChoiceRef = useRef(false);
 
-  const dismissRegistrationChoice = useCallback(() => {
-    setShowRegistrationChoice(false);
-    try {
-      sessionStorage.setItem(REG_CHOICE_DISMISSED_KEY, '1');
-    } catch {
-      // Ignore storage errors
-    }
-  }, []);
-
   const markUserRegistered = useCallback(
     (role: 'customer' | 'captain' | 'partner' | 'technician') => {
       setShowRegistrationChoice(false);
@@ -466,33 +456,9 @@ export function App() {
 
   const handleWelcomeVideoEnd = useCallback(() => {
     setShowSplash(false);
-    const alreadyRegistered =
-      Boolean(loggedInPhone) || Boolean(partnerSession) || hasStoredRegistrationFlag();
-    if (alreadyRegistered) {
-      hasEvaluatedRegChoiceRef.current = true;
-      setShowRegistrationChoice(false);
-      return;
-    }
-    if (
-      !hasEvaluatedRegChoiceRef.current &&
-      !isDeliveryPortal &&
-      view !== 'admin' &&
-      view !== 'login'
-    ) {
-      hasEvaluatedRegChoiceRef.current = true;
-      setShowRegistrationChoice(true);
-    }
-  }, [isDeliveryPortal, loggedInPhone, partnerSession, view]);
-
-  const handleSelectCustomer = useCallback(() => {
-    dismissRegistrationChoice();
-    setView(loggedInPhone ? 'profile' : 'login');
-  }, [dismissRegistrationChoice, loggedInPhone]);
-
-  const handleSelectCaptain = useCallback(() => {
-    dismissRegistrationChoice();
-    setShowPartnerPortalChooser(true);
-  }, [dismissRegistrationChoice]);
+    hasEvaluatedRegChoiceRef.current = true;
+    setShowRegistrationChoice(false);
+  }, []);
   const [partnerAuthTabRequest, setPartnerAuthTabRequest] = useState<{
     tab: PartnerAuthPortalTab;
     nonce: number;
@@ -5392,7 +5358,13 @@ export function App() {
   };
 
   return (
-    <div className="min-h-[100dvh] w-full max-w-full min-w-0 overflow-x-clip box-border bg-[#e8f4ea] bg-gradient-to-b from-[#eff8f0] via-[#e4f2e6] to-[#d4ead7] text-[#0f2447] flex flex-col">
+    <div
+      className={`min-h-[100dvh] w-full max-w-full min-w-0 overflow-x-clip box-border flex flex-col ${
+        !isDeliveryPortal && view === 'customer'
+          ? 'sspot-home-white-lock bg-white text-[#0f172a]'
+          : 'bg-[#e8f4ea] bg-gradient-to-b from-[#eff8f0] via-[#e4f2e6] to-[#d4ead7] text-[#0f2447]'
+      }`}
+    >
       {showSplash && !isCaptainSarathiMode && (
         <FastSplashVideoPopup onFinish={handleWelcomeVideoEnd} />
       )}
@@ -5854,7 +5826,7 @@ export function App() {
 
       {!isDeliveryPortal && (
         <nav
-          aria-label="Mobile bottom navigation"
+          aria-label="Customer Navigation"
           className="lg:hidden fixed bottom-0 left-0 right-0 z-40 glass-bottom-nav bg-white/95 px-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] pt-1.5 grid grid-cols-4 items-end gap-1 w-full max-w-[100vw] box-border overflow-x-clip"
         >
           <button
@@ -5925,14 +5897,6 @@ export function App() {
 
       {!isDeliveryPortal && (
         <>
-          <RegistrationChoiceModal
-            isOpen={showRegistrationChoice && !showSplash}
-            lang={lang}
-            onDismiss={dismissRegistrationChoice}
-            onSelectCustomer={handleSelectCustomer}
-            onSelectCaptain={handleSelectCaptain}
-          />
-
           <PartnerPortalChooserModal
             isOpen={showPartnerPortalChooser}
             lang={lang}

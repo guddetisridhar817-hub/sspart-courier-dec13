@@ -390,3 +390,19 @@ body:not([data-is-admin="true"]) [data-customer-profile-header="true"] {
   font-size: var(--font-nav);
   line-height: 1.2;
 }
+
+/* కేవలం Customer Home first-screen wrapper కు మాత్రమే పరిమితం */
+.sspot-home-white-lock {
+  background-color: #ffffff;
+  color: #0f172a;
+  overflow-x: clip;
+}
+.sspot-home-white-lock .surface-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+}
+.sspot-home-white-lock nav[aria-label="Customer Navigation"] {
+  background-color: #ffffff;
+  border-top: 1px solid #e2e8f0;
+}
+

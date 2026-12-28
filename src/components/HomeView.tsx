@@ -224,7 +224,7 @@ export function HomeView({
       />
 
       {/* 2. Instant Spot & Parcel Delivery / Book Sspot Card */}
-      <section aria-label="Sspart Courier Hero Banner" className="bento-card overflow-hidden">
+      <section aria-label="Sspart Courier Hero Banner" className="bento-card surface-card overflow-hidden">
         <div className="relative w-full bg-gradient-to-b from-[#dff2e2] via-[#eef8ef] to-white overflow-hidden">
           <img
             src={SCOOTERS_BANNER_IMAGE_URL}
