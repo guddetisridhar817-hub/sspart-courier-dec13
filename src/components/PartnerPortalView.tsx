@@ -1073,8 +1073,7 @@ export function PartnerPortalView({
     }
   };
 
-  const handleRegisterSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submitPartnerRegistration = async () => {
     setAuthError('');
     const name = regName.trim();
     const phone = regPhone.replace(/\D/g, '');
@@ -1218,6 +1217,11 @@ export function PartnerPortalView({
     } else if (res.error) {
       setAuthError(res.error);
     }
+  };
+
+  const handleRegisterSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    await submitPartnerRegistration();
   };
 
   const isDeliveryDevBypass = loginIdOrPhone.replace(/\D/g, '').slice(-10) === DEV_BYPASS_PHONE;
@@ -4487,15 +4491,60 @@ export function PartnerPortalView({
                 </button>
               </div>
 
-              {authError && (
-                <div
-                  role="alert"
-                  className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-start gap-2"
-                >
-                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  <span>{authError}</span>
-                </div>
-              )}
+              {authError && (() => {
+                const isStorageUploadErr =
+                  authError.includes('storage/') ||
+                  authError.includes('Cloud Storage upload failed') ||
+                  authError.includes('bucket=');
+                const whatsappFallbackText = encodeURIComponent(
+                  [
+                    'నమస్కారం S Spot Services! డ్రైవర్ డాక్యుమెంట్ అప్‌లోడ్‌లో సమస్య వచ్చింది.',
+                    regName.trim() ? `• Name: ${regName.trim()}` : '',
+                    regPhone.trim() ? `• Phone: ${regPhone.trim()}` : '',
+                    selectedPartnerRole ? `• Vehicle Role: ${selectedPartnerRole}` : '',
+                    regVehicleModelId ? `• Model: ${regVehicleModelId}` : '',
+                    `• Error: ${authError.slice(0, 300)}`,
+                  ]
+                    .filter(Boolean)
+                    .join('\n')
+                );
+                return (
+                  <div
+                    role="alert"
+                    className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 space-y-2.5 overflow-x-clip"
+                  >
+                    <div className="flex items-start gap-2 min-w-0">
+                      <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      <span className="break-words min-w-0 flex-1">{authError}</span>
+                    </div>
+                    {isStorageUploadErr && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-rose-200/80">
+                        <button
+                          type="button"
+                          disabled={isSubmittingPartner}
+                          onClick={() => void submitPartnerRegistration()}
+                          className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isSubmittingPartner ? 'animate-spin' : ''}`} />
+                          <span>{lang === 'te' ? 'Retry Upload' : 'Retry Upload'}</span>
+                        </button>
+                        <a
+                          href={`https://wa.me/91${CARE_PHONE}?text=${whatsappFallbackText}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                        >
+                          <span>
+                            {lang === 'te'
+                              ? 'WhatsApp 9491954341 లో డాక్స్ పంపండి'
+                              : 'Send Docs on WhatsApp 9491954341'}
+                          </span>
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {resetSuccessNotice && (
                 <div

@@ -42,6 +42,7 @@ import {
   resolveCaptainVehicleCategory,
 } from './utils/captainTypes';
 import type {PreparedKycDocument} from './utils/imageCompress';
+import {uploadDriverDocumentAuto} from './services/driverDocUpload';
 
 export const BOOKINGS_COLLECTION = 'bookings';
 export const SSPART_BOOKINGS_COLLECTION = 'sspart_bookings';
@@ -137,32 +138,53 @@ export async function uploadKycDocument(
 ): Promise<{url: string; docType: 'image' | 'pdf'; storedInCloudStorage: boolean}> {
   const safeUid = uid.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'applicant';
   const docType: 'image' | 'pdf' = prepared.isPdf ? 'pdf' : 'image';
-  const filePath = `kyc_docs/${folder}/${safeUid}/${kind}_${Date.now()}.${prepared.extension}`;
+  const driverKey = `${folder}_${safeUid}`;
 
   let lastErr: unknown = null;
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
-      const fileRef = storageRef(storage, filePath);
-      const uploadPromise = (async () => {
-        await uploadBytes(fileRef, prepared.blob, {contentType: prepared.contentType});
-        return getDownloadURL(fileRef);
-      })();
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error('STORAGE_UPLOAD_TIMEOUT')), 15000);
+      const uploaded = await uploadDriverDocumentAuto({
+        driverKey,
+        docType: kind,
+        file: prepared.blob,
+        contentType: prepared.contentType,
+        fileName: prepared.fileName || `${kind}.${prepared.extension}`,
+        timeoutMs: 15000,
       });
-      const downloadUrl = await Promise.race([uploadPromise, timeoutPromise]);
-      if (downloadUrl.startsWith('https://') && isValidDocUrl(downloadUrl)) {
-        return {url: downloadUrl, docType, storedInCloudStorage: true};
+      if (uploaded.url.startsWith('https://') && isValidDocUrl(uploaded.url)) {
+        return {url: uploaded.url, docType, storedInCloudStorage: true};
       }
     } catch (err) {
       lastErr = err;
-      console.warn(`Firebase Storage upload attempt ${attempt} failed (${filePath}):`, err);
+      console.warn(`Firebase Storage upload attempt ${attempt} failed (${driverKey}/${kind}):`, err);
     }
   }
 
-  const errMsg = lastErr instanceof Error ? lastErr.message : String(lastErr ?? '');
+  if (lastErr instanceof Error && lastErr.message.includes('bucket=')) {
+    throw lastErr;
+  }
+
+  const errObj = lastErr as {
+    code?: string;
+    message?: string;
+    customData?: {serverResponse?: string | null; status?: number | null};
+  } | null;
+  const bucket = storage.app.options.storageBucket || 'missing-bucket';
+  const authUid = auth.currentUser?.uid || null;
+  const details = {
+    code: errObj?.code || 'storage/unknown',
+    message: errObj?.message || 'network error',
+    serverResponse: errObj?.customData?.serverResponse || null,
+    status: errObj?.customData?.status || null,
+    bucket,
+    authUid,
+    path: `driver_docs/${driverKey}/${kind}`,
+  };
+  console.error('[STORAGE_DIAG]', details);
   throw new Error(
-    `Cloud Storage upload failed (${errMsg || 'network error'}). Raw base64 images are not stored in Firestore to protect quota. Please try again or send docs on WhatsApp (9491954341).`
+    `Cloud Storage upload failed (${details.code} | bucket=${bucket} | uid=${authUid ?? 'anon'} | serverResponse=${
+      details.serverResponse || details.message
+    })`
   );
 }
 
