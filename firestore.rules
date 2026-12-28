@@ -166,8 +166,12 @@ service cloud.firestore {
         request.resource.data.selfiePhotoDoc is string &&
         request.resource.data.selfiePhotoDoc.size() >= 10 &&
         request.resource.data.selfiePhotoDoc.size() <= 380000 &&
+        (!('aadhaarBackDoc' in request.resource.data) || (request.resource.data.aadhaarBackDoc is string && request.resource.data.aadhaarBackDoc.size() >= 10 && request.resource.data.aadhaarBackDoc.size() <= 380000)) &&
+        (!('licenseBackDoc' in request.resource.data) || (request.resource.data.licenseBackDoc is string && request.resource.data.licenseBackDoc.size() >= 10 && request.resource.data.licenseBackDoc.size() <= 380000)) &&
         (!('aadhaarDocType' in request.resource.data) || request.resource.data.aadhaarDocType in ['image', 'pdf']) &&
+        (!('aadhaarBackDocType' in request.resource.data) || request.resource.data.aadhaarBackDocType in ['image', 'pdf']) &&
         (!('licenseDocType' in request.resource.data) || request.resource.data.licenseDocType in ['image', 'pdf']) &&
+        (!('licenseBackDocType' in request.resource.data) || request.resource.data.licenseBackDocType in ['image', 'pdf']) &&
         (!('rcDocType' in request.resource.data) || request.resource.data.rcDocType in ['image', 'pdf']) &&
         (!('insuranceDocType' in request.resource.data) || request.resource.data.insuranceDocType in ['image', 'pdf']) &&
         (!('fitnessDocType' in request.resource.data) || request.resource.data.fitnessDocType in ['image', 'pdf']) &&
@@ -239,9 +243,9 @@ service cloud.firestore {
             request.resource.data.passwordHash == resource.data.passwordHash &&
             request.resource.data.status == resource.data.status &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'aadhaarDoc', 'licenseDoc', 'rcDoc', 'insuranceDoc', 'fitnessDoc',
+              'aadhaarDoc', 'aadhaarBackDoc', 'licenseDoc', 'licenseBackDoc', 'rcDoc', 'insuranceDoc', 'fitnessDoc',
               'vehiclePhotoDoc', 'selfiePhotoDoc',
-              'aadhaarDocType', 'licenseDocType', 'rcDocType', 'insuranceDocType',
+              'aadhaarDocType', 'aadhaarBackDocType', 'licenseDocType', 'licenseBackDocType', 'rcDocType', 'insuranceDocType',
               'fitnessDocType', 'vehiclePhotoDocType', 'selfiePhotoDocType',
               'updatedAt'
             ]) &&
@@ -266,8 +270,12 @@ service cloud.firestore {
             request.resource.data.selfiePhotoDoc is string &&
             request.resource.data.selfiePhotoDoc.size() >= 10 &&
             request.resource.data.selfiePhotoDoc.size() <= 380000 &&
+            (!('aadhaarBackDoc' in request.resource.data) || (request.resource.data.aadhaarBackDoc is string && request.resource.data.aadhaarBackDoc.size() >= 10 && request.resource.data.aadhaarBackDoc.size() <= 380000)) &&
+            (!('licenseBackDoc' in request.resource.data) || (request.resource.data.licenseBackDoc is string && request.resource.data.licenseBackDoc.size() >= 10 && request.resource.data.licenseBackDoc.size() <= 380000)) &&
             (!('aadhaarDocType' in request.resource.data) || request.resource.data.aadhaarDocType in ['image', 'pdf']) &&
+            (!('aadhaarBackDocType' in request.resource.data) || request.resource.data.aadhaarBackDocType in ['image', 'pdf']) &&
             (!('licenseDocType' in request.resource.data) || request.resource.data.licenseDocType in ['image', 'pdf']) &&
+            (!('licenseBackDocType' in request.resource.data) || request.resource.data.licenseBackDocType in ['image', 'pdf']) &&
             (!('rcDocType' in request.resource.data) || request.resource.data.rcDocType in ['image', 'pdf']) &&
             (!('insuranceDocType' in request.resource.data) || request.resource.data.insuranceDocType in ['image', 'pdf']) &&
             (!('fitnessDocType' in request.resource.data) || request.resource.data.fitnessDocType in ['image', 'pdf']) &&
@@ -730,6 +738,10 @@ service cloud.firestore {
         request.resource.data.aadhaarUrl.size() <= 380000 &&
         request.resource.data.dlUrl is string &&
         request.resource.data.dlUrl.size() <= 380000 &&
+        (!('aadhaarFrontUrl' in request.resource.data) || (request.resource.data.aadhaarFrontUrl is string && request.resource.data.aadhaarFrontUrl.size() <= 380000)) &&
+        (!('aadhaarBackUrl' in request.resource.data) || (request.resource.data.aadhaarBackUrl is string && request.resource.data.aadhaarBackUrl.size() <= 380000)) &&
+        (!('dlFrontUrl' in request.resource.data) || (request.resource.data.dlFrontUrl is string && request.resource.data.dlFrontUrl.size() <= 380000)) &&
+        (!('dlBackUrl' in request.resource.data) || (request.resource.data.dlBackUrl is string && request.resource.data.dlBackUrl.size() <= 380000)) &&
         (!('rcUrl' in request.resource.data) || (request.resource.data.rcUrl is string && request.resource.data.rcUrl.size() <= 380000)) &&
         (!('insuranceUrl' in request.resource.data) || (request.resource.data.insuranceUrl is string && request.resource.data.insuranceUrl.size() <= 380000)) &&
         (!('fitnessUrl' in request.resource.data) || (request.resource.data.fitnessUrl is string && request.resource.data.fitnessUrl.size() <= 380000)) &&

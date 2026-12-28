@@ -202,7 +202,9 @@ export interface PartnerProfile {
   vehiclePhotoDoc?: string;
   selfiePhotoDoc?: string;
   aadhaarDocType?: 'image' | 'pdf';
+  aadhaarBackDocType?: 'image' | 'pdf';
   licenseDocType?: 'image' | 'pdf';
+  licenseBackDocType?: 'image' | 'pdf';
   rcDocType?: 'image' | 'pdf';
   insuranceDocType?: 'image' | 'pdf';
   fitnessDocType?: 'image' | 'pdf';

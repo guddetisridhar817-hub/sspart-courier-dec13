@@ -692,11 +692,19 @@
         },
         "aadhaarDoc": {
           "type": "string",
-          "description": "Permanent Firebase Storage URL or compressed data URL for Aadhaar Card (image/PDF)."
+          "description": "Permanent Firebase Storage URL or compressed data URL for Aadhaar Card Front Side (image/PDF)."
+        },
+        "aadhaarBackDoc": {
+          "type": "string",
+          "description": "Permanent Firebase Storage URL or compressed data URL for Aadhaar Card Back Side (image/PDF)."
         },
         "licenseDoc": {
           "type": "string",
-          "description": "Permanent Firebase Storage URL or compressed data URL for Driving License (image/PDF)."
+          "description": "Permanent Firebase Storage URL or compressed data URL for Driving License Front Side (image/PDF)."
+        },
+        "licenseBackDoc": {
+          "type": "string",
+          "description": "Permanent Firebase Storage URL or compressed data URL for Driving License Back Side (image/PDF)."
         },
         "rcDoc": {
           "type": "string",
@@ -722,7 +730,15 @@
           "type": "string",
           "enum": ["image", "pdf"]
         },
+        "aadhaarBackDocType": {
+          "type": "string",
+          "enum": ["image", "pdf"]
+        },
         "licenseDocType": {
+          "type": "string",
+          "enum": ["image", "pdf"]
+        },
+        "licenseBackDocType": {
           "type": "string",
           "enum": ["image", "pdf"]
         },

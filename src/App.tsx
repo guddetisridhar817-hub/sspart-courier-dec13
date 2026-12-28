@@ -3729,7 +3729,9 @@ export function App() {
     vehicleModelLabelTe?: string;
     truckSize?: '10-16 ft' | '16-20 ft';
     aadhaarFile: PreparedKycDocument;
+    aadhaarBackFile?: PreparedKycDocument;
     licenseFile: PreparedKycDocument;
+    licenseBackFile?: PreparedKycDocument;
     rcFile: PreparedKycDocument;
     insuranceFile: PreparedKycDocument;
     fitnessFile: PreparedKycDocument;
@@ -3756,7 +3758,9 @@ export function App() {
       const riderUid = `rider_${cleanPhone}`;
       const [
         aadhaarUpload,
+        aadhaarBackUpload,
         licenseUpload,
+        licenseBackUpload,
         rcUpload,
         insuranceUpload,
         fitnessUpload,
@@ -3765,7 +3769,13 @@ export function App() {
         passwordHash,
       ] = await Promise.all([
         uploadKycDocument('partners', riderUid, 'aadhaar', payload.aadhaarFile),
+        payload.aadhaarBackFile
+          ? uploadKycDocument('partners', riderUid, 'aadhaarBack', payload.aadhaarBackFile)
+          : Promise.resolve(null),
         uploadKycDocument('partners', riderUid, 'license', payload.licenseFile),
+        payload.licenseBackFile
+          ? uploadKycDocument('partners', riderUid, 'licenseBack', payload.licenseBackFile)
+          : Promise.resolve(null),
         uploadKycDocument('partners', riderUid, 'rc', payload.rcFile),
         uploadKycDocument('partners', riderUid, 'insurance', payload.insuranceFile),
         uploadKycDocument('partners', riderUid, 'fitness', payload.fitnessFile),
@@ -3783,14 +3793,18 @@ export function App() {
         bikeNumber: payload.bikeNumber,
         houseAddress: payload.houseAddress,
         aadhaarDoc: aadhaarUpload.url,
+        aadhaarBackDoc: aadhaarBackUpload?.url,
         licenseDoc: licenseUpload.url,
+        licenseBackDoc: licenseBackUpload?.url,
         rcDoc: rcUpload.url,
         insuranceDoc: insuranceUpload.url,
         fitnessDoc: fitnessUpload.url,
         vehiclePhotoDoc: vehiclePhotoUpload.url,
         selfiePhotoDoc: selfiePhotoUpload.url,
         aadhaarDocType: aadhaarUpload.docType,
+        aadhaarBackDocType: aadhaarBackUpload?.docType,
         licenseDocType: licenseUpload.docType,
+        licenseBackDocType: licenseBackUpload?.docType,
         rcDocType: rcUpload.docType,
         insuranceDocType: insuranceUpload.docType,
         fitnessDocType: fitnessUpload.docType,
@@ -3824,7 +3838,9 @@ export function App() {
         bikeNumber: payload.bikeNumber,
         selfieUrl: selfiePhotoUpload.url,
         aadhaarUrl: aadhaarUpload.url,
+        aadhaarBackUrl: aadhaarBackUpload?.url,
         dlUrl: licenseUpload.url,
+        dlBackUrl: licenseBackUpload?.url,
         rcUrl: rcUpload.url,
         insuranceUrl: insuranceUpload.url,
         fitnessUrl: fitnessUpload.url,
@@ -3862,14 +3878,18 @@ export function App() {
         truckSize: payload.truckSize,
         houseAddress: firestoreData.houseAddress,
         aadhaarDoc: firestoreData.aadhaarDoc,
+        aadhaarBackDoc: firestoreData.aadhaarBackDoc,
         licenseDoc: firestoreData.licenseDoc,
+        licenseBackDoc: firestoreData.licenseBackDoc,
         rcDoc: firestoreData.rcDoc,
         insuranceDoc: firestoreData.insuranceDoc,
         fitnessDoc: firestoreData.fitnessDoc,
         vehiclePhotoDoc: firestoreData.vehiclePhotoDoc,
         selfiePhotoDoc: firestoreData.selfiePhotoDoc,
         aadhaarDocType: firestoreData.aadhaarDocType,
+        aadhaarBackDocType: firestoreData.aadhaarBackDocType,
         licenseDocType: firestoreData.licenseDocType,
+        licenseBackDocType: firestoreData.licenseBackDocType,
         rcDocType: firestoreData.rcDocType,
         insuranceDocType: firestoreData.insuranceDocType,
         fitnessDocType: firestoreData.fitnessDocType,

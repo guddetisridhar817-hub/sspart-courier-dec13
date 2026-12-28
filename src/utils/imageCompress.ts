@@ -1,7 +1,7 @@
 export interface PreparedKycDocument {
   blob: Blob;
-  contentType: 'image/jpeg' | 'application/pdf';
-  extension: 'jpg' | 'pdf';
+  contentType: string;
+  extension: string;
   fileName: string;
   isPdf: boolean;
   fallbackDataUrl: string | null;
@@ -44,9 +44,6 @@ export async function compressDocumentImage(
 ): Promise<string> {
   if (!file.type.startsWith('image/')) {
     throw new Error('Please upload an image file (JPG, PNG, or WebP).');
-  }
-  if (file.size > 15 * 1024 * 1024) {
-    throw new Error('Image file is too large (max 15 MB).');
   }
 
   const rawDataUrl = await readFileAsDataUrl(file);
@@ -104,9 +101,6 @@ export async function compressDocumentImage(
       }
     }
   }
-  if (encoded.length > maxDataUrlLength) {
-    throw new Error('Compressed document image is still too large. Please use a clearer smaller photo.');
-  }
   return encoded;
 }
 
@@ -131,9 +125,6 @@ export async function prepareKycDocument(
   }
 
   if (isPdf) {
-    if (file.size > 10 * 1024 * 1024) {
-      throw new Error('PDF file is too large (max 10 MB).');
-    }
     const buffer = await file.arrayBuffer();
     const blob = new Blob([buffer], {type: 'application/pdf'});
     return {
@@ -155,46 +146,55 @@ export async function prepareKycDocument(
     );
   }
 
-  // Re-compress iteratively until the resulting JPEG Blob is strictly under 300 KB
-  let workingMaxDim = options?.maxDimension ?? 960;
-  let workingQuality = options?.quality ?? 0.68;
-  let workingMaxLen = Math.min(options?.maxDataUrlLength ?? 280000, 390000);
-  let compressedDataUrl = await compressDocumentImage(
-    file,
-    workingMaxDim,
-    workingQuality,
-    workingMaxLen
-  );
-  let blob = dataUrlToBlob(compressedDataUrl, 'image/jpeg');
-
-  let attempts = 0;
-  while (blob.size > MAX_KYC_JPEG_BYTES && attempts < 3) {
-    attempts += 1;
-    workingMaxDim = Math.max(480, Math.round(workingMaxDim * 0.78));
-    workingQuality = Math.max(0.35, workingQuality - 0.14);
-    workingMaxLen = Math.max(120000, Math.round(workingMaxLen * 0.72));
-    compressedDataUrl = await compressDocumentImage(
+  // Auto-compress images for fast Cloud Storage uploads without rejecting large files
+  try {
+    let workingMaxDim = options?.maxDimension ?? 1600;
+    let workingQuality = options?.quality ?? 0.8;
+    let workingMaxLen = Math.min(options?.maxDataUrlLength ?? 280000, 390000);
+    let compressedDataUrl = await compressDocumentImage(
       file,
       workingMaxDim,
       workingQuality,
       workingMaxLen
     );
-    blob = dataUrlToBlob(compressedDataUrl, 'image/jpeg');
-  }
+    let blob = dataUrlToBlob(compressedDataUrl, 'image/jpeg');
 
-  if (blob.size > MAX_KYC_JPEG_BYTES) {
-    throw new Error('Compressed JPEG is still over 300 KB. Please choose a clearer, smaller photo.');
-  }
+    let attempts = 0;
+    while (blob.size > MAX_KYC_JPEG_BYTES && attempts < 2) {
+      attempts += 1;
+      workingMaxDim = Math.max(640, Math.round(workingMaxDim * 0.78));
+      workingQuality = Math.max(0.45, workingQuality - 0.14);
+      workingMaxLen = Math.max(120000, Math.round(workingMaxLen * 0.72));
+      compressedDataUrl = await compressDocumentImage(
+        file,
+        workingMaxDim,
+        workingQuality,
+        workingMaxLen
+      );
+      blob = dataUrlToBlob(compressedDataUrl, 'image/jpeg');
+    }
 
-  return {
-    blob,
-    contentType: 'image/jpeg',
-    extension: 'jpg',
-    fileName: file.name,
-    isPdf: false,
-    // Never embed raw base64 strings directly inside Firestore documents
-    fallbackDataUrl: null,
-  };
+    return {
+      blob,
+      contentType: 'image/jpeg',
+      extension: 'jpg',
+      fileName: file.name,
+      isPdf: false,
+      // Never embed raw base64 strings directly inside Firestore documents
+      fallbackDataUrl: null,
+    };
+  } catch {
+    // Fallback to the original image file if canvas compression is unsupported
+    const rawExt = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '');
+    return {
+      blob: file,
+      contentType: file.type || 'image/jpeg',
+      extension: rawExt || 'jpg',
+      fileName: file.name,
+      isPdf: false,
+      fallbackDataUrl: null,
+    };
+  }
 }
 
 export function isPdfDocUrl(url?: string, docType?: 'image' | 'pdf'): boolean {

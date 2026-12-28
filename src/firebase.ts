@@ -57,7 +57,7 @@ export const APP_CONFIG_DOC_ID = 'appConfig';
 export const RATE_CARD_DOC_ID = 'rateCard';
 export const BOOKING_EPOCH = 3;
 
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
 function createDb(): Firestore {
   const settings: FirestoreSettings = {
@@ -111,7 +111,9 @@ export const PARTNER_LIMITS = {
 
 export type PartnerKycDocKind =
   | 'aadhaar'
+  | 'aadhaarBack'
   | 'license'
+  | 'licenseBack'
   | 'rc'
   | 'insurance'
   | 'fitness'
@@ -767,14 +769,18 @@ export function buildPartnerPayload(input: {
   bikeNumber: string;
   houseAddress: string;
   aadhaarDoc: string;
+  aadhaarBackDoc?: string;
   licenseDoc: string;
+  licenseBackDoc?: string;
   rcDoc: string;
   insuranceDoc: string;
   fitnessDoc: string;
   vehiclePhotoDoc: string;
   selfiePhotoDoc: string;
   aadhaarDocType?: 'image' | 'pdf';
+  aadhaarBackDocType?: 'image' | 'pdf';
   licenseDocType?: 'image' | 'pdf';
+  licenseBackDocType?: 'image' | 'pdf';
   rcDocType?: 'image' | 'pdf';
   insuranceDocType?: 'image' | 'pdf';
   fitnessDocType?: 'image' | 'pdf';
@@ -845,7 +851,21 @@ export function buildPartnerPayload(input: {
     bikeNumber: cleanBike,
     houseAddress: cleanHouseAddress,
     aadhaarDoc: input.aadhaarDoc.trim(),
+    ...(input.aadhaarBackDoc && isValidDocUrl(input.aadhaarBackDoc)
+      ? {
+          aadhaarBackDoc: input.aadhaarBackDoc.trim(),
+          aadhaarBackDocType:
+            input.aadhaarBackDocType ?? (input.aadhaarBackDoc.includes('pdf') ? 'pdf' : 'image'),
+        }
+      : {}),
     licenseDoc: input.licenseDoc.trim(),
+    ...(input.licenseBackDoc && isValidDocUrl(input.licenseBackDoc)
+      ? {
+          licenseBackDoc: input.licenseBackDoc.trim(),
+          licenseBackDocType:
+            input.licenseBackDocType ?? (input.licenseBackDoc.includes('pdf') ? 'pdf' : 'image'),
+        }
+      : {}),
     rcDoc: input.rcDoc.trim(),
     insuranceDoc: input.insuranceDoc.trim(),
     fitnessDoc: input.fitnessDoc.trim(),
@@ -925,7 +945,9 @@ export function buildDriverRecordPayload(input: {
   bikeNumber?: string;
   selfieUrl: string;
   aadhaarUrl: string;
+  aadhaarBackUrl?: string;
   dlUrl: string;
+  dlBackUrl?: string;
   rcUrl?: string;
   insuranceUrl?: string;
   fitnessUrl?: string;
@@ -954,7 +976,11 @@ export function buildDriverRecordPayload(input: {
     bikeNumber: clampStr((input.bikeNumber || '').toUpperCase(), 30),
     selfieUrl: (input.selfieUrl || '').trim(),
     aadhaarUrl: (input.aadhaarUrl || '').trim(),
+    aadhaarFrontUrl: (input.aadhaarUrl || '').trim(),
+    ...(input.aadhaarBackUrl ? {aadhaarBackUrl: input.aadhaarBackUrl.trim()} : {}),
     dlUrl: (input.dlUrl || '').trim(),
+    dlFrontUrl: (input.dlUrl || '').trim(),
+    ...(input.dlBackUrl ? {dlBackUrl: input.dlBackUrl.trim()} : {}),
     ...(input.rcUrl ? {rcUrl: input.rcUrl.trim()} : {}),
     ...(input.insuranceUrl ? {insuranceUrl: input.insuranceUrl.trim()} : {}),
     ...(input.fitnessUrl ? {fitnessUrl: input.fitnessUrl.trim()} : {}),

@@ -90,6 +90,7 @@ import {
 } from '../utils/captainTypes';
 import {isVehicleMatch} from '../utils/dispatchAndSession';
 import {prepareKycDocument, type PreparedKycDocument} from '../utils/imageCompress';
+import {DRIVER_REGISTRATION_DOC_FIELDS} from '../utils/driverDocFields';
 import {getCaptainLiveLinkUrl, getIncomingBookingIdFromSearch} from '../utils/routing';
 import {
   disableDriverScreenLockOnLogout,
@@ -158,7 +159,9 @@ interface PartnerPortalViewProps {
     vehicleModelLabelTe?: string;
     truckSize?: BigTruckSize;
     aadhaarFile: PreparedKycDocument;
+    aadhaarBackFile?: PreparedKycDocument;
     licenseFile: PreparedKycDocument;
+    licenseBackFile?: PreparedKycDocument;
     rcFile: PreparedKycDocument;
     insuranceFile: PreparedKycDocument;
     fitnessFile: PreparedKycDocument;
@@ -370,7 +373,9 @@ export function PartnerPortalView({
   const [regHouseAddress, setRegHouseAddress] = useState('');
   const [regDocs, setRegDocs] = useState<{
     aadhaar: PreparedKycDocument | null;
+    aadhaarBack: PreparedKycDocument | null;
     license: PreparedKycDocument | null;
+    licenseBack: PreparedKycDocument | null;
     rc: PreparedKycDocument | null;
     insurance: PreparedKycDocument | null;
     fitness: PreparedKycDocument | null;
@@ -378,7 +383,9 @@ export function PartnerPortalView({
     selfiePhoto: PreparedKycDocument | null;
   }>({
     aadhaar: null,
+    aadhaarBack: null,
     license: null,
+    licenseBack: null,
     rc: null,
     insurance: null,
     fitness: null,
@@ -387,7 +394,9 @@ export function PartnerPortalView({
   });
   const [regDocPreviews, setRegDocPreviews] = useState<{
     aadhaar: string;
+    aadhaarBack: string;
     license: string;
+    licenseBack: string;
     rc: string;
     insurance: string;
     fitness: string;
@@ -395,7 +404,9 @@ export function PartnerPortalView({
     selfiePhoto: string;
   }>({
     aadhaar: '',
+    aadhaarBack: '',
     license: '',
+    licenseBack: '',
     rc: '',
     insurance: '',
     fitness: '',
@@ -403,7 +414,16 @@ export function PartnerPortalView({
     selfiePhoto: '',
   });
   const [compressingDoc, setCompressingDoc] = useState<
-    'aadhaar' | 'license' | 'rc' | 'insurance' | 'fitness' | 'vehiclePhoto' | 'selfiePhoto' | null
+    | 'aadhaar'
+    | 'aadhaarBack'
+    | 'license'
+    | 'licenseBack'
+    | 'rc'
+    | 'insurance'
+    | 'fitness'
+    | 'vehiclePhoto'
+    | 'selfiePhoto'
+    | null
   >(null);
   const [regPassword, setRegPassword] = useState('');
   const [showRegPwd, setShowRegPwd] = useState(false);
@@ -1004,7 +1024,16 @@ export function PartnerPortalView({
 
   const handleRegDocumentChange = async (
     e: ChangeEvent<HTMLInputElement>,
-    kind: 'aadhaar' | 'license' | 'rc' | 'insurance' | 'fitness' | 'vehiclePhoto' | 'selfiePhoto'
+    kind:
+      | 'aadhaar'
+      | 'aadhaarBack'
+      | 'license'
+      | 'licenseBack'
+      | 'rc'
+      | 'insurance'
+      | 'fitness'
+      | 'vehiclePhoto'
+      | 'selfiePhoto'
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -1062,12 +1091,32 @@ export function PartnerPortalView({
       setAuthError(t.partnerHouseAddressRequiredError);
       return;
     }
-    const {aadhaar, license, rc, insurance, fitness, vehiclePhoto, selfiePhoto} = regDocs;
-    if (!aadhaar || !license || !rc || !insurance || !fitness || !vehiclePhoto || !selfiePhoto) {
+    const {
+      aadhaar,
+      aadhaarBack,
+      license,
+      licenseBack,
+      rc,
+      insurance,
+      fitness,
+      vehiclePhoto,
+      selfiePhoto,
+    } = regDocs;
+    if (
+      !aadhaar ||
+      !aadhaarBack ||
+      !license ||
+      !licenseBack ||
+      !rc ||
+      !insurance ||
+      !fitness ||
+      !vehiclePhoto ||
+      !selfiePhoto
+    ) {
       setAuthError(
         lang === 'te'
-          ? 'దయచేసి అన్ని 7 డాక్యుమెంట్లు & ఫోటోలు (ఆధార్, DL, RC, ఇన్సూరెన్స్, ఫిట్‌నెస్, వెహికల్ ఫోటో, సెల్ఫీ ఫోటో) అప్‌లోడ్ చేయండి.'
-          : 'Please upload all 7 mandatory documents & photos (Aadhaar, DL, RC, Insurance, Fitness, Vehicle Photo, Selfie Photo).'
+          ? 'దయచేసి అన్ని 9 డాక్యుమెంట్లు & ఫోటోలు (ఆధార్ ఫ్రంట్/బ్యాక్, DL ఫ్రంట్/బ్యాక్, RC, ఇన్సూరెన్స్, ఫిట్‌నెస్, వెహికల్ ఫోటో, సెల్ఫీ ఫోటో) అప్‌లోడ్ చేయండి.'
+          : 'Please upload all 9 mandatory documents & photos (Aadhaar Front/Back, DL Front/Back, RC, Insurance, Fitness, Vehicle Photo, Selfie Photo).'
       );
       return;
     }
@@ -1120,7 +1169,9 @@ export function PartnerPortalView({
       vehicleModelLabelTe: selectedCargoModel?.labelTe,
       truckSize: selectedPartnerRole === 'truck' ? (regTruckSize as BigTruckSize) : undefined,
       aadhaarFile: aadhaar,
+      aadhaarBackFile: aadhaarBack,
       licenseFile: license,
+      licenseBackFile: licenseBack,
       rcFile: rc,
       insuranceFile: insurance,
       fitnessFile: fitness,
@@ -1143,7 +1194,9 @@ export function PartnerPortalView({
       });
       setRegDocs({
         aadhaar: null,
+        aadhaarBack: null,
         license: null,
+        licenseBack: null,
         rc: null,
         insurance: null,
         fitness: null,
@@ -1152,7 +1205,9 @@ export function PartnerPortalView({
       });
       setRegDocPreviews({
         aadhaar: '',
+        aadhaarBack: '',
         license: '',
+        licenseBack: '',
         rc: '',
         insurance: '',
         fitness: '',
@@ -4946,11 +5001,11 @@ export function PartnerPortalView({
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-slate-800">
                         {lang === 'te'
-                          ? 'తప్పనిసరి డాక్యుమెంట్లు & వెహికల్ ఇమేజ్ (7)'
-                          : 'Mandatory Documents & Vehicle Image (7)'}
+                          ? 'తప్పనిసరి డాక్యుమెంట్లు & వెహికల్ ఇమేజ్ (9)'
+                          : 'Mandatory Documents & Vehicle Image (9)'}
                       </span>
                       <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-[#1D6FB8] border border-blue-200 shrink-0">
-                        {Object.values(regDocs).filter(Boolean).length} / 7
+                        {Object.values(regDocs).filter(Boolean).length} / 9
                       </span>
                     </div>
 
@@ -4959,8 +5014,21 @@ export function PartnerPortalView({
                         [
                           {
                             key: 'aadhaar' as const,
-                            labelTe: 'ఆధార్ కార్డ్ (Aadhaar Card) *',
-                            labelEn: 'Aadhaar Card *',
+                            labelTe: `${DRIVER_REGISTRATION_DOC_FIELDS[0]?.label ?? 'Aadhaar Card — Front Side'} *`,
+                            labelEn: `${DRIVER_REGISTRATION_DOC_FIELDS[0]?.label ?? 'Aadhaar Card — Front Side'} *`,
+                            helperTe: DRIVER_REGISTRATION_DOC_FIELDS[0]?.helper,
+                            accept: 'image/*,application/pdf,.pdf',
+                            imagesOnly: false,
+                            accent: 'text-[#1D6FB8]',
+                            border: 'border-blue-200 hover:bg-blue-50 text-[#1D6FB8]',
+                            bgSoft: 'bg-blue-50/60',
+                            Icon: IdCard,
+                          },
+                          {
+                            key: 'aadhaarBack' as const,
+                            labelTe: `${DRIVER_REGISTRATION_DOC_FIELDS[1]?.label ?? 'Aadhaar Card — Back Side'} *`,
+                            labelEn: `${DRIVER_REGISTRATION_DOC_FIELDS[1]?.label ?? 'Aadhaar Card — Back Side'} *`,
+                            helperTe: DRIVER_REGISTRATION_DOC_FIELDS[1]?.helper,
                             accept: 'image/*,application/pdf,.pdf',
                             imagesOnly: false,
                             accent: 'text-[#1D6FB8]',
@@ -4970,8 +5038,21 @@ export function PartnerPortalView({
                           },
                           {
                             key: 'license' as const,
-                            labelTe: 'డ్రైవింగ్ లైసెన్స్ (Driving License) *',
-                            labelEn: 'Driving License *',
+                            labelTe: `${DRIVER_REGISTRATION_DOC_FIELDS[2]?.label ?? 'Driving Licence — Front Side'} *`,
+                            labelEn: `${DRIVER_REGISTRATION_DOC_FIELDS[2]?.label ?? 'Driving Licence — Front Side'} *`,
+                            helperTe: DRIVER_REGISTRATION_DOC_FIELDS[2]?.helper,
+                            accept: 'image/*,application/pdf,.pdf',
+                            imagesOnly: false,
+                            accent: 'text-[#EA580C]',
+                            border: 'border-orange-200 hover:bg-orange-50 text-[#EA580C]',
+                            bgSoft: 'bg-orange-50/60',
+                            Icon: FileBadge,
+                          },
+                          {
+                            key: 'licenseBack' as const,
+                            labelTe: `${DRIVER_REGISTRATION_DOC_FIELDS[3]?.label ?? 'Driving Licence — Back Side'} *`,
+                            labelEn: `${DRIVER_REGISTRATION_DOC_FIELDS[3]?.label ?? 'Driving Licence — Back Side'} *`,
+                            helperTe: DRIVER_REGISTRATION_DOC_FIELDS[3]?.helper,
                             accept: 'image/*,application/pdf,.pdf',
                             imagesOnly: false,
                             accent: 'text-[#EA580C]',
@@ -5055,7 +5136,14 @@ export function PartnerPortalView({
                             <div className="flex items-start justify-between gap-2">
                               <span className="text-xs font-bold text-slate-800 flex items-start gap-1.5 min-w-0 leading-snug">
                                 <DocIcon className={`w-4 h-4 shrink-0 mt-0.5 ${field.accent}`} />
-                                <span className="break-words">{label}</span>
+                                <span className="min-w-0">
+                                  <span className="block break-words">{label}</span>
+                                  {'helperTe' in field && field.helperTe && (
+                                    <span className="block text-[10px] font-medium text-slate-500 mt-0.5">
+                                      {field.helperTe}
+                                    </span>
+                                  )}
+                                </span>
                               </span>
                               {docFile && (
                                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -5157,6 +5245,40 @@ export function PartnerPortalView({
                                   />
                                 </label>
                               </div>
+                            ) : field.key === 'selfiePhoto' ? (
+                              <div className="grid grid-cols-2 gap-2">
+                                <label className="min-h-[42px] px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                                  <Camera className="w-3.5 h-3.5 shrink-0" />
+                                  <span className="text-center leading-tight">
+                                    {lang === 'te' ? 'కెమెరా సెల్ఫీ' : 'Camera Selfie'}
+                                  </span>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    capture="user"
+                                    onChange={(e) => void handleRegDocumentChange(e, field.key)}
+                                    className="sr-only"
+                                  />
+                                </label>
+                                <label
+                                  className={`min-h-[42px] px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer`}
+                                >
+                                  {compressingDoc === field.key ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                                  ) : (
+                                    <Upload className="w-3.5 h-3.5 shrink-0" />
+                                  )}
+                                  <span className="text-center leading-tight">
+                                    {lang === 'te' ? 'ఫోన్ గ్యాలరీ' : 'Phone Storage'}
+                                  </span>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={(e) => void handleRegDocumentChange(e, field.key)}
+                                    className="sr-only"
+                                  />
+                                </label>
+                              </div>
                             ) : (
                               <label
                                 className={`w-full min-h-[42px] px-3 py-1.5 rounded-xl bg-white border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${field.border}`}
@@ -5178,7 +5300,6 @@ export function PartnerPortalView({
                                 <input
                                   type="file"
                                   accept={field.accept}
-                                  capture={field.key === 'selfiePhoto' ? 'user' : undefined}
                                   onChange={(e) => void handleRegDocumentChange(e, field.key)}
                                   className="sr-only"
                                 />
