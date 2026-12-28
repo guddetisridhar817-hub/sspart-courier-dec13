@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import {
   ArrowRight,
   Check,
@@ -12,11 +12,14 @@ import {
   MapPin,
   MessageCircle,
   Package,
+  RefreshCw,
   Search,
   Truck,
+  UserCheck,
   Users,
   Wrench,
 } from 'lucide-react';
+import {fetchRegisteredCounts, type RegistrationStats} from '../services/registrationStats';
 import type {Booking, Lang, PartnerProfile} from '../types';
 import {getDriverRegistrationDirectUrl} from '../utils/routing';
 
@@ -185,6 +188,25 @@ export function AdminDashboardHome({
   onOpenZones,
 }: AdminDashboardHomeProps) {
   const [copiedRegLink, setCopiedRegLink] = useState(false);
+  const [regStats, setRegStats] = useState<RegistrationStats | null>(null);
+  const [regLoading, setRegLoading] = useState(false);
+
+  const loadRegStats = useCallback(async () => {
+    setRegLoading(true);
+    try {
+      const stats = await fetchRegisteredCounts();
+      setRegStats(stats);
+    } catch {
+      // Keep previous stats if a quota/network error occurs
+    } finally {
+      setRegLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadRegStats();
+  }, [loadRegStats]);
+
   const directRegUrl = getDriverRegistrationDirectUrl();
   const whatsappInviteText = `🚚 *Sspart Courier - డ్రైవర్ / కెప్టెన్ రిజిస్ట్రేషన్*\n\nమాతో బైక్ డెలివరీ, పార్సెల్ కొరియర్, ఆటో ట్రాలీ లేదా బిగ్ ట్రక్ డ్రైవర్‌గా చేరి ప్రతిరోజూ ఆదాయం సంపాదించండి!\n\nకింది లింక్ పై క్లిక్ చేసి వెంటనే రిజిస్టర్ అవ్వండి:\n${directRegUrl}`;
   const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(whatsappInviteText)}`;
@@ -345,6 +367,85 @@ export function AdminDashboardHome({
                 {counts.completedBookings} {lang === 'te' ? 'పూర్తి' : 'Completed'}
               </span>
             </span>
+          </div>
+        </div>
+
+        {/* Live Firestore Registration Counts (getCountFromServer) */}
+        <div className="rounded-2xl bg-[#150c07] border border-amber-600/40 p-3.5 sm:p-4 space-y-3 overflow-x-clip">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-extrabold text-amber-300">
+                {lang === 'te'
+                  ? 'లైవ్ రిజిస్ట్రేషన్ కౌంట్లు (Customers & Drivers)'
+                  : 'Live Registration Counts (Customers & Drivers)'}
+              </p>
+              <p className="text-[11px] text-amber-200/70 mt-0.5 truncate">
+                {regStats
+                  ? `${lang === 'te' ? 'చివరి చెక్' : 'Checked'}: ${regStats.checkedAt} · ${regStats.customerSource} / ${regStats.driverSource}`
+                  : lang === 'te'
+                    ? 'డేటాబేస్ నుండి కౌంట్ చేస్తోంది...'
+                    : 'Loading server counts...'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadRegStats()}
+              disabled={regLoading}
+              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-50 border border-amber-400/40 text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${regLoading ? 'animate-spin' : ''}`} />
+              <span>{lang === 'te' ? 'రిఫ్రెష్' : 'Refresh'}</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div className="rounded-xl bg-[#2a1a10] border border-sky-500/40 px-3 py-2.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-sky-300">
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {lang === 'te' ? 'మొత్తం కస్టమర్లు' : 'Total Customers'}
+                </span>
+              </div>
+              <p className="text-xl sm:text-2xl font-black font-mono tabular-nums text-white mt-1 leading-none">
+                {regStats ? regStats.totalCustomers : regLoading ? '...' : 0}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-[#2a1a10] border border-amber-500/40 px-3 py-2.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300">
+                <Truck className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {lang === 'te' ? 'మొత్తం డ్రైవర్లు' : 'Total Drivers'}
+                </span>
+              </div>
+              <p className="text-xl sm:text-2xl font-black font-mono tabular-nums text-white mt-1 leading-none">
+                {regStats ? regStats.totalDrivers : regLoading ? '...' : 0}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-[#2a1a10] border border-emerald-500/40 px-3 py-2.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300">
+                <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {lang === 'te' ? 'వెరిఫైడ్ డ్రైవర్లు' : 'Verified Drivers'}
+                </span>
+              </div>
+              <p className="text-xl sm:text-2xl font-black font-mono tabular-nums text-emerald-300 mt-1 leading-none">
+                {regStats ? regStats.verifiedDrivers : regLoading ? '...' : 0}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-[#2a1a10] border border-orange-500/40 px-3 py-2.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-orange-300">
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {lang === 'te' ? 'పెండింగ్ డ్రైవర్లు' : 'Pending Drivers'}
+                </span>
+              </div>
+              <p className="text-xl sm:text-2xl font-black font-mono tabular-nums text-orange-300 mt-1 leading-none">
+                {regStats ? regStats.pendingDrivers : regLoading ? '...' : 0}
+              </p>
+            </div>
           </div>
         </div>
 

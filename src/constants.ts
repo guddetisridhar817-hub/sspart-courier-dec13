@@ -27,6 +27,7 @@ import {
   Sparkles,
   Sprout,
   Stethoscope,
+  TestTube2,
   UtensilsCrossed,
   WashingMachine,
   Wheat,
@@ -378,6 +379,16 @@ export const SERVICES: ServiceItem[] = [
     etaEn: 'Same-day technician visit',
     type: 'service',
   },
+  {
+    id: 'home_blood_sample',
+    te: 'ఇంటి వద్దే బ్లడ్ శాంపిల్ కలెక్షన్',
+    en: 'Home blood sample collection',
+    descTe: 'డోర్‌స్టెప్ శాంపిల్ పికప్ · సర్టిఫైడ్ ల్యాబ్ పార్టనర్',
+    descEn: 'Doorstep sample pickup · Certified lab partner',
+    etaTe: 'అదే రోజు ఫ్లెబోటమిస్ట్ విజిట్',
+    etaEn: 'Same-day phlebotomist visit',
+    type: 'service',
+  },
 ];
 
 export const DEFAULT_USER_PROFILE: UserProfile = {
@@ -406,6 +417,7 @@ export const TECH_SERVICE_ORDER: string[] = [
   'cctv',
   'driver',
   'tech_home_water_tank_cleaning',
+  'home_blood_sample',
 ];
 
 export interface MenuDeliveryItem {
@@ -460,6 +472,7 @@ export const MENU_TECH_SERVICES: ServiceItem[] = [
   {id: 'autoads', en: 'Auto Ads Branding', te: 'ఆటో యాడ్స్ బ్రాండింగ్', descTe: 'హైదరాబాద్ ఆటో రిక్షాలపై వ్యాపార ప్రకటనల బ్రాండింగ్', descEn: 'Local business promotion & auto-rickshaw branding', etaTe: 'అదే రోజు కన్సల్టేషన్', etaEn: 'Same-day setup visit', type: 'service'},
   {id: 'cctv', en: 'CCTV Camera Technician', te: 'సీసీ కెమెరా టెక్నీషియన్', descTe: 'సీసీ కెమెరాల ఇన్‌స్టాలేషన్ & డీవీఆర్ రిపేర్', descEn: 'CCTV installation, wiring & DVR support', etaTe: 'అదే రోజు విజిట్', etaEn: 'Same-day technician visit', type: 'service'},
   {id: 'tech_home_water_tank_cleaning', en: 'Home Water Tank Cleaning Technician', te: 'హోమ్ వాటర్ ట్యాంక్ క్లీనింగ్ టెక్నీషియన్', descTe: 'ఇంటి ఓవర్‌హెడ్ & సంప్ వాటర్ ట్యాంక్ క్లీనింగ్ & శానిటైజేషన్', descEn: 'Overhead & sump water tank cleaning and sanitization', etaTe: 'అదే రోజు విజిట్', etaEn: 'Same-day technician visit', type: 'service'},
+  {id: 'home_blood_sample', en: 'Home blood sample collection', te: 'ఇంటి వద్దే బ్లడ్ శాంపిల్ కలెక్షన్', descTe: 'డోర్‌స్టెప్ శాంపిల్ పికప్ · సర్టిఫైడ్ ల్యాబ్ పార్టనర్', descEn: 'Doorstep sample pickup · Certified lab partner', etaTe: 'అదే రోజు ఫ్లెబోటమిస్ట్ విజిట్', etaEn: 'Same-day phlebotomist visit', type: 'service'},
 ];
 
 export interface TechnicianServiceOption {
@@ -543,6 +556,7 @@ export const MENU_TECH_ICONS: Record<string, LucideIcon> = {
   autoads: Megaphone,
   courier: Package,
   tech_home_water_tank_cleaning: Droplets,
+  home_blood_sample: TestTube2,
 };
 
 export function calculateCourierFare(distanceKm: number, _mode: string = 'SpotDelivery'): number {

@@ -87,8 +87,13 @@ export function TechniciansPage({
                   {lang === 'te' ? svc.etaTe : svc.etaEn}
                 </span>
               </div>
-              <h2 className="mt-4 text-base font-bold text-slate-900 group-hover:text-[#EA580C] transition-colors">
-                {lang === 'te' ? svc.te : svc.en}
+              <h2 className="mt-4 text-base font-bold text-slate-900 group-hover:text-[#EA580C] transition-colors flex flex-wrap items-center gap-2">
+                <span>{lang === 'te' ? svc.te : svc.en}</span>
+                {svc.id === 'home_blood_sample' && (
+                  <span className="inline-flex items-center rounded-md bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-emerald-800">
+                    NEW
+                  </span>
+                )}
               </h2>
               <p className="mt-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
                 {lang === 'te' ? svc.descTe : svc.descEn}

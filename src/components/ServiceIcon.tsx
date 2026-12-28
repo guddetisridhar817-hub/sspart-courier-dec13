@@ -14,6 +14,7 @@ import {
   Shirt,
   Snowflake,
   Stethoscope,
+  TestTube2,
   Truck,
   UserCheck,
   WashingMachine,
@@ -44,6 +45,8 @@ export function ServiceIcon({serviceId, className = 'w-5 h-5'}: ServiceIconProps
       return <WashingMachine className={className} aria-hidden="true" />;
     case 'physio':
       return <Stethoscope className={className} aria-hidden="true" />;
+    case 'home_blood_sample':
+      return <TestTube2 className={className} aria-hidden="true" />;
     case 'beauty':
     case 'hairsalon':
       return <Scissors className={className} aria-hidden="true" />;
