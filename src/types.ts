@@ -105,6 +105,7 @@ export interface Booking {
   acceptedByPhone?: string;
   acceptedByBikeNumber?: string;
   acceptedBySelfieUrl?: string;
+  acceptedByVehicleLabel?: string;
   rating?: number;
   ratingTags?: string[];
   ratingComment?: string;

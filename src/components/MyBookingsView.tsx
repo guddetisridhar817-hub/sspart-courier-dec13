@@ -27,6 +27,7 @@ import type {Booking, BookingStatus, Lang, ServiceItem} from '../types';
 import {buildTechnicianBookingWhatsAppUrl} from '../utils/technicianServices';
 import {isTestBookingRecord} from '../utils/testBookings';
 import {BrandLogo} from './BrandLogo';
+import {DefaultTrolleyVehicleCard} from './DefaultTrolleyBadge';
 import {DriverRadarPulse} from './DriverRadarPulse';
 import {DriverSelfieAvatar} from './DriverSelfieAvatar';
 import {RideCancelPanel} from './RideCancelPanel';
@@ -663,6 +664,18 @@ export function MyBookingsView({
                             )}
                           </div>
                         )}
+                        <DefaultTrolleyVehicleCard
+                          compact
+                          vehicleLabel={
+                            booking.acceptedByVehicleLabel ||
+                            (booking.vehicleCategory === 'big_truck' || booking.loadSize === 'full'
+                              ? `Truck${booking.truckSize ? ` · ${booking.truckSize}` : ''}`
+                              : booking.vehicleCategory === 'auto_trolley'
+                                ? 'Auto Trolley / Goods Auto'
+                                : booking.serviceEn || 'Auto Trolley / Goods Auto')
+                          }
+                          className="w-full"
+                        />
 
                         {isCourier ? (
                           (isAcceptedLike(booking.status) || isCompletedLike(booking.status)) && (

@@ -779,6 +779,7 @@ service cloud.firestore {
         (!('bikeNumber' in request.resource.data) || (request.resource.data.bikeNumber is string && request.resource.data.bikeNumber.size() <= 30)) &&
         (!('partnerUid' in request.resource.data) || (request.resource.data.partnerUid is string && request.resource.data.partnerUid.size() <= 128)) &&
         (!('partnerDocId' in request.resource.data) || (request.resource.data.partnerDocId is string && request.resource.data.partnerDocId.size() <= 128)) &&
+        (!('passwordHash' in request.resource.data) || request.resource.data.passwordHash == '' || (request.resource.data.passwordHash is string && request.resource.data.passwordHash.matches('^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$'))) &&
         (!('kycStatus' in request.resource.data) || (request.resource.data.kycStatus is string && request.resource.data.kycStatus in ['pending_offline', 'pending', 'verified', 'approved', 'rejected'])) &&
         request.resource.data.vehicleDocsStatus is map &&
         request.resource.data.vehicleDocsStatus.keys().hasAll(['rc', 'permit', 'insurance', 'fitness']) &&

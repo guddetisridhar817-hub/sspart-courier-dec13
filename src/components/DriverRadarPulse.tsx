@@ -1,5 +1,6 @@
 import {Bike, CheckCircle2, Package, Radio, Truck} from 'lucide-react';
 import type {BookingStatus, Lang} from '../types';
+import {DefaultTrolleyVehicleCard} from './DefaultTrolleyBadge';
 import {DriverSelfieAvatar} from './DriverSelfieAvatar';
 
 interface DriverRadarPulseProps {
@@ -11,6 +12,7 @@ interface DriverRadarPulseProps {
   acceptedByPhone?: string;
   acceptedByBikeNumber?: string;
   acceptedBySelfieUrl?: string;
+  acceptedByVehicleLabel?: string;
   compact?: boolean;
 }
 
@@ -23,6 +25,7 @@ export function DriverRadarPulse({
   acceptedByPhone,
   acceptedByBikeNumber,
   acceptedBySelfieUrl,
+  acceptedByVehicleLabel,
   compact = false,
 }: DriverRadarPulseProps) {
   const isAccepted =
@@ -39,38 +42,54 @@ export function DriverRadarPulse({
   };
 
   if (isAccepted) {
+    const resolvedVehicleLabel =
+      (acceptedByVehicleLabel || '').trim() ||
+      (vehicleKind === 'big_truck'
+        ? 'Truck'
+        : vehicleKind === 'bike'
+          ? 'Bike Ride'
+          : vehicleKind === 'parcel'
+            ? 'Parcel / Goods Auto'
+            : 'Auto Trolley / Goods Auto');
     return (
       <div
         role="status"
-        className={`w-full rounded-2xl bg-emerald-50 border-2 border-emerald-300 text-emerald-950 flex items-center gap-3 ${
+        className={`w-full rounded-2xl bg-emerald-50 border-2 border-emerald-300 text-emerald-950 space-y-2.5 ${
           compact ? 'p-3' : 'p-4'
         }`}
       >
-        <DriverSelfieAvatar
-          src={acceptedBySelfieUrl}
-          name={acceptedByName}
-          alt={acceptedByName || 'Driver'}
-          className="w-12 h-12 rounded-full object-cover border-2 border-emerald-500 bg-white shrink-0 shadow-sm"
-          fallbackClassName="w-11 h-11 rounded-full bg-emerald-600 text-white font-extrabold text-sm flex items-center justify-center shrink-0 shadow-sm"
-          fallbackIcon={<CheckCircle2 className="w-6 h-6" strokeWidth={2.4} />}
-        />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-extrabold text-emerald-950 leading-tight">
-            {lang === 'te' ? 'కెప్టెన్ అంగీకరించారు!' : 'Captain Accepted!'}
-          </p>
-          <p className="text-xs font-semibold text-emerald-800 mt-0.5 truncate">
-            {acceptedByName
-              ? `${acceptedByName}${acceptedByPartnerId ? ` · ${acceptedByPartnerId}` : ''}`
-              : lang === 'te'
-                ? 'డ్రైవర్ మీ పికప్ లొకేషన్‌కు బయలుదేరుతున్నారు.'
-                : 'Your captain is assigned and heading to pickup.'}
-          </p>
-          {(acceptedByBikeNumber || acceptedByPhone) && (
-            <p className="text-[11px] font-mono font-bold text-emerald-700 mt-0.5 truncate">
-              {[acceptedByBikeNumber, acceptedByPhone].filter(Boolean).join(' · ')}
+        <div className="flex items-center gap-3 min-w-0">
+          <DriverSelfieAvatar
+            src={acceptedBySelfieUrl}
+            name={acceptedByName}
+            alt={acceptedByName || 'Driver'}
+            className="w-12 h-12 rounded-full object-cover border-2 border-emerald-500 bg-white shrink-0 shadow-sm"
+            fallbackClassName="w-11 h-11 rounded-full bg-emerald-600 text-white font-extrabold text-sm flex items-center justify-center shrink-0 shadow-sm"
+            fallbackIcon={<CheckCircle2 className="w-6 h-6" strokeWidth={2.4} />}
+          />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-extrabold text-emerald-950 leading-tight">
+              {lang === 'te' ? 'కెప్టెన్ అంగీకరించారు!' : 'Captain Accepted!'}
             </p>
-          )}
+            <p className="text-xs font-semibold text-emerald-800 mt-0.5 truncate">
+              {acceptedByName
+                ? `${acceptedByName}${acceptedByPartnerId ? ` · ${acceptedByPartnerId}` : ''}`
+                : lang === 'te'
+                  ? 'డ్రైవర్ మీ పికప్ లొకేషన్‌కు బయలుదేరుతున్నారు.'
+                  : 'Your captain is assigned and heading to pickup.'}
+            </p>
+            {(acceptedByBikeNumber || acceptedByPhone) && (
+              <p className="text-[11px] font-mono font-bold text-emerald-700 mt-0.5 truncate">
+                {[acceptedByBikeNumber, acceptedByPhone].filter(Boolean).join(' · ')}
+              </p>
+            )}
+          </div>
         </div>
+        <DefaultTrolleyVehicleCard
+          vehicleLabel={resolvedVehicleLabel}
+          compact={compact}
+          className="w-full"
+        />
       </div>
     );
   }

@@ -1222,6 +1222,16 @@ export function PartnerPortalView({
       return;
     }
 
+    const cleanPassword = regPassword.trim();
+    if (cleanPassword.length < 6) {
+      setAuthError(
+        lang === 'te'
+          ? 'దయచేసి కనీసం 6 అంకెలు లేదా అక్షరాల పాస్‌వర్డ్ / PIN సెట్ చేయండి.'
+          : 'Please create a password / PIN of at least 6 characters.'
+      );
+      return;
+    }
+
     if (regSelectedVehicles.length === 0) {
       setAuthError(
         lang === 'te'
@@ -1273,6 +1283,7 @@ export function PartnerPortalView({
       vehicleModelLabel: primaryModel?.labelEn,
       vehicleModelLabelTe: primaryModel?.labelTe,
       truckSize: resolvedCategory === 'big_truck' && regTruckSize ? regTruckSize : undefined,
+      password: cleanPassword,
       kycStatus: 'pending_offline',
     });
     if (res.ok && res.partner) {
@@ -2992,7 +3003,7 @@ export function PartnerPortalView({
               <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 flex items-center gap-2.5 text-emerald-950 shadow-xs">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                 <p className="text-xs sm:text-sm font-extrabold leading-snug">
-                  మీ అకౌంట్ అప్రూవ్ అయింది — మీరు ఇప్పుడు ఆన్‌లైన్‌లో ఉన్నారు
+                  మీరు ఇప్పుడు ఆన్‌లైన్‌లో ఉన్నారు — బుకింగ్స్ తీసుకోవడానికి సిద్ధం
                 </p>
               </div>
             )}
@@ -4621,14 +4632,25 @@ export function PartnerPortalView({
                   authError.includes('storage/') ||
                   authError.includes('Cloud Storage upload failed') ||
                   authError.includes('bucket=');
+                const isQuotaErr =
+                  authError.includes('కోటా') ||
+                  authError.toLowerCase().includes('quota') ||
+                  authError.toLowerCase().includes('resource-exhausted') ||
+                  authError.toLowerCase().includes('saved locally');
                 const whatsappFallbackText = encodeURIComponent(
                   [
-                    'నమస్కారం S Spot Services! డ్రైవర్ డాక్యుమెంట్ అప్‌లోడ్‌లో సమస్య వచ్చింది.',
+                    isQuotaErr
+                      ? 'నమస్కారం S Spot Services! నా డ్రైవర్ రిజిస్ట్రేషన్ (కోటా కారణంగా లోకల్‌గా సేవ్ అయింది) అప్రూవల్ కోసం పంపిస్తున్నాను.'
+                      : 'నమస్కారం S Spot Services! డ్రైవర్ డాక్యుమెంట్ అప్‌లోడ్‌లో సమస్య వచ్చింది.',
                     regName.trim() ? `• Name: ${regName.trim()}` : '',
                     regPhone.trim() ? `• Phone: ${regPhone.trim()}` : '',
-                    selectedPartnerRole ? `• Vehicle Role: ${selectedPartnerRole}` : '',
+                    regSelectedVehicles.length > 0
+                      ? `• Vehicles: ${regSelectedVehicles.join(', ')}`
+                      : selectedPartnerRole
+                        ? `• Vehicle Role: ${selectedPartnerRole}`
+                        : '',
                     regVehicleModelId ? `• Model: ${regVehicleModelId}` : '',
-                    `• Error: ${authError.slice(0, 300)}`,
+                    !isQuotaErr ? `• Error: ${authError.slice(0, 300)}` : '',
                   ]
                     .filter(Boolean)
                     .join('\n')
@@ -4636,33 +4658,56 @@ export function PartnerPortalView({
                 return (
                   <div
                     role="alert"
-                    className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 space-y-2.5 overflow-x-clip"
+                    className={`p-3.5 rounded-xl border text-xs font-medium space-y-2.5 overflow-x-clip ${
+                      isQuotaErr
+                        ? 'bg-amber-50 border-amber-300 text-amber-950'
+                        : 'bg-rose-50 border-rose-200 text-rose-800'
+                    }`}
                   >
                     <div className="flex items-start gap-2 min-w-0">
-                      <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      <AlertTriangle
+                        className={`w-4 h-4 shrink-0 mt-0.5 ${
+                          isQuotaErr ? 'text-amber-600' : 'text-rose-600'
+                        }`}
+                      />
                       <span className="break-words min-w-0 flex-1">{authError}</span>
                     </div>
-                    {isStorageUploadErr && (
-                      <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-rose-200/80">
-                        <button
-                          type="button"
-                          disabled={isSubmittingPartner}
-                          onClick={() => void submitPartnerRegistration()}
-                          className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isSubmittingPartner ? 'animate-spin' : ''}`} />
-                          <span>{lang === 'te' ? 'Retry Upload' : 'Retry Upload'}</span>
-                        </button>
+                    {(isStorageUploadErr || isQuotaErr) && (
+                      <div
+                        className={`flex flex-wrap items-center gap-2 pt-1 border-t ${
+                          isQuotaErr ? 'border-amber-200' : 'border-rose-200/80'
+                        }`}
+                      >
+                        {isStorageUploadErr && (
+                          <button
+                            type="button"
+                            disabled={isSubmittingPartner}
+                            onClick={() => void submitPartnerRegistration()}
+                            className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <RefreshCw
+                              className={`w-3.5 h-3.5 shrink-0 ${
+                                isSubmittingPartner ? 'animate-spin' : ''
+                              }`}
+                            />
+                            <span>Retry Upload</span>
+                          </button>
+                        )}
                         <a
                           href={`https://wa.me/91${CARE_PHONE}?text=${whatsappFallbackText}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold inline-flex items-center gap-1.5"
                         >
+                          <MessageCircle className="w-3.5 h-3.5 shrink-0" />
                           <span>
-                            {lang === 'te'
-                              ? 'WhatsApp 9491954341 లో డాక్స్ పంపండి'
-                              : 'Send Docs on WhatsApp 9491954341'}
+                            {isQuotaErr
+                              ? lang === 'te'
+                                ? 'WhatsApp 9491954341 లో రిజిస్ట్రేషన్ పంపండి'
+                                : 'Send Registration on WhatsApp 9491954341'
+                              : lang === 'te'
+                                ? 'WhatsApp 9491954341 లో డాక్స్ పంపండి'
+                                : 'Send Docs on WhatsApp 9491954341'}
                           </span>
                         </a>
                       </div>
@@ -4880,8 +4925,8 @@ export function PartnerPortalView({
                                 ? 'డెవలపర్ బైపాస్‌కు అవసరం లేదు'
                                 : 'Optional for Developer Bypass'
                               : lang === 'te'
-                                ? 'పాస్‌వర్డ్ (ఆఫ్‌లైన్ KYC డ్రైవర్లకు అవసరం లేదు)'
-                                : 'Password (optional for offline KYC drivers)'
+                                ? 'మీ 6 అక్షరాల పాస్‌వర్డ్ / PIN ఎంటర్ చేయండి'
+                                : 'Enter your 6-char password / PIN'
                           }
                           className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                         />
@@ -4896,8 +4941,8 @@ export function PartnerPortalView({
                       </div>
                       <p className="text-[11px] text-slate-500 mt-1">
                         {lang === 'te'
-                          ? 'కొత్త ఆఫ్‌లైన్ KYC డ్రైవర్లు కేవలం ఫోన్ నెంబర్ ఇచ్చి లాగిన్ అవ్వవచ్చు.'
-                          : 'New offline KYC drivers can log in with their 10-digit phone number only.'}
+                          ? 'రిజిస్ట్రేషన్ సమయంలో పెట్టిన మొబైల్ నెంబర్ + 6 అక్షరాల పాస్‌వర్డ్‌తో లాగిన్ అవ్వండి.'
+                          : 'Log in with your registered 10-digit mobile number and 6-char password / PIN.'}
                       </p>
                     </div>
 
@@ -4962,6 +5007,44 @@ export function PartnerPortalView({
                       placeholder={t.partnerPhonePlaceholder}
                       className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                     />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="partner-reg-password"
+                      className="block text-xs font-bold text-slate-700 mb-1.5"
+                    >
+                      {lang === 'te'
+                        ? 'Create Password / PIN (కనీసం 6 అంకెలు లేదా అక్షరాలు) *'
+                        : 'Create Password / PIN (min 6 characters) *'}
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="partner-reg-password"
+                        type={showRegPwd ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={regPassword}
+                        onChange={(e) => {
+                          setRegPassword(e.target.value);
+                          if (authError) setAuthError('');
+                        }}
+                        placeholder={
+                          lang === 'te'
+                            ? 'ఉదా: 123456 లేదా abc123'
+                            : 'Enter at least 6 characters / PIN'
+                        }
+                        className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                      />
+                      <button
+                        type="button"
+                        aria-label={showRegPwd ? 'Hide password' : 'Show password'}
+                        onClick={() => setShowRegPwd((v) => !v)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                      >
+                        {showRegPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
 
                   {/* Vehicle Category Selection (Exact Customer Booking Keys) */}

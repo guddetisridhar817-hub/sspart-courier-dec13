@@ -1,6 +1,7 @@
 export const ADMIN_STATS_COLLECTION = 'adminStats';
 export const DRIVERS_SUMMARY_DOC_ID = 'driversSummary';
-export const PENDING_SYNC_QUEUE_KEY = 'sspart_pending_sync_queue_v1';
+export const PENDING_SYNC_QUEUE_KEY = 'sspart_pending_sync_v1';
+const LEGACY_PENDING_SYNC_QUEUE_KEY = 'sspart_pending_sync_queue_v1';
 export const SUPPORT_WHATSAPP_NUMBER = '919491954341';
 
 export interface DriversSummaryCounts {
@@ -63,10 +64,15 @@ function stripLargeValues(val: unknown): unknown {
 export function getPendingSubmissions(): PendingSubmissionItem[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(PENDING_SYNC_QUEUE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? (parsed as PendingSubmissionItem[]) : [];
+    const rawPrimary = window.localStorage.getItem(PENDING_SYNC_QUEUE_KEY);
+    const rawLegacy = window.localStorage.getItem(LEGACY_PENDING_SYNC_QUEUE_KEY);
+    const parsedPrimary = rawPrimary ? (JSON.parse(rawPrimary) as unknown) : [];
+    const parsedLegacy = rawLegacy ? (JSON.parse(rawLegacy) as unknown) : [];
+    const listPrimary = Array.isArray(parsedPrimary) ? (parsedPrimary as PendingSubmissionItem[]) : [];
+    const listLegacy = Array.isArray(parsedLegacy) ? (parsedLegacy as PendingSubmissionItem[]) : [];
+    if (listLegacy.length === 0) return listPrimary;
+    const seen = new Set(listPrimary.map((i) => i.id));
+    return [...listPrimary, ...listLegacy.filter((i) => i && !seen.has(i.id))];
   } catch {
     return [];
   }

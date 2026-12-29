@@ -938,6 +938,7 @@ export function buildOfflinePartnerPayload(input: {
   vehicleModelLabel?: string;
   vehicleModelLabelTe?: string;
   truckSize?: '10-16 ft' | '16-20 ft';
+  passwordHash?: string;
 }) {
   const cleanPhone = input.phone.replace(/\D/g, '').slice(-10);
   if (!PARTNER_LIMITS.phonePattern.test(cleanPhone) || cleanPhone.length !== 10) {
@@ -965,7 +966,7 @@ export function buildOfflinePartnerPayload(input: {
     kycMode: 'offline' as const,
     isApproved: false,
     rejectionReason: '',
-    passwordHash: '',
+    passwordHash: typeof input.passwordHash === 'string' ? input.passwordHash : '',
     status: 'pending' as const,
     isOnline: false,
     ...(input.serviceScope ? {serviceScope: clampStr(input.serviceScope, 60)} : {}),
@@ -1046,6 +1047,7 @@ export function buildDriverRecordPayload(input: {
   vehiclePhotoUrl?: string;
   partnerUid?: string;
   partnerDocId?: string;
+  passwordHash?: string;
   status?: 'Pending' | 'pending';
   isApproved?: boolean;
   isOnline?: boolean;
@@ -1092,6 +1094,7 @@ export function buildDriverRecordPayload(input: {
     ...(input.vehiclePhotoUrl ? {vehiclePhotoUrl: input.vehiclePhotoUrl.trim()} : {}),
     ...(input.partnerUid ? {partnerUid: clampStr(input.partnerUid, 128)} : {}),
     ...(input.partnerDocId ? {partnerDocId: clampStr(input.partnerDocId, 128)} : {}),
+    ...(input.passwordHash ? {passwordHash: input.passwordHash} : {}),
     ...(input.kycStatus ? {kycStatus: input.kycStatus} : {}),
     vehicleDocsStatus: {
       rc: 'Pending' as const,

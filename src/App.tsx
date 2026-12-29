@@ -26,6 +26,7 @@ import {isCaptainDirectExitSearch} from './components/CaptainDirectControls';
 import {CareAdminView} from './components/CareAdminView';
 import {ChooseCourierTypeSheet} from './components/ChooseCourierTypeSheet';
 import {CustomerLoginModal} from './components/CustomerLoginModal';
+import {formatDriverVehicleSummary} from './components/DefaultTrolleyBadge';
 import {DraggableOnlineLogo} from './components/DraggableOnlineLogo';
 import {HomeView} from './components/HomeView';
 import {InstantCourierCardModal} from './components/InstantCourierCardModal';
@@ -1279,7 +1280,7 @@ export function App() {
             approvedOnlineToastKeyRef.current !== `${updated.uid}:approved_online`
           ) {
             approvedOnlineToastKeyRef.current = `${updated.uid}:approved_online`;
-            showToast('మీ అకౌంట్ అప్రూవ్ అయింది — మీరు ఇప్పుడు ఆన్‌లైన్‌లో ఉన్నారు');
+            showToast('మీరు ఇప్పుడు ఆన్‌లైన్‌లో ఉన్నారు — బుకింగ్స్ తీసుకోవడానికి సిద్ధం');
           }
           try {
             localStorage.setItem(
@@ -1609,7 +1610,7 @@ export function App() {
           }
           if (updated.status === 'approved' && updated.isApproved !== false && updated.isOnline === true) {
             approvedOnlineToastKeyRef.current = `${updated.uid}:approved_online`;
-            showToast('మీ అకౌంట్ అప్రూవ్ అయింది — మీరు ఇప్పుడు ఆన్‌లైన్‌లో ఉన్నారు');
+            showToast('మీరు ఇప్పుడు ఆన్‌లైన్‌లో ఉన్నారు — బుకింగ్స్ తీసుకోవడానికి సిద్ధం');
             void requestAlertPermissions();
             void enableDriverScreenKeepAwake();
           }
@@ -1963,16 +1964,23 @@ export function App() {
     }
 
     const partnerSelfieByKey = new Map<string, string>();
+    const partnerVehicleByKey = new Map<string, string>();
     for (const p of Array.isArray(partners) ? partners : []) {
       if (!p || typeof p !== 'object') continue;
       const selfie = (p.selfieUrl || p.selfiePhotoDoc || '').trim();
-      if (!selfie) continue;
-      if (p.uid) partnerSelfieByKey.set(p.uid, selfie);
-      if (p.partnerId) partnerSelfieByKey.set(p.partnerId, selfie);
-      if (p.driverId) partnerSelfieByKey.set(p.driverId, selfie);
-      if (p.phone) {
-        const last10 = p.phone.replace(/\D/g, '').slice(-10);
+      const vehicleLabel = formatDriverVehicleSummary(p);
+      const last10 = p.phone ? p.phone.replace(/\D/g, '').slice(-10) : '';
+      if (selfie) {
+        if (p.uid) partnerSelfieByKey.set(p.uid, selfie);
+        if (p.partnerId) partnerSelfieByKey.set(p.partnerId, selfie);
+        if (p.driverId) partnerSelfieByKey.set(p.driverId, selfie);
         if (last10.length === 10) partnerSelfieByKey.set(last10, selfie);
+      }
+      if (vehicleLabel) {
+        if (p.uid) partnerVehicleByKey.set(p.uid, vehicleLabel);
+        if (p.partnerId) partnerVehicleByKey.set(p.partnerId, vehicleLabel);
+        if (p.driverId) partnerVehicleByKey.set(p.driverId, vehicleLabel);
+        if (last10.length === 10) partnerVehicleByKey.set(last10, vehicleLabel);
       }
     }
 
@@ -2013,6 +2021,23 @@ export function App() {
         (resolvedUid ? partnerSelfieByKey.get(resolvedUid) : undefined) ||
         (resolvedPartnerId ? partnerSelfieByKey.get(resolvedPartnerId) : undefined) ||
         (resolvedPhone10.length === 10 ? partnerSelfieByKey.get(resolvedPhone10) : undefined);
+      const fallbackBookingVehicle = [
+        b.vehicleCategory === 'big_truck' || b.loadSize === 'full'
+          ? 'Truck'
+          : b.vehicleCategory === 'auto_trolley'
+            ? 'Auto Trolley / Goods Auto'
+            : b.serviceEn || '',
+        b.truckSize || '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const resolvedVehicleLabel =
+        b.acceptedByVehicleLabel ||
+        (resolvedUid ? partnerVehicleByKey.get(resolvedUid) : undefined) ||
+        (resolvedPartnerId ? partnerVehicleByKey.get(resolvedPartnerId) : undefined) ||
+        (resolvedPhone10.length === 10 ? partnerVehicleByKey.get(resolvedPhone10) : undefined) ||
+        fallbackBookingVehicle ||
+        undefined;
 
       return {
         ...b,
@@ -2027,6 +2052,7 @@ export function App() {
           matchedDispatch?.acceptedByBikeNumber ||
           matchedLegacy?.acceptedByBikeNumber,
         acceptedBySelfieUrl: resolvedSelfie,
+        acceptedByVehicleLabel: resolvedVehicleLabel,
       };
     });
 
@@ -3868,6 +3894,17 @@ export function App() {
       }
 
       if (payload.kycStatus === 'pending_offline') {
+        const rawPwd = (payload.password || '').trim();
+        if (rawPwd.length < 6) {
+          return {
+            ok: false,
+            error:
+              lang === 'te'
+                ? 'దయచేసి కనీసం 6 అంకెలు లేదా అక్షరాల పాస్‌వర్డ్ / PIN సెట్ చేయండి.'
+                : 'Please create a password / PIN of at least 6 characters.',
+          };
+        }
+        const passwordHash = await hashPartnerPassword(rawPwd);
         const cleanSelfieUrl =
           typeof payload.selfieUrl === 'string' &&
           payload.selfieUrl.trim().length > 0 &&
@@ -3890,6 +3927,7 @@ export function App() {
           vehicleModelLabel: payload.vehicleModelLabel,
           vehicleModelLabelTe: payload.vehicleModelLabelTe,
           truckSize: payload.truckSize,
+          passwordHash,
         });
         const ref = await addDoc(collection(db, SSPART_PARTNERS_COLLECTION), offlineData);
         const driverId = await generateNextDriverId();
@@ -3914,6 +3952,7 @@ export function App() {
           dlUrl: '',
           partnerUid: offlineData.uid,
           partnerDocId: ref.id,
+          passwordHash,
           status: 'pending',
           isApproved: false,
           isOnline: false,
@@ -3954,7 +3993,7 @@ export function App() {
           truckSize: payload.truckSize,
           houseAddress: '',
           rejectionReason: '',
-          passwordHash: '',
+          passwordHash,
           status: 'pending',
           kycStatus: 'pending_offline',
           kycMode: 'offline',
@@ -4175,13 +4214,16 @@ export function App() {
         enqueuePendingSubmission({
           kind: 'driver_registration',
           phone: payload.phone,
-          summary: `Driver Reg: ${payload.name} (${payload.specialty || payload.serviceScope || 'Captain'}) - ${payload.area}`,
+          summary: `Driver Reg: ${payload.name} (${payload.vehicleType || payload.specialty || payload.serviceScope || 'Captain'})`,
           payload: {
             name: payload.name,
             phone: payload.phone,
-            area: payload.area,
-            bikeNumber: payload.bikeNumber,
-            houseAddress: payload.houseAddress,
+            area: payload.area || 'Hyderabad',
+            bikeNumber: payload.bikeNumber || '',
+            houseAddress: payload.houseAddress || '',
+            vehicleCategory: payload.vehicleCategory || '',
+            vehicleType: payload.vehicleType || '',
+            selectedVehicles: payload.selectedVehicles || [],
             specialty: payload.specialty || '',
             email: payload.email || '',
             truckSize: payload.truckSize || '',
@@ -4632,25 +4674,27 @@ export function App() {
         return {ok: false, error: t.partnerNotFoundError};
       }
 
-      const isOfflineNoPassword =
-        matched.kycMode === 'offline' ||
-        matched.kycStatus === 'pending_offline' ||
-        !matched.passwordHash;
-      if (!isOfflineNoPassword) {
-        const okPwd = await verifyPartnerPassword(password, matched.passwordHash);
+      const hasStoredPassword = Boolean(
+        matched.passwordHash && matched.passwordHash.trim().length > 0
+      );
+      if (hasStoredPassword) {
+        if (!password.trim()) {
+          return {ok: false, error: t.partnerInvalidCredentialsError};
+        }
+        const okPwd = await verifyPartnerPassword(password.trim(), matched.passwordHash);
         if (!okPwd) {
           return {ok: false, error: t.partnerInvalidCredentialsError};
         }
       }
 
-      if (matched.status === 'pending') {
+      if (
+        matched.status === 'pending' ||
+        (matched.status !== 'rejected' && matched.isApproved === false)
+      ) {
         return {
           ok: false,
-          error: isOfflineNoPassword
-            ? 'మీ రిజిస్ట్రేషన్ పూర్తయింది. అడ్మిన్ అప్రూవల్ కోసం వేచి ఉండండి (WhatsApp: 9491954341)'
-            : lang === 'te'
-              ? 'మీ డాక్యుమెంట్లు ఇంకా Customer Care వెరిఫికేషన్‌లో ఉన్నాయి. Approval వచ్చాక లాగిన్ అవ్వండి.'
-              : 'Your documents are still under Customer Care verification. Please log in after approval.',
+          error:
+            'మీ అకౌంట్ అడ్మిన్ అప్రూవల్ కోసం వేచి ఉంది (WhatsApp: 9491954341)',
         };
       }
 
@@ -4698,7 +4742,7 @@ export function App() {
       void requestAlertPermissions();
       void enableDriverScreenKeepAwake();
       approvedOnlineToastKeyRef.current = `${sessionObj.uid}:approved_online`;
-      showToast('మీ అకౌంట్ అప్రూవ్ అయింది — మీరు ఇప్పుడు ఆన్‌లైన్‌లో ఉన్నారు');
+      showToast('మీరు ఇప్పుడు ఆన్‌లైన్‌లో ఉన్నారు — బుకింగ్స్ తీసుకోవడానికి సిద్ధం');
       playSoundEffect('login');
       return {ok: true, partner: sessionObj};
     } catch (err) {

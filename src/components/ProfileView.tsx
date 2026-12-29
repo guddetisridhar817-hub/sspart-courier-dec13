@@ -24,6 +24,7 @@ import {translations} from '../i18n';
 import type {Booking, BookingStatus, Lang, SavedAddress, UserProfile} from '../types';
 import {isAdminLoginPhone} from './AdminPrivacyControls';
 import {BrandLogo} from './BrandLogo';
+import {DefaultTrolleyVehicleCard} from './DefaultTrolleyBadge';
 import {DriverSelfieAvatar} from './DriverSelfieAvatar';
 import {PromoWalletCard} from './PromoWalletCard';
 
@@ -577,6 +578,19 @@ export function ProfileView({
                                   : ''}
                               </span>
                             </span>
+                          )}
+                          {(trip.acceptedByName || trip.acceptedByPhone) && (
+                            <DefaultTrolleyVehicleCard
+                              compact
+                              vehicleLabel={
+                                trip.acceptedByVehicleLabel ||
+                                (trip.vehicleCategory === 'big_truck' || trip.loadSize === 'full'
+                                  ? `Truck${trip.truckSize ? ` · ${trip.truckSize}` : ''}`
+                                  : trip.vehicleCategory === 'auto_trolley'
+                                    ? 'Auto Trolley / Goods Auto'
+                                    : trip.serviceEn || 'Auto Trolley / Goods Auto')
+                              }
+                            />
                           )}
                           {trip.pickupOtp &&
                             isActiveTrip(trip.status) &&

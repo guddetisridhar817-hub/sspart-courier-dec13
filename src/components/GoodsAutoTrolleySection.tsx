@@ -943,6 +943,16 @@ export function GoodsAutoTrolleySection({
                       liveModalOrder?.captainSelfieUrl ??
                       liveModalOrder?.acceptedBySelfieUrl ??
                       mergedBase?.acceptedBySelfieUrl;
+                    const liveVehicleLabel =
+                      mergedBase?.acceptedByVehicleLabel ||
+                      [
+                        confirmedResult.loadSize === 'full'
+                          ? 'Truck'
+                          : 'Auto Trolley / Goods Auto',
+                        confirmedResult.truckSize || '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ');
                     const canCustomerCancel =
                       Boolean(activeModalOrderId) &&
                       (liveStatus === 'pending' || liveStatus === 'available' || liveStatus === 'searching_rider');
@@ -980,6 +990,7 @@ export function GoodsAutoTrolleySection({
                           acceptedByPhone={livePhone}
                           acceptedByBikeNumber={liveVehicleNo}
                           acceptedBySelfieUrl={liveSelfie}
+                          acceptedByVehicleLabel={liveVehicleLabel}
                         />
                         {canCustomerCancel && (
                           <button

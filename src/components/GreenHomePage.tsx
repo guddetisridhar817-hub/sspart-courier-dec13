@@ -153,7 +153,7 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
 
           {/* Primary Actions inside Hero when embedded or interactive */}
           {onNavigate && (
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <div className="space-y-2.5 pt-1 w-full">
               <button
                 type="button"
                 onClick={() => onNavigate('parcel')}
@@ -162,14 +162,32 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
                 <Package className="w-5 h-5 text-[#f6c41c]" strokeWidth={2.3} />
                 <span>{lang === 'te' ? 'పార్సెల్ బుక్ చేయండి' : 'Book Parcel Delivery'}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('tech')}
-                className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-white/90 hover:bg-white border border-emerald-800/25 text-[#0d5c2d] text-base font-bold inline-flex items-center gap-2 shadow-xs cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d5c2d]"
-              >
-                <Wrench className="w-5 h-5" strokeWidth={2.2} />
-                <span>{lang === 'te' ? 'టెక్నీషియన్లు' : 'Home Technicians'}</span>
-              </button>
+              <div className="flex items-center gap-3 w-full">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('tech')}
+                  className="flex-1 h-14 rounded-2xl bg-white hover:bg-white/95 border border-emerald-800/25 text-[#0d5c2d] text-base font-bold px-5 flex items-center justify-start gap-3 shadow-sm cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d5c2d] min-w-0"
+                >
+                  <Wrench className="w-5 h-5 shrink-0" strokeWidth={2.2} />
+                  <span className="truncate">{lang === 'te' ? 'టెక్నీషియన్లు' : 'Home Technicians'}</span>
+                </button>
+                <a
+                  href="https://wa.me/919491954341?text=Hello%20S%20Spot%20Courier%2C%20I%20need%20help%20with%20a%20booking."
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Chat on WhatsApp"
+                  title="WhatsApp Support"
+                  className="w-14 h-14 rounded-2xl bg-[#25D366] hover:bg-[#1fb858] shrink-0 flex items-center justify-center shadow-sm cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d5c2d]"
+                >
+                  <svg
+                    viewBox="0 0 32 32"
+                    className="w-[29px] h-[29px] fill-white"
+                    aria-hidden="true"
+                  >
+                    <path d="M16.004 3.2c-7.06 0-12.8 5.74-12.8 12.8 0 2.256.59 4.46 1.71 6.404L3.1 28.8l6.56-1.72a12.74 12.74 0 0 0 6.344 1.68h.005c7.058 0 12.796-5.74 12.796-12.8 0-3.42-1.332-6.635-3.75-9.052A12.71 12.71 0 0 0 16.004 3.2zm0 23.4h-.004a10.61 10.61 0 0 1-5.41-1.482l-.388-.23-3.892 1.02 1.04-3.794-.253-.39a10.62 10.62 0 0 1-1.63-5.676c0-5.864 4.772-10.636 10.64-10.636 2.842 0 5.512 1.108 7.52 3.118a10.57 10.57 0 0 1 3.114 7.522c0 5.866-4.77 10.638-10.637 10.638zm5.836-7.968c-.32-.16-1.894-.934-2.186-1.04-.294-.107-.507-.16-.72.16-.214.32-.827 1.04-1.014 1.254-.187.213-.374.24-.694.08-.32-.16-1.352-.498-2.574-1.588-.952-.85-1.594-1.9-1.78-2.22-.187-.32-.02-.493.14-.652.144-.144.32-.374.48-.56.16-.187.213-.32.32-.534.107-.213.053-.4-.027-.56-.08-.16-.72-1.734-.987-2.374-.26-.622-.524-.538-.72-.548l-.613-.01c-.214 0-.56.08-.854.4-.294.32-1.12 1.094-1.12 2.668 0 1.573 1.147 3.094 1.307 3.307.16.213 2.257 3.446 5.468 4.832.764.33 1.36.527 1.825.674.767.244 1.465.21 2.017.127.615-.092 1.894-.774 2.16-1.52.267-.747.267-1.387.187-1.52-.08-.133-.293-.213-.613-.374z" />
+                  </svg>
+                </a>
+              </div>
             </div>
           )}
       </div>
