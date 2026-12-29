@@ -330,6 +330,7 @@ export function PartnerPortalView({
   const [bookingFilter, setBookingFilter] = useState<'all' | 'accepted' | 'completed'>('all');
   const [showPendingInfo, setShowPendingInfo] = useState(false);
   const [showRechargeModal, setShowRechargeModal] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
   const [localSubState, setLocalSubState] = useState<{active: boolean; expiresAt: number} | null>(null);
   const [localProfileOverride, setLocalProfileOverride] = useState<Partial<CaptainProfileData> | null>(null);
 
@@ -598,6 +599,45 @@ export function PartnerPortalView({
       0
     );
   }, [safeMyDispatches]);
+  const weeklySummary = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const dayNamesEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const dayNamesTe = ['ఆది', 'సోమ', 'మంగళ', 'బుధ', 'గురు', 'శుక్ర', 'శని'];
+    const buckets: Array<{label: string; amount: number; count: number; startMs: number; endMs: number}> = [];
+    for (let i = 6; i >= 0; i--) {
+      const start = new Date(today.getTime() - i * 24 * 60 * 60 * 1000);
+      const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+      const dayIdx = start.getDay();
+      buckets.push({
+        label: lang === 'te' ? dayNamesTe[dayIdx] : dayNamesEn[dayIdx],
+        amount: 0,
+        count: 0,
+        startMs: start.getTime(),
+        endMs: end.getTime(),
+      });
+    }
+    let total = 0;
+    let completed = 0;
+    for (const d of safeMyDispatches) {
+      if (!isAssignedActive(d.status) && !isDeliveredDone(d.status)) continue;
+      const ts = d.createdAtMs ?? 0;
+      const amt = d.estimatedAmount || 0;
+      for (const b of buckets) {
+        if (ts >= b.startMs && ts < b.endMs) {
+          b.amount += amt;
+          if (isDeliveredDone(d.status)) {
+            b.count += 1;
+            completed += 1;
+          }
+          total += amt;
+          break;
+        }
+      }
+    }
+    const maxAmount = Math.max(1, ...buckets.map((b) => b.amount));
+    return {buckets, total, completed, maxAmount};
+  }, [safeMyDispatches, lang]);
   const myLeaveRequests = useMemo(() => {
     if (!partnerProfile?.uid) return [];
     return leaveRequests.filter((entry) => entry.partnerUid === partnerProfile.uid);
@@ -2616,10 +2656,7 @@ export function PartnerPortalView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        const el = document.getElementById('captain-profile-card-section');
-                        el?.scrollIntoView({behavior: 'smooth', block: 'start'});
-                      }}
+                      onClick={() => setShowProfileModal(true)}
                       className="min-h-[40px] px-3.5 py-2 rounded-xl border border-emerald-400/50 bg-emerald-700/90 hover:bg-emerald-600 text-white text-sm font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
                     >
                       <User className="w-4 h-4 shrink-0" />
@@ -2684,63 +2721,6 @@ export function PartnerPortalView({
                 )}
               </div>
             </div>
-
-            {partnerProfile.status === 'approved' && (
-              <div className="rounded-2xl bg-[#1f120b]/90 border border-amber-500/35 p-3 sm:p-3.5 space-y-2.5 text-amber-50">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-amber-300">
-                      {lang === 'te'
-                        ? 'కెప్టెన్ లైవ్ డ్యూటీ లింక్ (YouTube / Facebook కోసం)'
-                        : 'Captain Live Duty Link (for YouTube / Facebook)'}
-                    </p>
-                    <p className="text-[11px] font-mono text-emerald-300 break-all mt-0.5">
-                      {CAPTAIN_LINK}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (typeof navigator !== 'undefined' && navigator.clipboard) {
-                        void navigator.clipboard.writeText(CAPTAIN_LINK);
-                      }
-                      setCopiedLiveLink(true);
-                      window.setTimeout(() => setCopiedLiveLink(false), 1800);
-                    }}
-                    className="min-h-[34px] px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#1f120b] text-xs font-extrabold cursor-pointer shrink-0"
-                  >
-                    {copiedLiveLink
-                      ? lang === 'te'
-                        ? 'కాపీ అయింది ✓'
-                        : 'Copied ✓'
-                      : lang === 'te'
-                        ? 'లింక్ కాపీ చేయండి'
-                        : 'Copy Link'}
-                  </button>
-                </div>
-                <CaptainDownloadButton />
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[11px] text-amber-100/90">
-                  <div className="rounded-xl bg-[#2d1a10] border border-amber-500/20 px-2.5 py-1.5">
-                    🔔{' '}
-                    {lang === 'te'
-                      ? 'నోటిఫికేషన్లు & సౌండ్ Allow చేయండి'
-                      : 'Allow Notifications & Sound'}
-                  </div>
-                  <div className="rounded-xl bg-[#2d1a10] border border-amber-500/20 px-2.5 py-1.5">
-                    🔋{' '}
-                    {lang === 'te'
-                      ? 'బ్యాటరీని Unrestricted లో ఉంచండి'
-                      : 'Set Battery to Unrestricted'}
-                  </div>
-                  <div className="rounded-xl bg-[#2d1a10] border border-emerald-500/30 px-2.5 py-1.5 text-emerald-200">
-                    ℹ️{' '}
-                    {lang === 'te'
-                      ? 'YouTube/FB పై ఆటో-పాపప్ రావడానికి Play Store / APK లో "Display over other apps" అవసరం'
-                      : 'True auto-overlay popup over YouTube/Facebook requires the Play Store/APK build with "Display over other apps".'}
-                  </div>
-                </div>
-              </div>
-            )}
 
             {partnerProfile.status === 'approved' && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-white/10">
@@ -2831,63 +2811,6 @@ export function PartnerPortalView({
               </div>
             )}
           </section>
-
-          <div id="captain-profile-card-section" className="scroll-mt-20 min-w-0 max-w-full overflow-x-clip">
-            <CaptainProfileCard
-              defaultOpen={true}
-              profile={{
-                captainId: displayedPartnerId,
-                name: localProfileOverride?.name ?? partnerProfile.name,
-                address:
-                  localProfileOverride?.address ??
-                  partnerProfile.houseAddress ??
-                  partnerProfile.area,
-                phone: localProfileOverride?.phone ?? partnerProfile.phone,
-                vehicleType:
-                  localProfileOverride?.vehicleType ??
-                  (isTechnicianSession
-                    ? partnerProfile.specialty || partnerProfile.vehicleModelLabel || 'Technician'
-                    : partnerProfile.vehicleModelLabel ||
-                      partnerProfile.specialty ||
-                      partnerProfile.captainType ||
-                      ''),
-                vehicleNumber: localProfileOverride?.vehicleNumber ?? partnerProfile.bikeNumber,
-                photoUrl: partnerProfile.selfiePhotoDoc || partnerProfile.vehiclePhotoDoc,
-                approvalStatus: partnerProfile.status,
-              }}
-              onSaveProfile={async (updated) => {
-                const targetDocId = partnerProfile.docId || partnerProfile.uid;
-                const isServiceCaptainDoc = Boolean(
-                  partnerProfile.uid?.startsWith('cap_') ||
-                    partnerProfile.partnerId?.toUpperCase().startsWith('CAP-')
-                );
-                if (!isDualRoleTest && targetDocId) {
-                  await updateOwnCaptainProfile({
-                    docId: targetDocId,
-                    isServiceCaptain: isServiceCaptainDoc,
-                    isTechnician: !isServiceCaptainDoc && isTechnicianSession,
-                    name: updated.name || partnerProfile.name,
-                    phone: updated.phone || partnerProfile.phone,
-                    address: updated.address,
-                    vehicleType: updated.vehicleType,
-                    vehicleNumber: updated.vehicleNumber,
-                  });
-                }
-                setLocalProfileOverride({
-                  name: updated.name,
-                  address: updated.address,
-                  phone: updated.phone,
-                  vehicleType: updated.vehicleType,
-                  vehicleNumber: updated.vehicleNumber,
-                });
-                onNotify?.(
-                  lang === 'te'
-                    ? 'డ్రైవర్ ప్రొఫైల్ సేవ్ చేయబడింది!'
-                    : 'Driver profile saved successfully!'
-                );
-              }}
-            />
-          </div>
 
           {isDualRoleTest && partnerProfile.status === 'approved' && onChangeTestPortalRole && (
             <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-indigo-50 via-blue-50 to-orange-50 border-2 border-indigo-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -3267,15 +3190,12 @@ export function PartnerPortalView({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                          <LocateFixed className="w-5 h-5 text-[#1D6FB8]" />
-                          <span>
-                            {lang === 'te' ? 'లైవ్ రూట్ మ్యాప్' : 'Live Navigation Map'}
-                          </span>
+                          <span>🗺️ Full Live GPS Map</span>
                         </h2>
                         <p className="text-xs text-slate-600 mt-0.5 font-mono">
                           {riderCoords
                             ? `${lang === 'te' ? 'మీ లైవ్ GPS' : 'Your Live GPS'}: ${riderCoords.lat.toFixed(5)}, ${riderCoords.lng.toFixed(5)}`
-                            : `${lang === 'te' ? 'ప్రాంతం' : 'Base Area'}: ${partnerProfile.area}`}
+                            : `${lang === 'te' ? 'ప్రాంతం' : 'Base Area'}: ${partnerProfile.area || 'Hyderabad'}`}
                         </p>
                       </div>
                       {mapOrder && (
@@ -3317,6 +3237,15 @@ export function PartnerPortalView({
                           dropLabel={mapDropLabel || mapPickupLabel}
                           riderCoord={riderCoords}
                           dropLocked={!isSvc && !mapOtpVerified}
+                          mapHeightClass="h-[450px] sm:h-[62vh]"
+                          headerTitle="🗺️ Full Live GPS Map"
+                          embedZoom={14}
+                          defaultQuery="Hyderabad"
+                          gpsLabel={
+                            riderCoords
+                              ? `${riderCoords.lat.toFixed(4)}, ${riderCoords.lng.toFixed(4)}`
+                              : 'Hyderabad'
+                          }
                           lang={lang}
                           mapKey={`tab-map-${mapOrder.orderNumber}-${mapOtpVerified ? 'drop' : 'pickup'}`}
                         />
@@ -3419,19 +3348,28 @@ export function PartnerPortalView({
                     ) : (
                       <>
                         <PartnerRouteMap
-                          pickupCoord={riderCoords ?? resolveLocalityCoord(partnerProfile.area)}
-                          dropCoord={riderCoords ?? resolveLocalityCoord(partnerProfile.area)}
-                          pickupLabel={partnerProfile.area}
-                          dropLabel={partnerProfile.area}
+                          pickupCoord={riderCoords ?? resolveLocalityCoord(partnerProfile.area || 'LB Nagar')}
+                          dropCoord={riderCoords ?? resolveLocalityCoord(partnerProfile.area || 'LB Nagar')}
+                          pickupLabel={partnerProfile.area || 'Hyderabad'}
+                          dropLabel={partnerProfile.area || 'Hyderabad'}
                           riderCoord={riderCoords}
-                          dropLocked
+                          idleMode
+                          mapHeightClass="h-[450px] sm:h-[62vh]"
+                          headerTitle="🗺️ Full Live GPS Map"
+                          embedZoom={13}
+                          defaultQuery="Hyderabad"
+                          gpsLabel={
+                            riderCoords
+                              ? `${riderCoords.lat.toFixed(4)}, ${riderCoords.lng.toFixed(4)}`
+                              : 'Hyderabad'
+                          }
                           lang={lang}
                           mapKey="tab-map-idle"
                         />
                         <p className="text-xs text-slate-500 text-center">
                           {lang === 'te'
-                            ? 'ప్రస్తుతం యాక్టివ్ ఆర్డర్ ఏదీ లేదు — కొత్త బుకింగ్ రాగానే ఇక్కడ రూట్ చూపిస్తుంది.'
-                            : 'No active booking right now — live route will appear here as soon as an order arrives.'}
+                            ? 'ప్రస్తుతం యాక్టివ్ ఆర్డర్ ఏదీ లేదు — కొత్త బుకింగ్ రాగానే ఇక్కడ పికప్/డ్రాప్ పిన్స్ చూపిస్తుంది.'
+                            : 'No active booking right now — pickup & drop markers will appear here as soon as an order arrives.'}
                         </p>
                       </>
                     )}
@@ -3443,46 +3381,85 @@ export function PartnerPortalView({
             <section aria-label={lang === 'te' ? 'ఆదాయం' : 'Earnings'} className="space-y-4">
               <div className="bento-card p-5 space-y-4">
                 <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                  <IndianRupee className="w-5 h-5 text-emerald-600" />
-                  <span>{lang === 'te' ? 'ఆదాయం & పేమెంట్ వివరాలు' : 'Earnings & Payout Summary'}</span>
+                  <span>{lang === 'te' ? '💰 నా ఎర్నింగ్స్ (Earnings)' : '💰 My Earnings'}</span>
                 </h2>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200">
-                    <p className="text-[11px] font-semibold text-emerald-800">
-                      {lang === 'te' ? 'ఈరోజు ఆదాయం' : "Today's Earnings"}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-4 rounded-[12px] bg-[#1e293b] text-center">
+                    <p className="text-xs font-medium text-[#94a3b8]">
+                      {lang === 'te' ? 'ఈ రోజు సంపాదన' : "Today's Earnings"}
                     </p>
-                    <p className="font-mono text-xl font-black text-emerald-900 mt-1 tabular-nums">
+                    <p className="font-mono text-[22px] font-bold text-[#4ade80] mt-1 tabular-nums">
                       ₹{todayEarnings}
                     </p>
                   </div>
-                  <div className="p-3.5 rounded-2xl bg-slate-900 text-white">
-                    <p className="text-[11px] font-semibold text-slate-300">
+                  <div className="p-4 rounded-[12px] bg-[#1e293b] text-center">
+                    <p className="text-xs font-medium text-[#94a3b8]">
+                      {lang === 'te' ? 'పూర్తయిన ఆర్డర్లు' : 'Completed Orders'}
+                    </p>
+                    <p className="font-mono text-[22px] font-bold text-[#facc15] mt-1 tabular-nums">
+                      {completedCount}
+                    </p>
+                  </div>
+                  <div className="p-4 rounded-[12px] bg-[#1e293b] text-center">
+                    <p className="text-xs font-medium text-[#94a3b8]">
                       {lang === 'te' ? 'మొత్తం ఆదాయం' : 'Total Earnings'}
                     </p>
-                    <p className="font-mono text-xl font-black mt-1 tabular-nums">₹{totalEarnings}</p>
+                    <p className="font-mono text-[22px] font-bold text-white mt-1 tabular-nums">
+                      ₹{totalEarnings}
+                    </p>
                   </div>
-                  <div className="p-3.5 rounded-2xl bg-blue-50 border border-blue-200">
-                    <p className="text-[11px] font-semibold text-blue-800">
+                  <div className="p-4 rounded-[12px] bg-[#1e293b] text-center">
+                    <p className="text-xs font-medium text-[#94a3b8]">
                       {lang === 'te' ? 'మొత్తం బుకింగ్స్' : 'Total Bookings'}
                     </p>
-                    <p className="font-mono text-xl font-black text-blue-950 mt-1 tabular-nums">
+                    <p className="font-mono text-[22px] font-bold text-sky-300 mt-1 tabular-nums">
                       {myDispatches.length}
-                    </p>
-                  </div>
-                  <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200">
-                    <p className="text-[11px] font-semibold text-amber-800">
-                      {lang === 'te' ? 'పూర్తయినవి' : 'Completed'}
-                    </p>
-                    <p className="font-mono text-xl font-black text-amber-950 mt-1 tabular-nums">
-                      {completedCount}
                     </p>
                   </div>
                 </div>
               </div>
 
+              <div className="bento-card p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-extrabold text-slate-900">
+                    {lang === 'te' ? 'వారపు ఆదాయం (Last 7 Days)' : 'Weekly Summary (Last 7 Days)'}
+                  </h3>
+                  <div className="flex items-center gap-3 text-xs font-bold">
+                    <span className="text-emerald-700 font-mono tabular-nums">
+                      ₹{weeklySummary.total}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                      {weeklySummary.completed}{' '}
+                      {lang === 'te' ? 'పూర్తయినవి' : 'completed'}
+                    </span>
+                  </div>
+                </div>
+                <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2">
+                  {weeklySummary.buckets.map((bucket) => {
+                    const pct = bucket.amount > 0 ? Math.max(14, Math.round((bucket.amount / weeklySummary.maxAmount) * 100)) : 6;
+                    return (
+                      <div key={bucket.startMs} className="flex flex-col items-center gap-1 h-full justify-end">
+                        <span className="text-[10px] font-mono font-bold text-slate-600 tabular-nums">
+                          {bucket.amount > 0 ? `₹${bucket.amount}` : '–'}
+                        </span>
+                        <div className="w-full max-w-[32px] flex-1 flex items-end">
+                          <div
+                            className={`w-full rounded-t-lg transition-all ${
+                              bucket.amount > 0 ? 'bg-emerald-500' : 'bg-slate-200'
+                            }`}
+                            style={{height: `${pct}%`}}
+                          />
+                        </div>
+                        <span className="text-[11px] font-bold text-slate-700">{bucket.label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="bento-card p-5 space-y-3">
                 <h3 className="text-sm font-extrabold text-slate-900">
-                  {lang === 'te' ? 'ఆర్డర్ వారీ ఆదాయం' : 'Order Earnings History'}
+                  {lang === 'te' ? 'ఇటీవలి పేఅవుట్ చరిత్ర' : 'Recent Payout History'}
                 </h3>
                 {safeMyDispatches.length === 0 ? (
                   <p className="text-sm text-slate-500 py-4 text-center">
@@ -3531,16 +3508,26 @@ export function PartnerPortalView({
           ) : partnerNavTab === 'leaves' ? (
             <section aria-label={lang === 'te' ? 'లీవ్స్' : 'Leaves'} className="space-y-4">
               <form onSubmit={handleSubmitLeaveRequest} className="bento-card p-5 space-y-4">
-                <div>
+                <div className="space-y-2">
                   <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                    <CalendarDays className="w-5 h-5 text-[#1D6FB8]" />
-                    <span>{lang === 'te' ? 'లీవ్ అప్లికేషన్ (Leaves)' : 'Leave Application'}</span>
+                    <span>{lang === 'te' ? '📅 సెలవులు (Leaves)' : '📅 Leaves'}</span>
                   </h2>
-                  <p className="text-xs text-slate-600 mt-0.5">
+                  <p className="text-[13px] text-slate-600">
                     {lang === 'te'
-                      ? 'సెలవు కావాల్సిన తేదీ మరియు కారణం నమోదు చేసి సబ్మిట్ చేయండి.'
-                      : 'Select leave date, duration, and enter a reason to submit.'}
+                      ? 'మీరు డ్యూటీలో లేని రోజులను ఇక్కడ అప్లై చేసుకోవచ్చు.'
+                      : 'Apply here for the days you will be off duty.'}
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const el = document.getElementById('partner-leave-date');
+                      el?.focus();
+                      el?.scrollIntoView({behavior: 'smooth', block: 'center'});
+                    }}
+                    className="bg-[#facc15] hover:bg-amber-300 text-black px-4 py-2.5 rounded-lg text-sm font-bold cursor-pointer tap-spring"
+                  >
+                    {lang === 'te' ? '+ సెలవు కోసం అప్లై చేయండి' : '+ Apply for Leave'}
+                  </button>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -3556,7 +3543,7 @@ export function PartnerPortalView({
                       type="date"
                       value={leaveDate}
                       onChange={(e) => setLeaveDate(e.target.value)}
-                      className="w-full h-11 px-3 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                      className="w-full h-11 px-3 rounded-xl bg-white border border-slate-300 text-[16px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                     />
                   </div>
                   <div>
@@ -3574,7 +3561,7 @@ export function PartnerPortalView({
                           e.target.value as 'full_day' | 'half_day' | 'multiple_days'
                         )
                       }
-                      className="w-full h-11 px-3 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                      className="w-full h-11 px-3 rounded-xl bg-white border border-slate-300 text-[16px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                     >
                       <option value="full_day">
                         {lang === 'te' ? 'పూర్తి రోజు (Full Day)' : 'Full Day'}
@@ -3607,7 +3594,7 @@ export function PartnerPortalView({
                     placeholder={
                       lang === 'te' ? 'సెలవు కారణం రాయండి...' : 'Enter your leave reason...'
                     }
-                    className="w-full p-3 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                    className="w-full p-3 rounded-xl bg-white border border-slate-300 text-[16px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                   />
                 </div>
 
@@ -3655,6 +3642,19 @@ export function PartnerPortalView({
                             <span className="font-mono text-xs font-extrabold text-slate-900">
                               {entry.leaveDate}
                             </span>
+                            <span className="px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[11px] font-bold">
+                              {entry.duration === 'half_day'
+                                ? lang === 'te'
+                                  ? 'హాఫ్ డే'
+                                  : 'Half Day'
+                                : entry.duration === 'multiple_days'
+                                  ? lang === 'te'
+                                    ? 'ఎక్కువ రోజులు'
+                                    : 'Multiple Days'
+                                  : lang === 'te'
+                                    ? 'పూర్తి రోజు'
+                                    : 'Full Day'}
+                            </span>
                             <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-bold">
                               {lang === 'te' ? 'పంపబడింది' : 'Submitted'}
                             </span>
@@ -3678,6 +3678,73 @@ export function PartnerPortalView({
             </section>
           ) : (
             <>
+              {(() => {
+                const homeMapOrder = activeAcceptedDispatches[0] ?? nearbyAvailable[0]?.order ?? null;
+                const homeIsSvc = homeMapOrder?.bookingType === 'service';
+                const homeMatchedBooking = homeMapOrder
+                  ? safeAcceptedBookings.find(
+                      (b) =>
+                        Boolean(b && typeof b === 'object') &&
+                        ((b.docId && b.docId === homeMapOrder.bookingId) ||
+                          (b.bookingId && b.bookingId === homeMapOrder.bookingId) ||
+                          b.orderNumber === homeMapOrder.orderNumber)
+                    )
+                  : undefined;
+                const fallbackCoord: Coord = riderCoords ?? resolveLocalityCoord(partnerProfile.area || 'LB Nagar');
+                const homePickupLabel =
+                  homeMatchedBooking?.pickupLocality ||
+                  homeMapOrder?.pickupLocality ||
+                  homeMapOrder?.pickup ||
+                  partnerProfile.area ||
+                  'LB Nagar, Hyderabad';
+                const homeDropLabel =
+                  homeMatchedBooking?.dropLocality || homeMapOrder?.dropLocality || homeMapOrder?.drop || '';
+                const homePickupCoord: Coord =
+                  typeof homeMatchedBooking?.pickupLat === 'number' &&
+                  typeof homeMatchedBooking?.pickupLng === 'number'
+                    ? {lat: homeMatchedBooking.pickupLat, lng: homeMatchedBooking.pickupLng}
+                    : typeof homeMapOrder?.pickupLat === 'number' && typeof homeMapOrder?.pickupLng === 'number'
+                      ? {lat: homeMapOrder.pickupLat, lng: homeMapOrder.pickupLng}
+                      : fallbackCoord;
+                const homeDropCoord: Coord =
+                  typeof homeMatchedBooking?.dropLat === 'number' &&
+                  typeof homeMatchedBooking?.dropLng === 'number'
+                    ? {lat: homeMatchedBooking.dropLat, lng: homeMatchedBooking.dropLng}
+                    : typeof homeMapOrder?.dropLat === 'number' && typeof homeMapOrder?.dropLng === 'number'
+                      ? {lat: homeMapOrder.dropLat, lng: homeMapOrder.dropLng}
+                      : resolveLocalityCoord(homeDropLabel || homePickupLabel);
+                const homeOtpVerified = Boolean(
+                  homeIsSvc ||
+                    homeMapOrder?.status === 'picked_up' ||
+                    homeMapOrder?.status === 'out_for_delivery' ||
+                    (homeMapOrder && isDeliveredDone(homeMapOrder.status))
+                );
+                return (
+                  <div className="mt-1">
+                    <PartnerRouteMap
+                      pickupCoord={homePickupCoord}
+                      dropCoord={homeDropCoord}
+                      pickupLabel={homePickupLabel}
+                      dropLabel={homeDropLabel || homePickupLabel}
+                      riderCoord={riderCoords}
+                      dropLocked={!homeIsSvc && !homeOtpVerified}
+                      idleMode={!homeMapOrder}
+                      mapHeightClass="h-[280px] sm:h-[320px]"
+                      headerTitle="📍 Live Google Map"
+                      embedZoom={14}
+                      defaultQuery="LB Nagar,Hyderabad"
+                      gpsLabel={
+                        riderCoords
+                          ? `${riderCoords.lat.toFixed(4)}, ${riderCoords.lng.toFixed(4)}`
+                          : 'Hyderabad'
+                      }
+                      lang={lang}
+                      mapKey={`bookings-map-${homeMapOrder ? homeMapOrder.orderNumber : 'idle'}-${homeOtpVerified ? 'drop' : 'pickup'}`}
+                    />
+                  </div>
+                );
+              })()}
+
               {activeAcceptedDispatches.length > 0 && (
                 <section
                   id="partner-active-delivery-panel"
@@ -5787,67 +5854,39 @@ export function PartnerPortalView({
         createPortal(
           <nav
             aria-label={lang === 'te' ? 'పార్టనర్ బాటమ్ నావిగేషన్' : 'Partner Bottom Navigation'}
-            className="fixed bottom-0 left-0 right-0 z-50 w-full max-w-[100vw] box-border glass-bottom-nav px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] grid grid-cols-4 gap-1"
+            className="fixed bottom-0 left-0 right-0 z-[999] w-full max-w-[100vw] box-border bg-white border-t border-[#e2e8f0] px-1.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-around gap-1 shadow-[0_-4px_16px_rgba(15,23,42,0.08)]"
           >
-            <button
-              type="button"
-              onClick={() => setPartnerNavTab('bookings')}
-              className={`w-full min-w-0 min-h-[46px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer tap-spring ${
-                partnerNavTab === 'bookings'
-                  ? 'bg-[#FACC15] text-slate-950 shadow-sm'
-                  : 'bg-white/10 text-slate-200 hover:bg-white/20 hover:text-white border border-white/15'
-              }`}
-            >
-              <ClipboardList className="w-4 h-4 shrink-0" />
-              <span className="w-full truncate text-center">
-                {lang === 'te' ? 'బుకింగ్స్' : 'Bookings'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setPartnerNavTab('map')}
-              className={`w-full min-w-0 min-h-[46px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer tap-spring ${
-                partnerNavTab === 'map'
-                  ? 'bg-[#FACC15] text-slate-950 shadow-sm'
-                  : 'bg-white/10 text-slate-200 hover:bg-white/20 hover:text-white border border-white/15'
-              }`}
-            >
-              <MapPin className="w-4 h-4 shrink-0" />
-              <span className="w-full truncate text-center">
-                {lang === 'te' ? 'లైవ్ మ్యాప్' : 'Live Map'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setPartnerNavTab('earnings')}
-              className={`w-full min-w-0 min-h-[46px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer tap-spring ${
-                partnerNavTab === 'earnings'
-                  ? 'bg-[#FACC15] text-slate-950 shadow-sm'
-                  : 'bg-white/10 text-slate-200 hover:bg-white/20 hover:text-white border border-white/15'
-              }`}
-            >
-              <IndianRupee className="w-4 h-4 shrink-0" />
-              <span className="w-full truncate text-center">
-                {lang === 'te' ? 'ఆదాయం' : 'Earnings'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setPartnerNavTab('leaves')}
-              className={`w-full min-w-0 min-h-[46px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer tap-spring ${
-                partnerNavTab === 'leaves'
-                  ? 'bg-[#FACC15] text-slate-950 shadow-sm'
-                  : 'bg-white/10 text-slate-200 hover:bg-white/20 hover:text-white border border-white/15'
-              }`}
-            >
-              <CalendarDays className="w-4 h-4 shrink-0" />
-              <span className="w-full truncate text-center">
-                {lang === 'te' ? 'లీవ్స్' : 'Leaves'}
-              </span>
-            </button>
+            {(
+              [
+                {id: 'bookings', labelTe: 'బుకింగ్స్', labelEn: 'Bookings', Icon: ClipboardList},
+                {id: 'map', labelTe: 'లైవ్ మ్యాప్', labelEn: 'Live Map', Icon: MapPin},
+                {id: 'earnings', labelTe: 'ఆదాయం', labelEn: 'Earnings', Icon: IndianRupee},
+                {id: 'leaves', labelTe: 'లీవ్స్', labelEn: 'Leaves', Icon: CalendarDays},
+              ] as const
+            ).map(({id, labelTe, labelEn, Icon}) => {
+              const active = partnerNavTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => {
+                    setPartnerNavTab(id);
+                    window.scrollTo({top: 0, behavior: 'smooth'});
+                  }}
+                  className={`flex-1 min-w-0 min-h-[48px] px-2 py-1.5 rounded-[10px] flex flex-col items-center justify-center gap-0.5 text-[12px] font-semibold transition-all cursor-pointer tap-spring opacity-100 ${
+                    active
+                      ? 'bg-[#facc15] text-black font-bold shadow-sm'
+                      : 'bg-transparent text-[#475569] hover:bg-slate-100'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="w-full truncate text-center leading-tight">
+                    {lang === 'te' ? labelTe : labelEn}
+                  </span>
+                </button>
+              );
+            })}
           </nav>,
           document.body
         )}
@@ -5861,6 +5900,152 @@ export function PartnerPortalView({
           onClose={() => setZoomedDocPreview(null)}
         />
       )}
+
+      {partnerProfile && showProfileModal && typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={lang === 'te' ? 'కెప్టెన్ ప్రొఫైల్ & సెట్టింగ్స్' : 'Captain Profile & Settings'}
+            onClick={() => setShowProfileModal(false)}
+            className="fixed inset-0 z-[90] bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full sm:max-w-xl max-h-[88vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#121815] border border-amber-400/35 shadow-2xl p-4 sm:p-5 space-y-4 text-white"
+            >
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+                <h2 className="text-base font-black text-amber-300 flex items-center gap-2">
+                  <User className="w-5 h-5" />
+                  <span>
+                    {lang === 'te' ? 'ప్రొఫైల్ & కెప్టెన్ సెట్టింగ్స్' : 'Profile & Captain Settings'}
+                  </span>
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowProfileModal(false)}
+                  aria-label="Close profile modal"
+                  className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <CaptainProfileCard
+                defaultOpen={true}
+                profile={{
+                  captainId: displayedPartnerId,
+                  name: localProfileOverride?.name ?? partnerProfile.name,
+                  address:
+                    localProfileOverride?.address ??
+                    partnerProfile.houseAddress ??
+                    partnerProfile.area,
+                  phone: localProfileOverride?.phone ?? partnerProfile.phone,
+                  vehicleType:
+                    localProfileOverride?.vehicleType ??
+                    (isTechnicianSession
+                      ? partnerProfile.specialty || partnerProfile.vehicleModelLabel || 'Technician'
+                      : partnerProfile.vehicleModelLabel ||
+                        partnerProfile.specialty ||
+                        partnerProfile.captainType ||
+                        ''),
+                  vehicleNumber: localProfileOverride?.vehicleNumber ?? partnerProfile.bikeNumber,
+                  photoUrl: partnerProfile.selfiePhotoDoc || partnerProfile.vehiclePhotoDoc,
+                  approvalStatus: partnerProfile.status,
+                }}
+                onSaveProfile={async (updated) => {
+                  const targetDocId = partnerProfile.docId || partnerProfile.uid;
+                  const isServiceCaptainDoc = Boolean(
+                    partnerProfile.uid?.startsWith('cap_') ||
+                      partnerProfile.partnerId?.toUpperCase().startsWith('CAP-')
+                  );
+                  if (!isDualRoleTest && targetDocId) {
+                    await updateOwnCaptainProfile({
+                      docId: targetDocId,
+                      isServiceCaptain: isServiceCaptainDoc,
+                      isTechnician: !isServiceCaptainDoc && isTechnicianSession,
+                      name: updated.name || partnerProfile.name,
+                      phone: updated.phone || partnerProfile.phone,
+                      address: updated.address,
+                      vehicleType: updated.vehicleType,
+                      vehicleNumber: updated.vehicleNumber,
+                    });
+                  }
+                  setLocalProfileOverride({
+                    name: updated.name,
+                    address: updated.address,
+                    phone: updated.phone,
+                    vehicleType: updated.vehicleType,
+                    vehicleNumber: updated.vehicleNumber,
+                  });
+                  onNotify?.(
+                    lang === 'te'
+                      ? 'డ్రైవర్ ప్రొఫైల్ సేవ్ చేయబడింది!'
+                      : 'Driver profile saved successfully!'
+                  );
+                }}
+              />
+
+              <div className="rounded-2xl bg-[#1f120b]/95 border border-amber-500/35 p-3.5 space-y-3 text-amber-50">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-amber-300">
+                      {lang === 'te'
+                        ? 'కెప్టెన్ లైవ్ డ్యూటీ లింక్ (YouTube / Facebook కోసం)'
+                        : 'Captain Live Duty Link (for YouTube / Facebook)'}
+                    </p>
+                    <p className="text-[11px] font-mono text-emerald-300 break-all mt-0.5">
+                      {CAPTAIN_LINK}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                        void navigator.clipboard.writeText(CAPTAIN_LINK);
+                      }
+                      setCopiedLiveLink(true);
+                      window.setTimeout(() => setCopiedLiveLink(false), 1800);
+                    }}
+                    className="min-h-[34px] px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#1f120b] text-xs font-extrabold cursor-pointer shrink-0"
+                  >
+                    {copiedLiveLink
+                      ? lang === 'te'
+                        ? 'కాపీ అయింది ✓'
+                        : 'Copied ✓'
+                      : lang === 'te'
+                        ? 'లింక్ కాపీ చేయండి'
+                        : 'Copy Link'}
+                  </button>
+                </div>
+
+                <CaptainDownloadButton />
+
+                <div className="grid grid-cols-1 gap-2 text-xs text-amber-100/95">
+                  <div className="rounded-xl bg-[#2d1a10] border border-amber-500/20 px-3 py-2">
+                    🔔{' '}
+                    {lang === 'te'
+                      ? 'నోటిఫికేషన్లు & సౌండ్ Allow చేయండి'
+                      : 'Allow Notifications & Sound'}
+                  </div>
+                  <div className="rounded-xl bg-[#2d1a10] border border-amber-500/20 px-3 py-2">
+                    🔋{' '}
+                    {lang === 'te'
+                      ? 'బ్యాటరీని Unrestricted లో ఉంచండి'
+                      : 'Set Battery to Unrestricted'}
+                  </div>
+                  <div className="rounded-xl bg-[#2d1a10] border border-emerald-500/30 px-3 py-2 text-emerald-200">
+                    ℹ️{' '}
+                    {lang === 'te'
+                      ? 'YouTube/FB పై ఆటో-పాపప్ రావడానికి Play Store / APK లో "Display over other apps" అవసరం'
+                      : 'True auto-overlay popup over YouTube/Facebook requires the Play Store/APK build with "Display over other apps".'}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {partnerProfile && (
         <CaptainRechargeModal
