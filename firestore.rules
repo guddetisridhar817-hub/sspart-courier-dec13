@@ -29,7 +29,7 @@ service cloud.firestore {
     function isPartnerOrRatingUpdate() {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
         'status', 'acceptedByUid', 'acceptedByPartnerId', 'acceptedByName',
-        'acceptedByPhone', 'acceptedByBikeNumber',
+        'acceptedByPhone', 'acceptedByBikeNumber', 'acceptedBySelfieUrl',
         'partnerUid', 'partnerId', 'partnerName', 'partnerPhone', 'partnerBikeNumber',
         'riderUid', 'riderId', 'riderName', 'riderPhone', 'bikeNumber',
         'acceptedAt', 'acceptedAtMs', 'pickedUpAt', 'pickedUpAtMs',
@@ -38,7 +38,7 @@ service cloud.firestore {
         'cancelledBy', 'cancellationReason', 'cancelledAt',
         'rating', 'ratingTags', 'ratingComment', 'ratedAt',
         'updatedAt', 'updatedAtMs'
-      ]) && (
+      ]) && (!('acceptedBySelfieUrl' in request.resource.data) || (request.resource.data.acceptedBySelfieUrl is string && request.resource.data.acceptedBySelfieUrl.size() <= 20000)) && (
         (
           (!('status' in resource.data) || resource.data.status in ['pending', 'Pending', 'available', 'searching_rider', 'new']) &&
           request.resource.data.status == 'accepted'
@@ -151,6 +151,7 @@ service cloud.firestore {
             (!('vehicleCategory' in request.resource.data) || (request.resource.data.vehicleCategory is string && request.resource.data.vehicleCategory.size() <= 40)) &&
             (!('vehicleType' in request.resource.data) || (request.resource.data.vehicleType is string && request.resource.data.vehicleType.size() <= 100)) &&
             (!('selectedVehicles' in request.resource.data) || (request.resource.data.selectedVehicles is list && request.resource.data.selectedVehicles.size() <= 20)) &&
+            (!('selfieUrl' in request.resource.data) || (request.resource.data.selfieUrl is string && request.resource.data.selfieUrl.size() <= 20000)) &&
             (!('area' in request.resource.data) || (request.resource.data.area is string && request.resource.data.area.size() <= 120)) &&
             (!('bikeNumber' in request.resource.data) || (request.resource.data.bikeNumber is string && request.resource.data.bikeNumber.size() <= 30)) &&
             (!('houseAddress' in request.resource.data) || (request.resource.data.houseAddress is string && request.resource.data.houseAddress.size() <= 400)) &&

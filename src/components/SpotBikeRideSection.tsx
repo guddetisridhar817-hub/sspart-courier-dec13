@@ -17,6 +17,7 @@ import {
   tryResolveLocalityCoord,
 } from '../constants';
 import type {Booking, Coord, Lang} from '../types';
+import {DriverSelfieAvatar} from './DriverSelfieAvatar';
 import {RideCancelPanel} from './RideCancelPanel';
 import {
   fetchActualRoadDistance,
@@ -1114,18 +1115,28 @@ export function SpotBikeRideBookingPanel({
 
                   {(isAccepted || isDone) && (
                     <div className="rounded-xl bg-white border border-emerald-200 p-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
-                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span className="truncate">
-                            {driverName}
-                            {driverCode ? ` (${driverCode})` : ''}
-                          </span>
-                        </p>
-                        <p className="text-[11px] font-mono font-semibold text-slate-600 mt-0.5">
-                          {bikeNumber ? `${bikeNumber}` : ''}
-                          {driverPhone ? `${bikeNumber ? ' · ' : ''}${driverPhone}` : ''}
-                        </p>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <DriverSelfieAvatar
+                          src={ride.acceptedBySelfieUrl}
+                          name={driverName}
+                          alt={driverName}
+                          className="w-10 h-10 rounded-full object-cover border-2 border-emerald-400 bg-white shrink-0"
+                          fallbackClassName="w-10 h-10 rounded-full border-2 border-emerald-300 bg-emerald-100 text-emerald-900 font-extrabold text-xs flex items-center justify-center shrink-0"
+                          fallbackIcon={<Bike className="w-4 h-4 text-emerald-700" />}
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span className="truncate">
+                              {driverName}
+                              {driverCode ? ` (${driverCode})` : ''}
+                            </span>
+                          </p>
+                          <p className="text-[11px] font-mono font-semibold text-slate-600 mt-0.5">
+                            {bikeNumber ? `${bikeNumber}` : ''}
+                            {driverPhone ? `${bikeNumber ? ' · ' : ''}${driverPhone}` : ''}
+                          </p>
+                        </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         {driverPhone && (

@@ -933,6 +933,7 @@ export function buildOfflinePartnerPayload(input: {
   vehicleCategory?: string;
   vehicleType?: string;
   selectedVehicles?: string[];
+  selfieUrl?: string;
   vehicleModelId?: string;
   vehicleModelLabel?: string;
   vehicleModelLabelTe?: string;
@@ -973,6 +974,9 @@ export function buildOfflinePartnerPayload(input: {
     ...(input.vehicleCategory ? {vehicleCategory: clampStr(input.vehicleCategory, 40)} : {}),
     ...(input.vehicleType ? {vehicleType: clampStr(input.vehicleType, 100)} : {}),
     ...(cleanSelectedVehicles.length > 0 ? {selectedVehicles: cleanSelectedVehicles} : {}),
+    ...(input.selfieUrl && input.selfieUrl.trim().length > 0 && input.selfieUrl.trim().length <= 20000
+      ? {selfieUrl: input.selfieUrl.trim()}
+      : {}),
     ...(input.vehicleModelId ? {vehicleModelId: clampStr(input.vehicleModelId, 40)} : {}),
     ...(input.vehicleModelLabel ? {vehicleModelLabel: clampStr(input.vehicleModelLabel, 60)} : {}),
     ...(input.vehicleModelLabelTe
@@ -1157,7 +1161,8 @@ export function mapDriverDoc(snap?: DocumentSnapshot | null): PartnerProfile | n
     isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : undefined,
     approvedAtMs: readTimestampMs(d.approvedAt) ?? undefined,
     houseAddress: typeof d.address === 'string' ? d.address : undefined,
-    selfiePhotoDoc: typeof d.selfieUrl === 'string' ? d.selfieUrl : undefined,
+    selfiePhotoDoc: typeof d.selfieUrl === 'string' && d.selfieUrl.trim() ? d.selfieUrl : undefined,
+    selfieUrl: typeof d.selfieUrl === 'string' && d.selfieUrl.trim() ? d.selfieUrl : undefined,
     aadhaarDoc:
       typeof d.aadhaarFrontUrl === 'string'
         ? d.aadhaarFrontUrl
@@ -1773,6 +1778,7 @@ export function mapBookingDoc(snap?: DocumentSnapshot | null): Booking | null {
     acceptedByName: pickStr(d.acceptedByName, d.partnerName, d.riderName),
     acceptedByPhone: pickStr(d.acceptedByPhone, d.partnerPhone, d.riderPhone),
     acceptedByBikeNumber: pickStr(d.acceptedByBikeNumber, d.bikeNumber),
+    acceptedBySelfieUrl: pickStr(d.acceptedBySelfieUrl),
     rating: typeof d.rating === 'number' ? d.rating : undefined,
     ratingTags: Array.isArray(d.ratingTags)
       ? d.ratingTags.filter((t): t is string => typeof t === 'string')
@@ -1908,7 +1914,18 @@ export function mapPartnerDoc(
     insuranceDoc: typeof d.insuranceDoc === 'string' ? d.insuranceDoc : undefined,
     fitnessDoc: typeof d.fitnessDoc === 'string' ? d.fitnessDoc : undefined,
     vehiclePhotoDoc: typeof d.vehiclePhotoDoc === 'string' ? d.vehiclePhotoDoc : undefined,
-    selfiePhotoDoc: typeof d.selfiePhotoDoc === 'string' ? d.selfiePhotoDoc : undefined,
+    selfiePhotoDoc:
+      typeof d.selfiePhotoDoc === 'string' && d.selfiePhotoDoc.trim()
+        ? d.selfiePhotoDoc
+        : typeof d.selfieUrl === 'string' && d.selfieUrl.trim()
+          ? d.selfieUrl
+          : undefined,
+    selfieUrl:
+      typeof d.selfieUrl === 'string' && d.selfieUrl.trim()
+        ? d.selfieUrl
+        : typeof d.selfiePhotoDoc === 'string' && d.selfiePhotoDoc.trim()
+          ? d.selfiePhotoDoc
+          : undefined,
     aadhaarDocType:
       d.aadhaarDocType === 'pdf' || d.aadhaarDocType === 'image' ? d.aadhaarDocType : undefined,
     licenseDocType:
@@ -2186,6 +2203,7 @@ export function mapDispatchDoc(snap?: DocumentSnapshot | null): CourierDispatch 
     acceptedByName: pickStr(d.acceptedByName, d.partnerName, d.riderName),
     acceptedByPhone: pickStr(d.acceptedByPhone, d.partnerPhone, d.riderPhone),
     acceptedByBikeNumber: pickStr(d.acceptedByBikeNumber, d.bikeNumber),
+    acceptedBySelfieUrl: pickStr(d.acceptedBySelfieUrl),
     createdAtMs,
     bookingEpoch: typeof d.bookingEpoch === 'number' ? d.bookingEpoch : undefined,
     vehicleCategory: isValidBookingVehicleCategory(d.vehicleCategory)

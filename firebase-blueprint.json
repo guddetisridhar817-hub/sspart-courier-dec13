@@ -285,6 +285,11 @@
           "minLength": 1,
           "maxLength": 40
         },
+        "acceptedBySelfieUrl": {
+          "type": "string",
+          "description": "Optional small compressed driver selfie (150x150 JPEG data URL or HTTPS URL, <= 20000 chars) for customer recognition.",
+          "maxLength": 20000
+        },
         "partnerId": {
           "type": "string",
           "description": "Alias for assigned partner ID.",
@@ -697,6 +702,11 @@
         "selectedVehicles": {
           "type": "array",
           "description": "Bounded list (max 20) of exact vehicle model IDs selected by the driver."
+        },
+        "selfieUrl": {
+          "type": "string",
+          "description": "Optional small compressed driver selfie (150x150 JPEG data URL < 15KB or HTTPS URL, <= 20000 chars) stored directly without Firebase Storage.",
+          "maxLength": 20000
         },
         "houseAddress": {
           "type": "string",
@@ -1125,6 +1135,11 @@
           "description": "Optional assigned rider bike registration number.",
           "minLength": 1,
           "maxLength": 40
+        },
+        "acceptedBySelfieUrl": {
+          "type": "string",
+          "description": "Optional small compressed driver selfie (150x150 JPEG data URL or HTTPS URL, <= 20000 chars) for customer recognition.",
+          "maxLength": 20000
         },
         "partnerId": {
           "type": "string",

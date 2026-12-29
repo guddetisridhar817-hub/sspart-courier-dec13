@@ -1962,6 +1962,20 @@ export function App() {
       if (lb?.orderNumber) legacyByOrderNum.set(lb.orderNumber, lb);
     }
 
+    const partnerSelfieByKey = new Map<string, string>();
+    for (const p of Array.isArray(partners) ? partners : []) {
+      if (!p || typeof p !== 'object') continue;
+      const selfie = (p.selfieUrl || p.selfiePhotoDoc || '').trim();
+      if (!selfie) continue;
+      if (p.uid) partnerSelfieByKey.set(p.uid, selfie);
+      if (p.partnerId) partnerSelfieByKey.set(p.partnerId, selfie);
+      if (p.driverId) partnerSelfieByKey.set(p.driverId, selfie);
+      if (p.phone) {
+        const last10 = p.phone.replace(/\D/g, '').slice(-10);
+        if (last10.length === 10) partnerSelfieByKey.set(last10, selfie);
+      }
+    }
+
     const seenKeys = new Set<string>();
     const merged: Booking[] = safeBookings.map((b): Booking => {
       const key = b?.docId || b?.bookingId || String(b?.orderNumber ?? b?.id ?? '');
@@ -1983,23 +1997,36 @@ export function App() {
         nextStatus = matchedLegacy.status;
       }
 
+      const resolvedUid =
+        b.acceptedByUid || matchedDispatch?.acceptedByUid || matchedLegacy?.acceptedByUid;
+      const resolvedPartnerId =
+        b.acceptedByPartnerId ||
+        matchedDispatch?.acceptedByPartnerId ||
+        matchedLegacy?.acceptedByPartnerId;
+      const resolvedPhone =
+        b.acceptedByPhone || matchedDispatch?.acceptedByPhone || matchedLegacy?.acceptedByPhone;
+      const resolvedPhone10 = resolvedPhone ? resolvedPhone.replace(/\D/g, '').slice(-10) : '';
+      const resolvedSelfie =
+        b.acceptedBySelfieUrl ||
+        matchedDispatch?.acceptedBySelfieUrl ||
+        matchedLegacy?.acceptedBySelfieUrl ||
+        (resolvedUid ? partnerSelfieByKey.get(resolvedUid) : undefined) ||
+        (resolvedPartnerId ? partnerSelfieByKey.get(resolvedPartnerId) : undefined) ||
+        (resolvedPhone10.length === 10 ? partnerSelfieByKey.get(resolvedPhone10) : undefined);
+
       return {
         ...b,
         status: nextStatus,
-        acceptedByUid:
-          b.acceptedByUid || matchedDispatch?.acceptedByUid || matchedLegacy?.acceptedByUid,
-        acceptedByPartnerId:
-          b.acceptedByPartnerId ||
-          matchedDispatch?.acceptedByPartnerId ||
-          matchedLegacy?.acceptedByPartnerId,
+        acceptedByUid: resolvedUid,
+        acceptedByPartnerId: resolvedPartnerId,
         acceptedByName:
           b.acceptedByName || matchedDispatch?.acceptedByName || matchedLegacy?.acceptedByName,
-        acceptedByPhone:
-          b.acceptedByPhone || matchedDispatch?.acceptedByPhone || matchedLegacy?.acceptedByPhone,
+        acceptedByPhone: resolvedPhone,
         acceptedByBikeNumber:
           b.acceptedByBikeNumber ||
           matchedDispatch?.acceptedByBikeNumber ||
           matchedLegacy?.acceptedByBikeNumber,
+        acceptedBySelfieUrl: resolvedSelfie,
       };
     });
 
@@ -2014,7 +2041,7 @@ export function App() {
     return merged
       .filter((b) => !(isTestBookingRecord(b) && isBookingCleared(b, clearedTestKeysSet)))
       .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
-  }, [bookings, dispatches, legacyBookings, statusRank, clearedTestKeysSet]);
+  }, [bookings, dispatches, legacyBookings, partners, statusRank, clearedTestKeysSet]);
 
   const liveTrackingBooking = useMemo(() => {
     if (!trackingBooking) return null;
@@ -3807,6 +3834,7 @@ export function App() {
     vehicleCategory?: string;
     vehicleType?: string;
     selectedVehicles?: string[];
+    selfieUrl?: string;
     vehicleModelId?: string;
     vehicleModelLabel?: string;
     vehicleModelLabelTe?: string;
@@ -3840,6 +3868,12 @@ export function App() {
       }
 
       if (payload.kycStatus === 'pending_offline') {
+        const cleanSelfieUrl =
+          typeof payload.selfieUrl === 'string' &&
+          payload.selfieUrl.trim().length > 0 &&
+          payload.selfieUrl.trim().length <= 20000
+            ? payload.selfieUrl.trim()
+            : '';
         const partnerId = `SSP-${Math.floor(1000 + Math.random() * 9000)}`;
         const offlineData = buildOfflinePartnerPayload({
           partnerId,
@@ -3851,6 +3885,7 @@ export function App() {
           vehicleCategory: payload.vehicleCategory,
           vehicleType: payload.vehicleType,
           selectedVehicles: payload.selectedVehicles,
+          selfieUrl: cleanSelfieUrl || undefined,
           vehicleModelId: payload.vehicleModelId,
           vehicleModelLabel: payload.vehicleModelLabel,
           vehicleModelLabelTe: payload.vehicleModelLabelTe,
@@ -3874,7 +3909,7 @@ export function App() {
           vehicleModelTe: payload.vehicleModelLabelTe,
           truckSize: payload.truckSize,
           bikeNumber: '',
-          selfieUrl: '',
+          selfieUrl: cleanSelfieUrl,
           aadhaarUrl: '',
           dlUrl: '',
           partnerUid: offlineData.uid,
@@ -3903,6 +3938,8 @@ export function App() {
           vehicleCategory: payload.vehicleCategory,
           vehicleType: payload.vehicleType,
           selectedVehicles: payload.selectedVehicles,
+          selfieUrl: cleanSelfieUrl || undefined,
+          selfiePhotoDoc: cleanSelfieUrl || undefined,
           specialty: payload.specialty,
           specialtyTe: payload.specialtyTe,
           captainType:
@@ -4854,6 +4891,14 @@ export function App() {
       const riderPhone = partnerSession.phone || '';
       const riderBike = effectiveBikeNumber || 'N/A';
 
+      const riderSelfieRaw = (
+        partnerSession.selfieUrl ||
+        partnerSession.selfiePhotoDoc ||
+        ''
+      ).trim();
+      const riderSelfie =
+        riderSelfieRaw.length > 0 && riderSelfieRaw.length <= 20000 ? riderSelfieRaw : '';
+
       const riderFields = {
         status: 'accepted',
         acceptedByUid: partnerSession.uid,
@@ -4861,6 +4906,7 @@ export function App() {
         acceptedByName: riderName,
         acceptedByPhone: riderPhone,
         acceptedByBikeNumber: riderBike,
+        ...(riderSelfie ? {acceptedBySelfieUrl: riderSelfie} : {}),
         partnerId: effectivePartnerId,
         partnerName: riderName,
         partnerPhone: riderPhone,

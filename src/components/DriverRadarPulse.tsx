@@ -1,5 +1,6 @@
 import {Bike, CheckCircle2, Package, Radio, Truck} from 'lucide-react';
 import type {BookingStatus, Lang} from '../types';
+import {DriverSelfieAvatar} from './DriverSelfieAvatar';
 
 interface DriverRadarPulseProps {
   lang: Lang;
@@ -9,6 +10,7 @@ interface DriverRadarPulseProps {
   acceptedByPartnerId?: string;
   acceptedByPhone?: string;
   acceptedByBikeNumber?: string;
+  acceptedBySelfieUrl?: string;
   compact?: boolean;
 }
 
@@ -20,6 +22,7 @@ export function DriverRadarPulse({
   acceptedByPartnerId,
   acceptedByPhone,
   acceptedByBikeNumber,
+  acceptedBySelfieUrl,
   compact = false,
 }: DriverRadarPulseProps) {
   const isAccepted =
@@ -43,9 +46,14 @@ export function DriverRadarPulse({
           compact ? 'p-3' : 'p-4'
         }`}
       >
-        <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
-          <CheckCircle2 className="w-6 h-6" strokeWidth={2.4} />
-        </div>
+        <DriverSelfieAvatar
+          src={acceptedBySelfieUrl}
+          name={acceptedByName}
+          alt={acceptedByName || 'Driver'}
+          className="w-12 h-12 rounded-full object-cover border-2 border-emerald-500 bg-white shrink-0 shadow-sm"
+          fallbackClassName="w-11 h-11 rounded-full bg-emerald-600 text-white font-extrabold text-sm flex items-center justify-center shrink-0 shadow-sm"
+          fallbackIcon={<CheckCircle2 className="w-6 h-6" strokeWidth={2.4} />}
+        />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-extrabold text-emerald-950 leading-tight">
             {lang === 'te' ? 'కెప్టెన్ అంగీకరించారు!' : 'Captain Accepted!'}

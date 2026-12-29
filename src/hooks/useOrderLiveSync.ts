@@ -41,7 +41,9 @@ export interface LiveOrderDoc {
     phone?: string;
     vehicleNumber?: string;
     vehicleCategory?: string;
+    selfieUrl?: string;
   };
+  captainSelfieUrl?: string;
   cancelledBy?: string;
   cancellationReason?: string;
   tripStartedMessage?: string;
@@ -51,6 +53,7 @@ export interface LiveOrderDoc {
   acceptedByPhone?: string;
   acceptedByPartnerId?: string;
   acceptedByBikeNumber?: string;
+  acceptedBySelfieUrl?: string;
 }
 
 export function isTripStartedStatus(status?: string | null): boolean {
@@ -138,6 +141,7 @@ function normalizeLiveOrderDoc(id: string, raw: Record<string, unknown>): LiveOr
   const acceptedByPhone = str(raw.acceptedByPhone);
   const acceptedByPartnerId = str(raw.acceptedByPartnerId);
   const acceptedByBikeNumber = str(raw.acceptedByBikeNumber);
+  const acceptedBySelfieUrl = str(raw.acceptedBySelfieUrl) ?? str(driverObj?.selfieUrl);
   const pickupOtp = str(raw.pickupOtp);
   const vehicleCategory = str(raw.vehicleCategory) ?? str(driverObj?.vehicleCategory);
 
@@ -155,17 +159,19 @@ function normalizeLiveOrderDoc(id: string, raw: Record<string, unknown>): LiveOr
     captainName,
     captainPhone,
     captainPartnerId: acceptedByPartnerId,
+    captainSelfieUrl: acceptedBySelfieUrl,
     vehicleNumber,
     serviceRoleKey: str(raw.serviceRoleKey),
     vehicleModelKey: str(raw.vehicleModelKey),
     vehicleCategory,
     driverDetails:
-      captainName || captainPhone || vehicleNumber || vehicleCategory
+      captainName || captainPhone || vehicleNumber || vehicleCategory || acceptedBySelfieUrl
         ? {
             name: captainName,
             phone: captainPhone,
             vehicleNumber,
             vehicleCategory,
+            selfieUrl: acceptedBySelfieUrl,
           }
         : undefined,
     cancelledBy: str(raw.cancelledBy),
@@ -178,6 +184,7 @@ function normalizeLiveOrderDoc(id: string, raw: Record<string, unknown>): LiveOr
     acceptedByPhone: acceptedByPhone ?? captainPhone,
     acceptedByPartnerId,
     acceptedByBikeNumber: acceptedByBikeNumber ?? vehicleNumber,
+    acceptedBySelfieUrl,
   };
 }
 

@@ -159,6 +159,7 @@ interface PartnerPortalViewProps {
     vehicleCategory?: string;
     vehicleType?: string;
     selectedVehicles?: string[];
+    selfieUrl?: string;
     vehicleModelId?: string;
     vehicleModelLabel?: string;
     vehicleModelLabelTe?: string;
@@ -378,6 +379,12 @@ export function PartnerPortalView({
   const [regTruckSize, setRegTruckSize] = useState<BigTruckSize | ''>('');
   const [regVehicleCategory, setRegVehicleCategory] = useState<'auto_trolley' | 'big_truck'>('auto_trolley');
   const [regSelectedVehicles, setRegSelectedVehicles] = useState<string[]>([]);
+  const [regSelfieBase64, setRegSelfieBase64] = useState('');
+  const [regSelfieKb, setRegSelfieKb] = useState<number | null>(null);
+  const [regSelfieCompressing, setRegSelfieCompressing] = useState(false);
+  const [regSelfieError, setRegSelfieError] = useState('');
+  const regSelfieCameraRef = useRef<HTMLInputElement | null>(null);
+  const regSelfieGalleryRef = useRef<HTMLInputElement | null>(null);
   const [regHouseAddress, setRegHouseAddress] = useState('');
   const [regDocs, setRegDocs] = useState<{
     aadhaar: PreparedKycDocument | null;
@@ -1101,6 +1108,106 @@ export function PartnerPortalView({
     }
   };
 
+  const compressSelfieToBase64150 = async (file: File): Promise<{dataUrl: string; kb: number}> => {
+    const SIZE = 150;
+    const MAX_CHARS = 19500;
+    const canvas = document.createElement('canvas');
+    canvas.width = SIZE;
+    canvas.height = SIZE;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable');
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, SIZE, SIZE);
+
+    let drew = false;
+    if (typeof createImageBitmap === 'function') {
+      try {
+        const bitmap = await createImageBitmap(file, {imageOrientation: 'from-image'});
+        try {
+          const srcW = bitmap.width;
+          const srcH = bitmap.height;
+          const side = Math.min(srcW, srcH);
+          const sx = Math.max(0, (srcW - side) / 2);
+          const sy = Math.max(0, (srcH - side) / 2);
+          ctx.drawImage(bitmap, sx, sy, side, side, 0, 0, SIZE, SIZE);
+          drew = true;
+        } finally {
+          bitmap.close?.();
+        }
+      } catch {
+        // Fallback to HTMLImageElement below
+      }
+    }
+
+    if (!drew) {
+      const imgUrl = URL.createObjectURL(file);
+      try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('Image load failed'));
+          el.src = imgUrl;
+        });
+        const srcW = img.naturalWidth || img.width;
+        const srcH = img.naturalHeight || img.height;
+        const side = Math.min(srcW, srcH);
+        const sx = Math.max(0, (srcW - side) / 2);
+        const sy = Math.max(0, (srcH - side) / 2);
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, SIZE, SIZE);
+      } finally {
+        URL.revokeObjectURL(imgUrl);
+      }
+    }
+
+    let dataUrl = '';
+    for (const q of [0.5, 0.45, 0.4, 0.35, 0.3, 0.25]) {
+      dataUrl = canvas.toDataURL('image/jpeg', q);
+      if (dataUrl.length <= MAX_CHARS) break;
+    }
+    if (!dataUrl || !dataUrl.startsWith('data:image/jpeg;base64,')) {
+      throw new Error('Compression failed');
+    }
+    if (dataUrl.length > MAX_CHARS) {
+      throw new Error(
+        lang === 'te'
+          ? 'సెల్ఫీ ఫోటో పరిమితి కంటే పెద్దగా ఉంది. మరొక స్పష్టమైన ఫోటో తీసుకోండి.'
+          : 'Selfie exceeds size limit after compression. Please try another photo.'
+      );
+    }
+    const approxBytes = Math.round(((dataUrl.length - dataUrl.indexOf(',') - 1) * 3) / 4);
+    return {dataUrl, kb: Math.max(0.1, Number((approxBytes / 1024).toFixed(1)))};
+  };
+
+  const handleOfflineSelfieChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setRegSelfieError(
+        lang === 'te' ? 'దయచేసి ఇమేజ్ ఫైల్ మాత్రమే ఎంచుకోండి.' : 'Please select an image file.'
+      );
+      return;
+    }
+    setRegSelfieError('');
+    setRegSelfieCompressing(true);
+    try {
+      const {dataUrl, kb} = await compressSelfieToBase64150(file);
+      setRegSelfieBase64(dataUrl);
+      setRegSelfieKb(kb);
+    } catch (err) {
+      setRegSelfieError(
+        err instanceof Error && err.message
+          ? err.message
+          : lang === 'te'
+            ? 'సెల్ఫీ ప్రాసెస్ కాలేదు. మళ్లీ ప్రయత్నించండి.'
+            : 'Could not process selfie. Please try again.'
+      );
+    } finally {
+      setRegSelfieCompressing(false);
+    }
+  };
+
   const submitPartnerRegistration = async () => {
     setAuthError('');
     const name = regName.trim();
@@ -1161,6 +1268,7 @@ export function PartnerPortalView({
       vehicleCategory: resolvedCategory,
       vehicleType: vehicleTypeValue,
       selectedVehicles: regSelectedVehicles,
+      selfieUrl: regSelfieBase64 || undefined,
       vehicleModelId: primaryModel?.id,
       vehicleModelLabel: primaryModel?.labelEn,
       vehicleModelLabelTe: primaryModel?.labelTe,
@@ -1177,6 +1285,9 @@ export function PartnerPortalView({
       setRegVehicleModelId('');
       setRegTruckSize('');
       setRegSelectedVehicles([]);
+      setRegSelfieBase64('');
+      setRegSelfieKb(null);
+      setRegSelfieError('');
       setRegHouseAddress('');
       Object.values(regDocPreviews).forEach((url) => {
         if (url.startsWith('blob:')) URL.revokeObjectURL(url);
@@ -5089,9 +5200,113 @@ export function PartnerPortalView({
                     )}
                   </div>
 
+                  {/* Selfie Photo (Browser-side center-square crop 150x150 JPEG quality 0.5 — No Firebase Storage) */}
+                  <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-slate-800">
+                          {lang === 'te'
+                            ? 'Selfie Photo (సెల్ఫీ ఫోటో - కస్టమర్ గుర్తుపట్టడానికి)'
+                            : 'Selfie Photo (for customer recognition)'}
+                        </p>
+                        <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                          {lang === 'te'
+                            ? 'Aadhaar/DL/RC అవసరం లేదు. కేవలం మీ సెల్ఫీ ఫోటో తీసుకోండి (150×150 JPEG గా ఆటోమేటిక్‌గా సేవ్ అవుతుంది).'
+                            : 'No Aadhaar/DL/RC needed. Take a selfie — auto-cropped & compressed to 150×150 JPEG.'}
+                        </p>
+                      </div>
+                      {regSelfieKb !== null && regSelfieBase64 && (
+                        <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-100 border border-emerald-300 text-emerald-900 text-[10px] font-mono font-bold">
+                          {regSelfieKb} KB ✓
+                        </span>
+                      )}
+                    </div>
+
+                    <input
+                      ref={regSelfieCameraRef}
+                      type="file"
+                      accept="image/*"
+                      capture="user"
+                      className="sr-only"
+                      onChange={(e) => void handleOfflineSelfieChange(e)}
+                    />
+                    <input
+                      ref={regSelfieGalleryRef}
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      onChange={(e) => void handleOfflineSelfieChange(e)}
+                    />
+
+                    <div className="flex flex-col sm:flex-row items-center gap-3">
+                      <div className="relative w-16 h-16 rounded-full border-2 border-dashed border-sky-400 bg-white overflow-hidden flex items-center justify-center shrink-0 shadow-xs">
+                        {regSelfieCompressing ? (
+                          <Loader2 className="w-6 h-6 text-sky-600 animate-spin" />
+                        ) : regSelfieBase64 ? (
+                          <img
+                            src={regSelfieBase64}
+                            alt="Driver selfie preview"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <User className="w-7 h-7 text-slate-400" />
+                        )}
+                      </div>
+
+                      <div className="flex-1 w-full flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={regSelfieCompressing}
+                          onClick={() => regSelfieCameraRef.current?.click()}
+                          className="flex-1 min-w-[125px] min-h-[42px] px-3 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-60 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Camera className="w-4 h-4 shrink-0" />
+                          <span>
+                            {lang === 'te'
+                              ? regSelfieBase64
+                                ? 'మళ్ళీ సెల్ఫీ'
+                                : 'కెమెరా సెల్ఫీ'
+                              : regSelfieBase64
+                                ? 'Retake Selfie'
+                                : 'Take Selfie'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={regSelfieCompressing}
+                          onClick={() => regSelfieGalleryRef.current?.click()}
+                          className="flex-1 min-w-[120px] min-h-[42px] px-3 py-2 rounded-xl bg-white hover:bg-slate-100 disabled:opacity-60 border border-slate-300 text-slate-800 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Upload className="w-4 h-4 shrink-0" />
+                          <span>{lang === 'te' ? 'గ్యాలరీ' : 'Gallery'}</span>
+                        </button>
+                        {regSelfieBase64 && (
+                          <button
+                            type="button"
+                            aria-label="Remove selfie"
+                            onClick={() => {
+                              setRegSelfieBase64('');
+                              setRegSelfieKb(null);
+                              setRegSelfieError('');
+                            }}
+                            className="min-h-[42px] px-2.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold inline-flex items-center justify-center cursor-pointer"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {regSelfieError && (
+                      <p className="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                        {regSelfieError}
+                      </p>
+                    )}
+                  </div>
+
                   <button
                     type="submit"
-                    disabled={isSubmittingPartner}
+                    disabled={isSubmittingPartner || regSelfieCompressing}
                     className={`w-full min-h-[46px] px-5 py-2.5 rounded-xl disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer ${
                       regVehicleCategory === 'big_truck'
                         ? 'bg-[#4338CA] hover:bg-[#3730A3]'

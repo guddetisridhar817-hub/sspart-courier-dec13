@@ -24,6 +24,7 @@ import {translations} from '../i18n';
 import type {Booking, BookingStatus, Lang, SavedAddress, UserProfile} from '../types';
 import {isAdminLoginPhone} from './AdminPrivacyControls';
 import {BrandLogo} from './BrandLogo';
+import {DriverSelfieAvatar} from './DriverSelfieAvatar';
 import {PromoWalletCard} from './PromoWalletCard';
 
 interface ProfileViewProps {
@@ -558,8 +559,15 @@ export function ProfileView({
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <div className="flex flex-wrap items-center gap-2 text-[11px]">
                           {trip.acceptedByName && (
-                            <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
-                              <Bike className="w-3.5 h-3.5 text-[#0284C7] shrink-0" />
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                              <DriverSelfieAvatar
+                                src={trip.acceptedBySelfieUrl}
+                                name={trip.acceptedByName}
+                                alt={trip.acceptedByName}
+                                className="w-7 h-7 rounded-full object-cover border border-sky-400 bg-white shrink-0"
+                                fallbackClassName="w-7 h-7 rounded-full border border-sky-300 bg-sky-100 text-[#0284C7] font-extrabold text-[10px] flex items-center justify-center shrink-0"
+                                fallbackIcon={<Bike className="w-3.5 h-3.5 text-[#0284C7]" />}
+                              />
                               <span>
                                 {trip.acceptedByName}
                                 {trip.acceptedByBikeNumber &&

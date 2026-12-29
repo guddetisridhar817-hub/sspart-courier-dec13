@@ -32,6 +32,7 @@ import {
   getApprovalFiveDocs,
 } from '../utils/dispatchAndSession';
 import {isSafeDocumentUrl} from '../utils/imageCompress';
+import {DriverSelfieAvatar} from './DriverSelfieAvatar';
 
 export interface DriverEditPayload {
   name: string;
@@ -430,10 +431,20 @@ export function AdminDriversTable({
                   className="hover:bg-[#2a1a10]/70 transition-colors"
                 >
                   <td className="p-3">
-                    <div className="font-semibold text-white">{driver.name || '-'}</div>
-                    <div className="text-[10px] font-mono text-amber-200/75 mt-0.5">
-                      {driver.driverId || driver.partnerId || driver.uid.slice(0, 8)} ·{' '}
-                      {driver.registerDate || formatRegisterDate(driver.createdAtMs)}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <DriverSelfieAvatar
+                        src={driver.selfieUrl || driver.selfiePhotoDoc}
+                        name={driver.name || 'Driver'}
+                        className="w-9 h-9 rounded-full object-cover border border-amber-400/70 bg-[#2a1a10] shrink-0"
+                        fallbackClassName="w-9 h-9 rounded-full border border-amber-500/40 bg-amber-500/15 text-amber-200 font-bold text-xs flex items-center justify-center shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-white truncate">{driver.name || '-'}</div>
+                        <div className="text-[10px] font-mono text-amber-200/75 mt-0.5">
+                          {driver.driverId || driver.partnerId || driver.uid.slice(0, 8)} ·{' '}
+                          {driver.registerDate || formatRegisterDate(driver.createdAtMs)}
+                        </div>
+                      </div>
                     </div>
                   </td>
                   <td className="p-3">

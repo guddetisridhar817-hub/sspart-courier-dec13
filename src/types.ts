@@ -104,6 +104,7 @@ export interface Booking {
   acceptedByName?: string;
   acceptedByPhone?: string;
   acceptedByBikeNumber?: string;
+  acceptedBySelfieUrl?: string;
   rating?: number;
   ratingTags?: string[];
   ratingComment?: string;
@@ -204,6 +205,7 @@ export interface PartnerProfile {
   fitnessDoc?: string;
   vehiclePhotoDoc?: string;
   selfiePhotoDoc?: string;
+  selfieUrl?: string;
   aadhaarDocType?: 'image' | 'pdf';
   aadhaarBackDocType?: 'image' | 'pdf';
   licenseDocType?: 'image' | 'pdf';
@@ -308,6 +310,7 @@ export interface CourierDispatch {
   acceptedByName?: string;
   acceptedByPhone?: string;
   acceptedByBikeNumber?: string;
+  acceptedBySelfieUrl?: string;
   createdAtMs: number;
   bookingEpoch?: number;
   vehicleCategory?: CargoVehicleCategory;

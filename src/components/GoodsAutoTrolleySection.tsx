@@ -939,6 +939,10 @@ export function GoodsAutoTrolleySection({
                     const livePartnerId = liveModalOrder?.captainPartnerId ?? mergedBase?.acceptedByPartnerId;
                     const livePhone = liveModalOrder?.captainPhone ?? mergedBase?.acceptedByPhone;
                     const liveVehicleNo = liveModalOrder?.vehicleNumber ?? mergedBase?.acceptedByBikeNumber;
+                    const liveSelfie =
+                      liveModalOrder?.captainSelfieUrl ??
+                      liveModalOrder?.acceptedBySelfieUrl ??
+                      mergedBase?.acceptedBySelfieUrl;
                     const canCustomerCancel =
                       Boolean(activeModalOrderId) &&
                       (liveStatus === 'pending' || liveStatus === 'available' || liveStatus === 'searching_rider');
@@ -975,6 +979,7 @@ export function GoodsAutoTrolleySection({
                           acceptedByPartnerId={livePartnerId}
                           acceptedByPhone={livePhone}
                           acceptedByBikeNumber={liveVehicleNo}
+                          acceptedBySelfieUrl={liveSelfie}
                         />
                         {canCustomerCancel && (
                           <button

@@ -28,6 +28,7 @@ import {buildTechnicianBookingWhatsAppUrl} from '../utils/technicianServices';
 import {isTestBookingRecord} from '../utils/testBookings';
 import {BrandLogo} from './BrandLogo';
 import {DriverRadarPulse} from './DriverRadarPulse';
+import {DriverSelfieAvatar} from './DriverSelfieAvatar';
 import {RideCancelPanel} from './RideCancelPanel';
 import {ServiceIcon} from './ServiceIcon';
 
@@ -617,7 +618,14 @@ export function MyBookingsView({
                         {(booking.acceptedByPartnerId || booking.acceptedByName || booking.acceptedByPhone) && (
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
-                              <Bike className="w-4 h-4 text-[#1D6FB8] shrink-0" />
+                              <DriverSelfieAvatar
+                                src={booking.acceptedBySelfieUrl}
+                                name={booking.acceptedByName}
+                                alt={booking.acceptedByName || 'Driver'}
+                                className="w-9 h-9 rounded-full object-cover border-2 border-[#1D6FB8]/50 bg-white shrink-0"
+                                fallbackClassName="w-9 h-9 rounded-full border border-[#1D6FB8]/40 bg-blue-100 text-[#1D6FB8] font-extrabold text-xs flex items-center justify-center shrink-0"
+                                fallbackIcon={<Bike className="w-4 h-4 text-[#1D6FB8]" />}
+                              />
                               <span className="truncate font-semibold">
                                 {isCourier
                                   ? t.partnerAssignedLabel

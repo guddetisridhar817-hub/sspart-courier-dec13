@@ -42,6 +42,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import {CARE_PHONE} from '../constants';
+import {DriverSelfieAvatar} from './DriverSelfieAvatar';
 import {formatCacheTime} from '../utils/firestoreCache';
 import {
   ADMIN_VERIFIED_EMAIL,
@@ -769,7 +770,8 @@ export function CareAdminView({
             lat: match.lat ?? d.lat,
             lng: match.lng ?? d.lng,
             lastLocationAt: match.lastLocationAt ?? d.lastLocationAt,
-            selfiePhotoDoc: d.selfiePhotoDoc || match.selfiePhotoDoc,
+            selfiePhotoDoc: d.selfiePhotoDoc || match.selfiePhotoDoc || d.selfieUrl || match.selfieUrl,
+            selfieUrl: d.selfieUrl || match.selfieUrl || d.selfiePhotoDoc || match.selfiePhotoDoc,
             aadhaarDoc: d.aadhaarDoc || match.aadhaarDoc,
             aadhaarBackDoc: d.aadhaarBackDoc || match.aadhaarBackDoc,
             licenseDoc: d.licenseDoc || match.licenseDoc,
@@ -1799,53 +1801,61 @@ export function CareAdminView({
                       key={driver.driverDocId || driver.docId || driver.uid}
                       className="rounded-xl bg-white border border-amber-200 p-3.5 shadow-xs flex flex-col justify-between gap-3"
                     >
-                      <div className="space-y-1 min-w-0">
-                        <p className="text-sm font-extrabold text-slate-900 truncate">
-                          {driver.name || '-'}
-                        </p>
-                        <a
-                          href={`tel:${driver.phone}`}
-                          className="text-xs font-mono font-bold tabular-nums text-[#1D6FB8] hover:underline inline-flex items-center gap-1"
-                        >
-                          <Phone className="w-3.5 h-3.5 shrink-0" />
-                          <span>{driver.phone}</span>
-                        </a>
-                        {(() => {
-                          const allModels = [...AUTO_TROLLEY_MODELS, ...BIG_TRUCK_MODELS];
-                          const catLabel =
-                            driver.vehicleCategory === 'big_truck'
-                              ? 'Truck'
-                              : driver.vehicleCategory === 'auto_trolley'
-                                ? 'Auto Trolley / Goods Auto'
-                                : driver.serviceScope === 'big_truck' || driver.serviceScope === 'truck'
-                                  ? 'Truck'
-                                  : driver.serviceScope === 'auto_trolley'
-                                    ? 'Auto Trolley / Goods Auto'
-                                    : driver.specialty || '';
-                          const selectedNames =
-                            Array.isArray(driver.selectedVehicles) && driver.selectedVehicles.length > 0
-                              ? driver.selectedVehicles.map((id) => {
-                                  const m = allModels.find((item) => item.id === id);
-                                  return m ? m.labelEn : id;
-                                })
-                              : driver.vehicleType || driver.vehicleModelLabel
-                                ? [driver.vehicleType || driver.vehicleModelLabel || '']
-                                : [];
-                          const vehicleSummary = [
-                            catLabel,
-                            selectedNames.filter(Boolean).join(', '),
-                            driver.truckSize ? `(${driver.truckSize})` : '',
-                          ]
-                            .filter(Boolean)
-                            .join(' · ');
-                          if (!vehicleSummary) return null;
-                          return (
-                            <p className="text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 leading-snug inline-flex items-center gap-1 max-w-full">
-                              <Truck className="w-3 h-3 text-amber-700 shrink-0" />
-                              <span className="truncate">{vehicleSummary}</span>
-                            </p>
-                          );
-                        })()}
+                      <div className="flex items-start gap-3 min-w-0">
+                        <DriverSelfieAvatar
+                          src={driver.selfieUrl || driver.selfiePhotoDoc}
+                          name={driver.name || 'Driver'}
+                          className="w-12 h-12 rounded-full object-cover border-2 border-amber-300 bg-amber-50 shrink-0 shadow-xs"
+                          fallbackClassName="w-12 h-12 rounded-full border-2 border-amber-200 bg-amber-100 text-amber-800 font-extrabold text-sm flex items-center justify-center shrink-0"
+                        />
+                        <div className="space-y-1 min-w-0 flex-1">
+                          <p className="text-sm font-extrabold text-slate-900 truncate">
+                            {driver.name || '-'}
+                          </p>
+                          <a
+                            href={`tel:${driver.phone}`}
+                            className="text-xs font-mono font-bold tabular-nums text-[#1D6FB8] hover:underline inline-flex items-center gap-1"
+                          >
+                            <Phone className="w-3.5 h-3.5 shrink-0" />
+                            <span>{driver.phone}</span>
+                          </a>
+                          {(() => {
+                            const allModels = [...AUTO_TROLLEY_MODELS, ...BIG_TRUCK_MODELS];
+                            const catLabel =
+                              driver.vehicleCategory === 'big_truck'
+                                ? 'Truck'
+                                : driver.vehicleCategory === 'auto_trolley'
+                                  ? 'Auto Trolley / Goods Auto'
+                                  : driver.serviceScope === 'big_truck' || driver.serviceScope === 'truck'
+                                    ? 'Truck'
+                                    : driver.serviceScope === 'auto_trolley'
+                                      ? 'Auto Trolley / Goods Auto'
+                                      : driver.specialty || '';
+                            const selectedNames =
+                              Array.isArray(driver.selectedVehicles) && driver.selectedVehicles.length > 0
+                                ? driver.selectedVehicles.map((id) => {
+                                    const m = allModels.find((item) => item.id === id);
+                                    return m ? m.labelEn : id;
+                                  })
+                                : driver.vehicleType || driver.vehicleModelLabel
+                                  ? [driver.vehicleType || driver.vehicleModelLabel || '']
+                                  : [];
+                            const vehicleSummary = [
+                              catLabel,
+                              selectedNames.filter(Boolean).join(', '),
+                              driver.truckSize ? `(${driver.truckSize})` : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ');
+                            if (!vehicleSummary) return null;
+                            return (
+                              <p className="text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 leading-snug inline-flex items-center gap-1 max-w-full">
+                                <Truck className="w-3 h-3 text-amber-700 shrink-0" />
+                                <span className="truncate">{vehicleSummary}</span>
+                              </p>
+                            );
+                          })()}
+                        </div>
                       </div>
                       <div className="flex items-center gap-2">
                         <button
