@@ -259,19 +259,70 @@ export function playLogoutSound() {
   triggerAlertVibration([70, 40, 70]);
 }
 
+/**
+ * Firm, unmistakable Offline alert ringtone:
+ * Routes through a DynamicsCompressorNode for loud, clean leveling without clipping,
+ * playing a double-pulse descending 660Hz -> 495Hz -> 330Hz sequence.
+ */
+export function playDutyOffRingtone(): void {
+  try {
+    withUnlockedAudio((ctx) => {
+      try {
+        const compressor = ctx.createDynamicsCompressor();
+        compressor.threshold.setValueAtTime(-18, ctx.currentTime);
+        compressor.knee.setValueAtTime(12, ctx.currentTime);
+        compressor.ratio.setValueAtTime(8, ctx.currentTime);
+        compressor.attack.setValueAtTime(0.003, ctx.currentTime);
+        compressor.release.setValueAtTime(0.15, ctx.currentTime);
+        compressor.connect(ctx.destination);
+
+        const playStep = (freq: number, startSec: number, durSec: number, peak: number) => {
+          const t0 = ctx.currentTime + startSec;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, t0);
+          gain.gain.setValueAtTime(0.0008, t0);
+          gain.gain.exponentialRampToValueAtTime(peak, t0 + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0008, t0 + durSec);
+          osc.connect(gain);
+          gain.connect(compressor);
+          osc.start(t0);
+          osc.stop(t0 + durSec + 0.03);
+        };
+
+        // Pulse 1: 660Hz -> 495Hz -> 330Hz
+        playStep(660, 0.0, 0.14, 0.48);
+        playStep(495, 0.13, 0.14, 0.5);
+        playStep(330, 0.26, 0.24, 0.55);
+
+        // Pulse 2: firm double-pulse echo
+        playStep(660, 0.58, 0.14, 0.48);
+        playStep(495, 0.71, 0.14, 0.5);
+        playStep(330, 0.84, 0.34, 0.58);
+      } catch {
+        // Ignore scheduling errors on restricted audio contexts
+      }
+    });
+    triggerAlertVibration([180, 70, 180, 70, 240]);
+  } catch {
+    // Audio blocked/unavailable: fail safely
+  }
+}
+
 export function playDutySound(status: 'ON' | 'OFF' | 'NEW_ORDER'): void {
+  if (status === 'OFF') {
+    playDutyOffRingtone();
+    return;
+  }
   try {
     withUnlockedAudio((ctx) => {
       try {
         const now = ctx.currentTime;
         if (status === 'ON') {
           // Ascending two-note chime: C5 (523.25 Hz) -> G5 (783.99 Hz)
-          scheduleBellNote(ctx, 523.25, now + 0.0, 0.24, 0.28, 'triangle', true);
-          scheduleBellNote(ctx, 783.99, now + 0.16, 0.38, 0.32, 'triangle', true);
-        } else if (status === 'OFF') {
-          // Descending two-note tone: G4 (392.00 Hz) -> C4 (261.63 Hz)
-          scheduleBellNote(ctx, 392.0, now + 0.0, 0.24, 0.26, 'sine', false);
-          scheduleBellNote(ctx, 261.63, now + 0.17, 0.42, 0.28, 'triangle', false);
+          scheduleBellNote(ctx, 523.25, now + 0.0, 0.24, 0.32, 'triangle', true);
+          scheduleBellNote(ctx, 783.99, now + 0.16, 0.4, 0.36, 'triangle', true);
         } else {
           scheduleBellNote(ctx, 987.77, now + 0.0, 0.16, 0.22, 'triangle', true);
           scheduleBellNote(ctx, 1318.51, now + 0.15, 0.24, 0.24, 'triangle', true);
@@ -280,13 +331,7 @@ export function playDutySound(status: 'ON' | 'OFF' | 'NEW_ORDER'): void {
         // Ignore scheduling errors on restricted audio contexts
       }
     });
-    triggerAlertVibration(
-      status === 'ON'
-        ? [100, 50, 140]
-        : status === 'OFF'
-          ? [150, 60, 100]
-          : [200, 80, 200]
-    );
+    triggerAlertVibration(status === 'ON' ? [100, 50, 140] : [200, 80, 200]);
   } catch {
     // Audio blocked/unavailable: fail safely
   }

@@ -889,8 +889,7 @@ export function PartnerPortalView({
       !isRechargeLocked
     ) {
       setNewlyRegisteredPartner(null);
-      setPartnerNavTab('bookings');
-      setWorkTab('available');
+      setPartnerNavTab('map');
     }
   }, [partnerProfile?.status, partnerProfile?.isApproved, partnerProfile?.isOnline, isRechargeLocked]);
 

@@ -1,4 +1,5 @@
-import {useMemo} from 'react';
+import {useEffect, useMemo, useState} from 'react';
+import {LocateFixed} from 'lucide-react';
 import {buildDirectionsUrl} from '../constants';
 import type {Coord, Lang} from '../types';
 
@@ -34,6 +35,13 @@ export function PartnerRouteMap({
   defaultQuery = 'LB Nagar,Hyderabad',
   lang,
 }: PartnerRouteMapProps) {
+  const [recenterNonce, setRecenterNonce] = useState(0);
+  const [manualCenter, setManualCenter] = useState<Coord | null>(null);
+
+  useEffect(() => {
+    setManualCenter(null);
+  }, [riderCoord?.lat, riderCoord?.lng]);
+
   const isCoordValid = (c?: Coord | null): c is Coord =>
     Boolean(
       c &&
@@ -45,8 +53,9 @@ export function PartnerRouteMap({
     );
 
   // Round coordinates to ~11m (4 decimals) so minor GPS jitter doesn't reload the iframe.
-  const roundedRider = isCoordValid(riderCoord)
-    ? `${riderCoord.lat.toFixed(4)},${riderCoord.lng.toFixed(4)}`
+  const effectiveRider = isCoordValid(manualCenter) ? manualCenter : riderCoord;
+  const roundedRider = isCoordValid(effectiveRider)
+    ? `${effectiveRider.lat.toFixed(4)},${effectiveRider.lng.toFixed(4)}`
     : null;
   const roundedPickup = isCoordValid(pickupCoord)
     ? `${pickupCoord.lat.toFixed(4)},${pickupCoord.lng.toFixed(4)}`
@@ -56,14 +65,41 @@ export function PartnerRouteMap({
     : null;
 
   const iframeSrc = useMemo(() => {
-    const query = idleMode
-      ? roundedRider || defaultQuery
-      : dropLocked
-        ? roundedPickup || roundedRider || defaultQuery
-        : roundedDrop || roundedPickup || roundedRider || defaultQuery;
+    const query =
+      recenterNonce > 0 && roundedRider
+        ? roundedRider
+        : idleMode
+          ? roundedRider || defaultQuery
+          : dropLocked
+            ? roundedPickup || roundedRider || defaultQuery
+            : roundedDrop || roundedPickup || roundedRider || defaultQuery;
 
     return `https://maps.google.com/maps?q=${encodeURIComponent(query)}&t=&z=${embedZoom}&ie=UTF8&iwloc=&output=embed`;
-  }, [idleMode, dropLocked, roundedRider, roundedPickup, roundedDrop, defaultQuery, embedZoom]);
+  }, [recenterNonce, idleMode, dropLocked, roundedRider, roundedPickup, roundedDrop, defaultQuery, embedZoom]);
+
+  const handleCenterOnMe = () => {
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const next = {
+            lat: Number(pos.coords.latitude.toFixed(6)),
+            lng: Number(pos.coords.longitude.toFixed(6)),
+          };
+          setManualCenter(next);
+          setRecenterNonce((n) => n + 1);
+          window.dispatchEvent(new CustomEvent('sspart-captain-gps', {detail: next}));
+        },
+        () => {
+          setManualCenter(null);
+          setRecenterNonce((n) => n + 1);
+        },
+        {enableHighAccuracy: true, maximumAge: 2000, timeout: 10000}
+      );
+    } else {
+      setManualCenter(null);
+      setRecenterNonce((n) => n + 1);
+    }
+  };
 
   const badgeText =
     gpsLabel ||
@@ -83,21 +119,22 @@ export function PartnerRouteMap({
           ? '📍 డ్రాప్ Google Map'
           : '📍 Drop Google Map');
 
-  const activeCenter = isCoordValid(riderCoord) ? riderCoord : pickupCoord;
+  const activeCenter = isCoordValid(effectiveRider) ? effectiveRider : pickupCoord;
   const navUrl = idleMode
     ? isCoordValid(activeCenter)
       ? `https://www.google.com/maps?q=${activeCenter.lat},${activeCenter.lng}`
       : `https://www.google.com/maps?q=${encodeURIComponent(defaultQuery)}`
     : dropLocked
-      ? buildDirectionsUrl(riderCoord ?? undefined, pickupCoord)
-      : riderCoord
-        ? buildDirectionsUrl(riderCoord, dropCoord, [pickupCoord])
+      ? buildDirectionsUrl(effectiveRider ?? undefined, pickupCoord)
+      : effectiveRider
+        ? buildDirectionsUrl(effectiveRider, dropCoord, [pickupCoord])
         : buildDirectionsUrl(pickupCoord, dropCoord);
 
   if (fullScreenOverlay) {
     return (
       <div className="w-full h-full relative bg-[#0f172a]">
         <iframe
+          key={`fs-iframe-${recenterNonce}`}
           title={resolvedTitle}
           src={iframeSrc}
           width="100%"
@@ -107,7 +144,16 @@ export function PartnerRouteMap({
           allowFullScreen
           referrerPolicy="no-referrer-when-downgrade"
         />
-        <div className="pointer-events-none absolute bottom-4 right-4 z-20">
+        <div className="pointer-events-none absolute bottom-4 right-4 z-20 flex flex-col items-end gap-2">
+          <button
+            type="button"
+            onClick={handleCenterOnMe}
+            aria-label={lang === 'te' ? 'నా లొకేషన్‌కు సెంటర్ చేయి' : 'Center map on my live location'}
+            className="pointer-events-auto min-h-[38px] px-3.5 py-2 rounded-full bg-white/95 hover:bg-white text-[#14532d] text-xs font-extrabold inline-flex items-center gap-1.5 shadow-[0_3px_10px_rgba(0,0,0,0.28)] border border-emerald-200 cursor-pointer tap-spring whitespace-nowrap"
+          >
+            <LocateFixed className="w-4 h-4 text-[#16a34a] shrink-0" />
+            <span>{lang === 'te' ? 'నా లొకేషన్' : 'Center on Me'}</span>
+          </button>
           <a
             href={navUrl}
             target="_blank"

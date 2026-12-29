@@ -1920,7 +1920,7 @@ export function App() {
           setRiderGpsStatus('denied');
           setRiderCoords((prev) => prev ?? resolveLocalityCoord(partnerSessionArea));
         },
-        {enableHighAccuracy: true, timeout: 10000, maximumAge: 10000}
+        {enableHighAccuracy: true, maximumAge: 2000, timeout: 10000}
       );
     };
 
