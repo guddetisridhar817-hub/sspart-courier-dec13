@@ -153,13 +153,16 @@ import {
 import {CAPTAIN_MONTHLY_PLAN, getCaptainDutyAccess} from './utils/captainRecharge';
 import {inferTsApStateFromCoord, NEARBY_CARGO_RADIUS_KM} from './utils/tsApGeo';
 import {
+  playDutySound,
   playIncomingRingtone,
   playSoundEffect,
   playTripSound,
   requestAlertPermissions,
   showBrowserNotification,
   stopIncomingRingtone,
+  stopPartnerRingtone,
   triggerAlertVibration,
+  unlockAudioContext,
 } from './utils/audio';
 import {
   CACHE_KEYS,
@@ -4932,6 +4935,11 @@ export function App() {
         showToast(access.messageTe || '₹399 మంత్లీ రీఛార్జ్ అవసరం — రీఛార్జ్ చేసిన తర్వాతే ఆన్‌లైన్‌లోకి రాగలరు');
         return;
       }
+    }
+    unlockAudioContext();
+    playDutySound(isOnline ? 'ON' : 'OFF');
+    if (!isOnline) {
+      stopPartnerRingtone();
     }
     const updated: PartnerProfile = {...partnerSession, isOnline, updatedAtMs: Date.now()};
     setPartnerSession(updated);

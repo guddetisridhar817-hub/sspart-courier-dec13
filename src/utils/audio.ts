@@ -262,44 +262,29 @@ export function playLogoutSound() {
 export function playDutySound(status: 'ON' | 'OFF' | 'NEW_ORDER'): void {
   try {
     withUnlockedAudio((ctx) => {
-      const playTone = (
-        freq: number,
-        startSec: number,
-        durationSec: number,
-        type: OscillatorType,
-        gainPeak: number
-      ) => {
-        const now = ctx.currentTime + startSec;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, now);
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + durationSec + 0.03);
-      };
-
-      if (status === 'ON') {
-        playTone(587.33, 0.0, 0.16, 'sawtooth', 0.25);
-        playTone(880.0, 0.16, 0.22, 'triangle', 0.38);
-        playTone(1174.66, 0.36, 0.34, 'triangle', 0.42);
-      } else if (status === 'OFF') {
-        playTone(523.25, 0.0, 0.18, 'sawtooth', 0.28);
-        playTone(349.23, 0.2, 0.34, 'sawtooth', 0.32);
-      } else {
-        playTone(987.77, 0.0, 0.14, 'square', 0.2);
-        playTone(1318.51, 0.15, 0.2, 'square', 0.22);
+      try {
+        const now = ctx.currentTime;
+        if (status === 'ON') {
+          // Ascending two-note chime: C5 (523.25 Hz) -> G5 (783.99 Hz)
+          scheduleBellNote(ctx, 523.25, now + 0.0, 0.24, 0.28, 'triangle', true);
+          scheduleBellNote(ctx, 783.99, now + 0.16, 0.38, 0.32, 'triangle', true);
+        } else if (status === 'OFF') {
+          // Descending two-note tone: G4 (392.00 Hz) -> C4 (261.63 Hz)
+          scheduleBellNote(ctx, 392.0, now + 0.0, 0.24, 0.26, 'sine', false);
+          scheduleBellNote(ctx, 261.63, now + 0.17, 0.42, 0.28, 'triangle', false);
+        } else {
+          scheduleBellNote(ctx, 987.77, now + 0.0, 0.16, 0.22, 'triangle', true);
+          scheduleBellNote(ctx, 1318.51, now + 0.15, 0.24, 0.24, 'triangle', true);
+        }
+      } catch {
+        // Ignore scheduling errors on restricted audio contexts
       }
     });
     triggerAlertVibration(
       status === 'ON'
-        ? [110, 50, 150]
+        ? [100, 50, 140]
         : status === 'OFF'
-          ? [160, 60, 100]
+          ? [150, 60, 100]
           : [200, 80, 200]
     );
   } catch {

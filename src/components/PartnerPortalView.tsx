@@ -2608,38 +2608,6 @@ export function PartnerPortalView({
                   <>
                     <button
                       type="button"
-                      role="switch"
-                      aria-checked={isDutyOnline}
-                      onClick={() => {
-                        const nextOnline = !isDutyOnline;
-                        if (nextOnline && rechargeGate.reason === 'RECHARGE_REQUIRED') {
-                          onNotify?.(rechargeGate.messageTe);
-                          setShowRechargeModal(true);
-                          return;
-                        }
-                        unlockAudioContext();
-                        playDutySound(nextOnline ? 'ON' : 'OFF');
-                        if (nextOnline) {
-                          void requestAlertPermissions();
-                        } else {
-                          stopPartnerRingtone();
-                        }
-                        void onToggleDutyStatus(nextOnline);
-                      }}
-                      className={`min-h-[44px] px-4 py-2 rounded-xl border-2 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 transition-all cursor-pointer tap-spring whitespace-nowrap flex-1 sm:flex-none ${
-                        isDutyOnline
-                          ? 'bg-emerald-500 hover:bg-emerald-600 border-emerald-300 text-white shadow-md shadow-emerald-500/35'
-                          : 'bg-slate-800 hover:bg-slate-700 border-slate-500 text-slate-100'
-                      }`}
-                    >
-                      <Power className="w-4 h-4 shrink-0" />
-                      <span>
-                        {t.partnerDutyStatusLabel}:{' '}
-                        {isDutyOnline ? t.partnerDutyOnLabel : t.partnerDutyOffLabel}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
                       onClick={() => setShowRechargeModal(true)}
                       className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring ${
                         rechargeGate.canGoOnline
@@ -2905,26 +2873,15 @@ export function PartnerPortalView({
           )}
 
           {partnerNavTab !== 'map' && partnerProfile.status === 'approved' && !isRechargeLocked && !isDutyOnline && (
-            <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <p className="text-sm font-extrabold text-amber-950">{t.partnerOfflineBannerTitle}</p>
-                <p className="text-xs text-amber-900 mt-0.5">{t.partnerOfflineBannerDesc}</p>
+                <p className="text-xs text-amber-900 mt-0.5">
+                  {lang === 'te'
+                    ? 'ఆన్‌లైన్‌లోకి రావడానికి పైన హెడర్‌లోని ○ Offline బటన్ నొక్కండి.'
+                    : 'Tap the ○ Offline button in the top header to go online.'}
+                </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (rechargeGate.reason === 'RECHARGE_REQUIRED') {
-                    onNotify?.(rechargeGate.messageTe);
-                    setShowRechargeModal(true);
-                    return;
-                  }
-                  void onToggleDutyStatus(true);
-                }}
-                className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
-              >
-                <Power className="w-4 h-4" />
-                <span>{t.partnerDutyOnLabel}</span>
-              </button>
             </div>
           )}
 
@@ -3225,29 +3182,15 @@ export function PartnerPortalView({
                         )}
                       </div>
                     ) : (
-                      <div className="pointer-events-auto w-full bg-white/95 border border-amber-300 px-3 py-1.5 rounded-[10px] text-[12px] font-bold text-amber-950 shadow-[0_2px_6px_rgba(0,0,0,0.15)] flex items-center justify-between gap-2">
+                      <div className="pointer-events-auto w-full bg-white/95 border border-amber-300 px-3 py-2 rounded-[10px] text-[12px] font-bold text-amber-950 shadow-[0_2px_6px_rgba(0,0,0,0.15)] flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 truncate">
                           <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
-                          <span>
+                          <span className="truncate">
                             {lang === 'te'
-                              ? 'మీరు ఆఫ్‌లైన్‌లో ఉన్నారు'
-                              : 'You are currently offline'}
+                              ? 'మీరు ఆఫ్‌లైన్‌లో ఉన్నారు — పైన హెడర్ బటన్‌తో ON చేయండి'
+                              : 'You are offline — use the top header toggle to go Online'}
                           </span>
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (rechargeGate.reason === 'RECHARGE_REQUIRED') {
-                              onNotify?.(rechargeGate.messageTe);
-                              setShowRechargeModal(true);
-                              return;
-                            }
-                            void onToggleDutyStatus(true);
-                          }}
-                          className="px-3 py-1 rounded-full bg-[#14532d] hover:bg-[#166534] text-white text-[11px] font-extrabold cursor-pointer tap-spring shrink-0"
-                        >
-                          {lang === 'te' ? 'ON చేయండి' : 'Go ON'}
-                        </button>
                       </div>
                     )}
 
