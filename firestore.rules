@@ -136,54 +136,74 @@ service cloud.firestore {
         request.resource.data.name.size() <= 100 &&
         request.resource.data.phone is string &&
         request.resource.data.phone.matches('^[0-9]{10,15}$') &&
-        request.resource.data.area is string &&
-        request.resource.data.area.size() >= 1 &&
-        request.resource.data.area.size() <= 120 &&
-        request.resource.data.bikeNumber is string &&
-        request.resource.data.bikeNumber.size() >= 2 &&
-        request.resource.data.bikeNumber.size() <= 30 &&
-        request.resource.data.houseAddress is string &&
-        request.resource.data.houseAddress.size() >= 3 &&
-        request.resource.data.houseAddress.size() <= 400 &&
-        request.resource.data.aadhaarDoc is string &&
-        request.resource.data.aadhaarDoc.size() >= 10 &&
-        request.resource.data.aadhaarDoc.size() <= 380000 &&
-        request.resource.data.licenseDoc is string &&
-        request.resource.data.licenseDoc.size() >= 10 &&
-        request.resource.data.licenseDoc.size() <= 380000 &&
-        request.resource.data.rcDoc is string &&
-        request.resource.data.rcDoc.size() >= 10 &&
-        request.resource.data.rcDoc.size() <= 380000 &&
-        request.resource.data.insuranceDoc is string &&
-        request.resource.data.insuranceDoc.size() >= 10 &&
-        request.resource.data.insuranceDoc.size() <= 380000 &&
-        request.resource.data.fitnessDoc is string &&
-        request.resource.data.fitnessDoc.size() >= 10 &&
-        request.resource.data.fitnessDoc.size() <= 380000 &&
-        request.resource.data.vehiclePhotoDoc is string &&
-        request.resource.data.vehiclePhotoDoc.size() >= 10 &&
-        request.resource.data.vehiclePhotoDoc.size() <= 380000 &&
-        request.resource.data.selfiePhotoDoc is string &&
-        request.resource.data.selfiePhotoDoc.size() >= 10 &&
-        request.resource.data.selfiePhotoDoc.size() <= 380000 &&
-        (!('aadhaarBackDoc' in request.resource.data) || (request.resource.data.aadhaarBackDoc is string && request.resource.data.aadhaarBackDoc.size() >= 10 && request.resource.data.aadhaarBackDoc.size() <= 380000)) &&
-        (!('licenseBackDoc' in request.resource.data) || (request.resource.data.licenseBackDoc is string && request.resource.data.licenseBackDoc.size() >= 10 && request.resource.data.licenseBackDoc.size() <= 380000)) &&
-        (!('aadhaarDocType' in request.resource.data) || request.resource.data.aadhaarDocType in ['image', 'pdf']) &&
-        (!('aadhaarBackDocType' in request.resource.data) || request.resource.data.aadhaarBackDocType in ['image', 'pdf']) &&
-        (!('licenseDocType' in request.resource.data) || request.resource.data.licenseDocType in ['image', 'pdf']) &&
-        (!('licenseBackDocType' in request.resource.data) || request.resource.data.licenseBackDocType in ['image', 'pdf']) &&
-        (!('rcDocType' in request.resource.data) || request.resource.data.rcDocType in ['image', 'pdf']) &&
-        (!('insuranceDocType' in request.resource.data) || request.resource.data.insuranceDocType in ['image', 'pdf']) &&
-        (!('fitnessDocType' in request.resource.data) || request.resource.data.fitnessDocType in ['image', 'pdf']) &&
-        (!('vehiclePhotoDocType' in request.resource.data) || request.resource.data.vehiclePhotoDocType == 'image') &&
-        (!('selfiePhotoDocType' in request.resource.data) || request.resource.data.selfiePhotoDocType == 'image') &&
-        (!('rejectionReason' in request.resource.data) || (request.resource.data.rejectionReason is string && request.resource.data.rejectionReason.size() <= 400)) &&
-        request.resource.data.passwordHash is string &&
-        request.resource.data.passwordHash.matches('^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$') &&
         request.resource.data.status == 'pending' &&
         (!('isOnline' in request.resource.data) || request.resource.data.isOnline == false) &&
+        (!('isApproved' in request.resource.data) || request.resource.data.isApproved == false) &&
         request.resource.data.createdAt == request.time &&
-        request.resource.data.updatedAt == request.time;
+        request.resource.data.updatedAt == request.time &&
+        (
+          (
+            (
+              (('kycStatus' in request.resource.data) && request.resource.data.kycStatus == 'pending_offline') ||
+              (('kycMode' in request.resource.data) && request.resource.data.kycMode == 'offline')
+            ) &&
+            (!('kycMode' in request.resource.data) || request.resource.data.kycMode in ['offline', 'online']) &&
+            (!('vehicleCategory' in request.resource.data) || (request.resource.data.vehicleCategory is string && request.resource.data.vehicleCategory.size() <= 40)) &&
+            (!('vehicleType' in request.resource.data) || (request.resource.data.vehicleType is string && request.resource.data.vehicleType.size() <= 100)) &&
+            (!('selectedVehicles' in request.resource.data) || (request.resource.data.selectedVehicles is list && request.resource.data.selectedVehicles.size() <= 20)) &&
+            (!('area' in request.resource.data) || (request.resource.data.area is string && request.resource.data.area.size() <= 120)) &&
+            (!('bikeNumber' in request.resource.data) || (request.resource.data.bikeNumber is string && request.resource.data.bikeNumber.size() <= 30)) &&
+            (!('houseAddress' in request.resource.data) || (request.resource.data.houseAddress is string && request.resource.data.houseAddress.size() <= 400)) &&
+            (!('rejectionReason' in request.resource.data) || (request.resource.data.rejectionReason is string && request.resource.data.rejectionReason.size() <= 400)) &&
+            (!('passwordHash' in request.resource.data) || request.resource.data.passwordHash == '' || (request.resource.data.passwordHash is string && request.resource.data.passwordHash.matches('^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$')))
+          ) ||
+          (
+            request.resource.data.area is string &&
+            request.resource.data.area.size() >= 1 &&
+            request.resource.data.area.size() <= 120 &&
+            request.resource.data.bikeNumber is string &&
+            request.resource.data.bikeNumber.size() >= 2 &&
+            request.resource.data.bikeNumber.size() <= 30 &&
+            request.resource.data.houseAddress is string &&
+            request.resource.data.houseAddress.size() >= 3 &&
+            request.resource.data.houseAddress.size() <= 400 &&
+            request.resource.data.aadhaarDoc is string &&
+            request.resource.data.aadhaarDoc.size() >= 10 &&
+            request.resource.data.aadhaarDoc.size() <= 380000 &&
+            request.resource.data.licenseDoc is string &&
+            request.resource.data.licenseDoc.size() >= 10 &&
+            request.resource.data.licenseDoc.size() <= 380000 &&
+            request.resource.data.rcDoc is string &&
+            request.resource.data.rcDoc.size() >= 10 &&
+            request.resource.data.rcDoc.size() <= 380000 &&
+            request.resource.data.insuranceDoc is string &&
+            request.resource.data.insuranceDoc.size() >= 10 &&
+            request.resource.data.insuranceDoc.size() <= 380000 &&
+            request.resource.data.fitnessDoc is string &&
+            request.resource.data.fitnessDoc.size() >= 10 &&
+            request.resource.data.fitnessDoc.size() <= 380000 &&
+            request.resource.data.vehiclePhotoDoc is string &&
+            request.resource.data.vehiclePhotoDoc.size() >= 10 &&
+            request.resource.data.vehiclePhotoDoc.size() <= 380000 &&
+            request.resource.data.selfiePhotoDoc is string &&
+            request.resource.data.selfiePhotoDoc.size() >= 10 &&
+            request.resource.data.selfiePhotoDoc.size() <= 380000 &&
+            (!('aadhaarBackDoc' in request.resource.data) || (request.resource.data.aadhaarBackDoc is string && request.resource.data.aadhaarBackDoc.size() >= 10 && request.resource.data.aadhaarBackDoc.size() <= 380000)) &&
+            (!('licenseBackDoc' in request.resource.data) || (request.resource.data.licenseBackDoc is string && request.resource.data.licenseBackDoc.size() >= 10 && request.resource.data.licenseBackDoc.size() <= 380000)) &&
+            (!('aadhaarDocType' in request.resource.data) || request.resource.data.aadhaarDocType in ['image', 'pdf']) &&
+            (!('aadhaarBackDocType' in request.resource.data) || request.resource.data.aadhaarBackDocType in ['image', 'pdf']) &&
+            (!('licenseDocType' in request.resource.data) || request.resource.data.licenseDocType in ['image', 'pdf']) &&
+            (!('licenseBackDocType' in request.resource.data) || request.resource.data.licenseBackDocType in ['image', 'pdf']) &&
+            (!('rcDocType' in request.resource.data) || request.resource.data.rcDocType in ['image', 'pdf']) &&
+            (!('insuranceDocType' in request.resource.data) || request.resource.data.insuranceDocType in ['image', 'pdf']) &&
+            (!('fitnessDocType' in request.resource.data) || request.resource.data.fitnessDocType in ['image', 'pdf']) &&
+            (!('vehiclePhotoDocType' in request.resource.data) || request.resource.data.vehiclePhotoDocType == 'image') &&
+            (!('selfiePhotoDocType' in request.resource.data) || request.resource.data.selfiePhotoDocType == 'image') &&
+            (!('rejectionReason' in request.resource.data) || (request.resource.data.rejectionReason is string && request.resource.data.rejectionReason.size() <= 400)) &&
+            request.resource.data.passwordHash is string &&
+            request.resource.data.passwordHash.matches('^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$')
+          )
+        );
       allow update: if isValidId(userId) &&
         request.resource.data.createdAt == resource.data.createdAt &&
         request.resource.data.uid == resource.data.uid &&
@@ -191,8 +211,11 @@ service cloud.firestore {
           (
             request.resource.data.passwordHash == resource.data.passwordHash &&
             request.resource.data.status in ['pending', 'approved', 'rejected'] &&
+            (!('isApproved' in request.resource.data) || request.resource.data.isApproved is bool) &&
+            (!('isOnline' in request.resource.data) || request.resource.data.isOnline is bool) &&
+            (!('approvedAt' in request.resource.data) || request.resource.data.approvedAt == request.time) &&
             (!('rejectionReason' in request.resource.data) || (request.resource.data.rejectionReason is string && request.resource.data.rejectionReason.size() <= 400)) &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isOnline', 'rejectionReason', 'updatedAt'])
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isApproved', 'isOnline', 'approvedAt', 'rejectionReason', 'updatedAt'])
           ) ||
           (
             request.resource.data.passwordHash == resource.data.passwordHash &&
@@ -713,7 +736,10 @@ service cloud.firestore {
         request.resource.data.registerDate is string &&
         request.resource.data.registerDate.size() >= 4 &&
         request.resource.data.registerDate.size() <= 40 &&
-        request.resource.data.status == 'Pending' &&
+        request.resource.data.status in ['Pending', 'pending'] &&
+        (!('isApproved' in request.resource.data) || request.resource.data.isApproved == false) &&
+        (!('isOnline' in request.resource.data) || request.resource.data.isOnline == false) &&
+        (!('kycMode' in request.resource.data) || (request.resource.data.kycMode is string && request.resource.data.kycMode in ['offline', 'online'])) &&
         request.resource.data.name is string &&
         request.resource.data.name.size() >= 1 &&
         request.resource.data.name.size() <= 100 &&
@@ -728,6 +754,8 @@ service cloud.firestore {
         request.resource.data.zone.size() <= 120 &&
         request.resource.data.vehicleType is string &&
         request.resource.data.vehicleType.size() <= 100 &&
+        (!('vehicleCategory' in request.resource.data) || (request.resource.data.vehicleCategory is string && request.resource.data.vehicleCategory.size() <= 40)) &&
+        (!('selectedVehicles' in request.resource.data) || (request.resource.data.selectedVehicles is list && request.resource.data.selectedVehicles.size() <= 20)) &&
         request.resource.data.vehicleModel is string &&
         request.resource.data.vehicleModel.size() <= 100 &&
         request.resource.data.truckSize is string &&
@@ -750,6 +778,7 @@ service cloud.firestore {
         (!('bikeNumber' in request.resource.data) || (request.resource.data.bikeNumber is string && request.resource.data.bikeNumber.size() <= 30)) &&
         (!('partnerUid' in request.resource.data) || (request.resource.data.partnerUid is string && request.resource.data.partnerUid.size() <= 128)) &&
         (!('partnerDocId' in request.resource.data) || (request.resource.data.partnerDocId is string && request.resource.data.partnerDocId.size() <= 128)) &&
+        (!('kycStatus' in request.resource.data) || (request.resource.data.kycStatus is string && request.resource.data.kycStatus in ['pending_offline', 'pending', 'verified', 'approved', 'rejected'])) &&
         request.resource.data.vehicleDocsStatus is map &&
         request.resource.data.vehicleDocsStatus.keys().hasAll(['rc', 'permit', 'insurance', 'fitness']) &&
         request.resource.data.vehicleDocsStatus.keys().hasOnly(['rc', 'permit', 'insurance', 'fitness']) &&
@@ -763,7 +792,12 @@ service cloud.firestore {
         request.resource.data.driverId == resource.data.driverId &&
         request.resource.data.createdAt == resource.data.createdAt &&
         request.resource.data.updatedAt == request.time &&
-        request.resource.data.status in ['Pending', 'Approved', 'Rejected'] &&
+        request.resource.data.status in ['Pending', 'Approved', 'Rejected', 'pending', 'approved', 'rejected'] &&
+        (!('isApproved' in request.resource.data) || request.resource.data.isApproved is bool) &&
+        (!('isOnline' in request.resource.data) || request.resource.data.isOnline is bool) &&
+        (!('kycMode' in request.resource.data) || (request.resource.data.kycMode is string && request.resource.data.kycMode in ['offline', 'online'])) &&
+        (!('kycStatus' in request.resource.data) || (request.resource.data.kycStatus is string && request.resource.data.kycStatus in ['pending_offline', 'pending', 'verified', 'approved', 'rejected'])) &&
+        (!('approvedAt' in request.resource.data) || request.resource.data.approvedAt == request.time) &&
         request.resource.data.name is string &&
         request.resource.data.name.size() >= 1 &&
         request.resource.data.name.size() <= 100 &&
@@ -777,6 +811,8 @@ service cloud.firestore {
         request.resource.data.zone.size() >= 1 &&
         request.resource.data.zone.size() <= 120 &&
         (!('vehicleType' in request.resource.data) || (request.resource.data.vehicleType is string && request.resource.data.vehicleType.size() <= 100)) &&
+        (!('vehicleCategory' in request.resource.data) || (request.resource.data.vehicleCategory is string && request.resource.data.vehicleCategory.size() <= 40)) &&
+        (!('selectedVehicles' in request.resource.data) || (request.resource.data.selectedVehicles is list && request.resource.data.selectedVehicles.size() <= 20)) &&
         (!('vehicleModel' in request.resource.data) || (request.resource.data.vehicleModel is string && request.resource.data.vehicleModel.size() <= 100)) &&
         (!('bikeNumber' in request.resource.data) || (request.resource.data.bikeNumber is string && request.resource.data.bikeNumber.size() <= 30)) &&
         (!('truckSize' in request.resource.data) || (request.resource.data.truckSize is string && request.resource.data.truckSize in ['', '10-16 ft', '16-20 ft'])) &&

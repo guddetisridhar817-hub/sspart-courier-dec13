@@ -13,6 +13,7 @@ import {
   getFirestore,
   initializeFirestore,
   limit,
+  onSnapshot,
   orderBy,
   query,
   runTransaction,
@@ -922,6 +923,69 @@ export function buildPartnerPayload(input: {
   };
 }
 
+export function buildOfflinePartnerPayload(input: {
+  partnerId: string;
+  name: string;
+  phone: string;
+  serviceScope?: string;
+  specialty?: string;
+  specialtyTe?: string;
+  vehicleCategory?: string;
+  vehicleType?: string;
+  selectedVehicles?: string[];
+  vehicleModelId?: string;
+  vehicleModelLabel?: string;
+  vehicleModelLabelTe?: string;
+  truckSize?: '10-16 ft' | '16-20 ft';
+}) {
+  const cleanPhone = input.phone.replace(/\D/g, '').slice(-10);
+  if (!PARTNER_LIMITS.phonePattern.test(cleanPhone) || cleanPhone.length !== 10) {
+    throw new Error('Invalid 10-digit WhatsApp phone number.');
+  }
+  const uid = `rider_${cleanPhone}`;
+  const cleanPartnerId = input.partnerId.trim().toUpperCase();
+  const cleanName = clampStr(input.name, PARTNER_LIMITS.nameMax);
+  if (!cleanName) {
+    throw new Error('Driver full name is required.');
+  }
+  const cleanSelectedVehicles = Array.isArray(input.selectedVehicles)
+    ? input.selectedVehicles.map((v) => clampStr(String(v), 60)).filter(Boolean).slice(0, 20)
+    : [];
+  return {
+    uid,
+    partnerId: cleanPartnerId,
+    role: 'partner' as const,
+    name: cleanName,
+    phone: cleanPhone,
+    area: 'Hyderabad',
+    bikeNumber: 'OFFLINE-KYC',
+    houseAddress: 'Offline KYC Verification',
+    kycStatus: 'pending_offline' as const,
+    kycMode: 'offline' as const,
+    isApproved: false,
+    rejectionReason: '',
+    passwordHash: '',
+    status: 'pending' as const,
+    isOnline: false,
+    ...(input.serviceScope ? {serviceScope: clampStr(input.serviceScope, 60)} : {}),
+    ...(input.specialty ? {specialty: clampStr(input.specialty, 80)} : {}),
+    ...(input.specialtyTe ? {specialtyTe: clampStr(input.specialtyTe, 80)} : {}),
+    ...(input.vehicleCategory ? {vehicleCategory: clampStr(input.vehicleCategory, 40)} : {}),
+    ...(input.vehicleType ? {vehicleType: clampStr(input.vehicleType, 100)} : {}),
+    ...(cleanSelectedVehicles.length > 0 ? {selectedVehicles: cleanSelectedVehicles} : {}),
+    ...(input.vehicleModelId ? {vehicleModelId: clampStr(input.vehicleModelId, 40)} : {}),
+    ...(input.vehicleModelLabel ? {vehicleModelLabel: clampStr(input.vehicleModelLabel, 60)} : {}),
+    ...(input.vehicleModelLabelTe
+      ? {vehicleModelLabelTe: clampStr(input.vehicleModelLabelTe, 60)}
+      : {}),
+    ...(input.truckSize === '10-16 ft' || input.truckSize === '16-20 ft'
+      ? {truckSize: input.truckSize}
+      : {}),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
 export async function generateNextDriverId(): Promise<string> {
   try {
     const counterRef = doc(db, COUNTERS_COLLECTION, 'drivers');
@@ -960,7 +1024,9 @@ export function buildDriverRecordPayload(input: {
   phone: string;
   address: string;
   zone: string;
+  vehicleCategory?: string;
   vehicleType: string;
+  selectedVehicles?: string[];
   vehicleModel?: string;
   vehicleModelTe?: string;
   truckSize?: '10-16 ft' | '16-20 ft';
@@ -976,22 +1042,35 @@ export function buildDriverRecordPayload(input: {
   vehiclePhotoUrl?: string;
   partnerUid?: string;
   partnerDocId?: string;
+  status?: 'Pending' | 'pending';
+  isApproved?: boolean;
+  isOnline?: boolean;
+  kycMode?: 'offline' | 'online';
+  kycStatus?: 'pending_offline' | 'verified' | 'rejected';
 }) {
   const cleanPhone = input.phone.replace(/\D/g, '').slice(-10);
   const cleanDriverId = input.driverId.trim().toUpperCase();
   const registerDate = (input.registerDate || formatTodayRegisterDate()).slice(0, 40);
   const cleanTruckSize =
     input.truckSize === '10-16 ft' || input.truckSize === '16-20 ft' ? input.truckSize : '';
+  const cleanSelectedVehicles = Array.isArray(input.selectedVehicles)
+    ? input.selectedVehicles.map((v) => clampStr(String(v), 60)).filter(Boolean).slice(0, 20)
+    : [];
   return {
     driverId: cleanDriverId,
     registerDate,
-    status: 'Pending' as const,
+    status: input.status ?? ('Pending' as const),
+    ...(typeof input.isApproved === 'boolean' ? {isApproved: input.isApproved} : {}),
+    ...(typeof input.isOnline === 'boolean' ? {isOnline: input.isOnline} : {}),
+    ...(input.kycMode ? {kycMode: input.kycMode} : {}),
     name: clampStr(input.name, 100),
     email: clampStr(input.email || '', 160),
     phone: cleanPhone,
     address: clampStr(input.address || '', 400),
     zone: clampStr(input.zone, 120),
+    ...(input.vehicleCategory ? {vehicleCategory: clampStr(input.vehicleCategory, 40)} : {}),
     vehicleType: clampStr(input.vehicleType || 'Captain', 100),
+    ...(cleanSelectedVehicles.length > 0 ? {selectedVehicles: cleanSelectedVehicles} : {}),
     vehicleModel: clampStr(input.vehicleModel || '', 100),
     ...(input.vehicleModelTe ? {vehicleModelTe: clampStr(input.vehicleModelTe, 100)} : {}),
     truckSize: cleanTruckSize,
@@ -1009,6 +1088,7 @@ export function buildDriverRecordPayload(input: {
     ...(input.vehiclePhotoUrl ? {vehiclePhotoUrl: input.vehiclePhotoUrl.trim()} : {}),
     ...(input.partnerUid ? {partnerUid: clampStr(input.partnerUid, 128)} : {}),
     ...(input.partnerDocId ? {partnerDocId: clampStr(input.partnerDocId, 128)} : {}),
+    ...(input.kycStatus ? {kycStatus: input.kycStatus} : {}),
     vehicleDocsStatus: {
       rc: 'Pending' as const,
       permit: 'Pending' as const,
@@ -1056,11 +1136,26 @@ export function mapDriverDoc(snap?: DocumentSnapshot | null): PartnerProfile | n
     phone,
     area: typeof d.zone === 'string' ? d.zone : '',
     bikeNumber: typeof d.bikeNumber === 'string' ? d.bikeNumber : '',
-    serviceScope: typeof d.vehicleType === 'string' ? d.vehicleType : undefined,
+    serviceScope:
+      typeof d.vehicleCategory === 'string' && d.vehicleCategory.trim()
+        ? d.vehicleCategory
+        : typeof d.vehicleType === 'string'
+          ? d.vehicleType
+          : undefined,
+    vehicleCategory: typeof d.vehicleCategory === 'string' ? d.vehicleCategory : undefined,
+    vehicleType: typeof d.vehicleType === 'string' ? d.vehicleType : undefined,
+    selectedVehicles: Array.isArray(d.selectedVehicles)
+      ? d.selectedVehicles.filter((v): v is string => typeof v === 'string')
+      : undefined,
     specialty: typeof d.vehicleType === 'string' ? d.vehicleType : undefined,
     vehicleModelLabel: typeof d.vehicleModel === 'string' ? d.vehicleModel : undefined,
     vehicleModelLabelTe: typeof d.vehicleModelTe === 'string' ? d.vehicleModelTe : undefined,
     truckSize,
+    kycStatus: typeof d.kycStatus === 'string' ? d.kycStatus : undefined,
+    kycMode: typeof d.kycMode === 'string' ? d.kycMode : undefined,
+    isApproved: typeof d.isApproved === 'boolean' ? d.isApproved : status === 'approved',
+    isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : undefined,
+    approvedAtMs: readTimestampMs(d.approvedAt) ?? undefined,
     houseAddress: typeof d.address === 'string' ? d.address : undefined,
     selfiePhotoDoc: typeof d.selfieUrl === 'string' ? d.selfieUrl : undefined,
     aadhaarDoc:
@@ -1770,6 +1865,11 @@ export function mapPartnerDoc(
     area: typeof d.area === 'string' ? d.area : '',
     bikeNumber: typeof d.bikeNumber === 'string' ? d.bikeNumber : '',
     serviceScope: typeof d.serviceScope === 'string' ? d.serviceScope : undefined,
+    vehicleCategory: typeof d.vehicleCategory === 'string' ? d.vehicleCategory : undefined,
+    vehicleType: typeof d.vehicleType === 'string' ? d.vehicleType : undefined,
+    selectedVehicles: Array.isArray(d.selectedVehicles)
+      ? d.selectedVehicles.filter((v): v is string => typeof v === 'string')
+      : undefined,
     vehicleModelId: typeof d.vehicleModelId === 'string' ? d.vehicleModelId : undefined,
     vehicleModelLabel: typeof d.vehicleModelLabel === 'string' ? d.vehicleModelLabel : undefined,
     vehicleModelLabelTe:
@@ -1838,7 +1938,11 @@ export function mapPartnerDoc(
     rejectionReason: typeof d.rejectionReason === 'string' ? d.rejectionReason : undefined,
     passwordHash: typeof d.passwordHash === 'string' ? d.passwordHash : '',
     status,
+    kycStatus: typeof d.kycStatus === 'string' ? d.kycStatus : undefined,
+    kycMode: typeof d.kycMode === 'string' ? d.kycMode : undefined,
+    isApproved: typeof d.isApproved === 'boolean' ? d.isApproved : status === 'approved',
     isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : undefined,
+    approvedAtMs: readTimestampMs(d.approvedAt) ?? undefined,
     subscriptionActive:
       typeof d.subscriptionActive === 'boolean' ? d.subscriptionActive : undefined,
     subscriptionExpiresAt:
@@ -2192,6 +2296,7 @@ export {
   getDocFromServer,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   runTransaction,

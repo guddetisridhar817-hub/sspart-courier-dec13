@@ -471,6 +471,12 @@ export function AdminDriversTable({
                         <User className="w-3.5 h-3.5" />
                         <span>{displayStatus}</span>
                       </button>
+                      {(driver.kycStatus === 'pending_offline' || driver.kycMode === 'offline') &&
+                        driver.status === 'pending' && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/50 whitespace-nowrap">
+                            Offline KYC Pending
+                          </span>
+                        )}
                       {driver.status === 'approved' && (
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -530,7 +536,29 @@ export function AdminDriversTable({
                   </td>
 
                   <td className="p-3 text-center">
-                    <div className="inline-flex items-center gap-1.5">
+                    <div className="inline-flex flex-wrap items-center justify-center gap-1.5">
+                      {driver.status === 'pending' && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isQuotaExceeded}
+                            onClick={() => void onUpdateDriverStatus(driver.uid, 'approved')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Approve &amp; Go Online</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isQuotaExceeded}
+                            onClick={() => void onUpdateDriverStatus(driver.uid, 'rejected')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>{lang === 'te' ? 'Reject' : 'Reject'}</span>
+                          </button>
+                        </>
+                      )}
                       <button
                         type="button"
                         onClick={() => openModal(driver, 'edit')}

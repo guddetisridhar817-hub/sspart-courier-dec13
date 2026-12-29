@@ -73,6 +73,7 @@ import {
   buildDispatchPayload,
   buildDriverRecordPayload,
   buildLegacyBookingPayload,
+  buildOfflinePartnerPayload,
   buildPartnerPayload,
   buildServiceCaptainPayload,
   buildTechnicianPayload,
@@ -95,6 +96,7 @@ import {
   mapDriverDoc,
   mapPartnerDoc,
   mapServiceCaptainDoc,
+  onSnapshot,
   OperationType,
   orderBy,
   query,
@@ -508,6 +510,7 @@ export function App() {
   const livePendingBookingsRef = useRef<CourierDispatch[]>([]);
   const riderCoordsRef = useRef<Coord | null>(null);
   const partnerSessionRef = useRef<PartnerProfile | null>(null);
+  const approvedOnlineToastKeyRef = useRef<string>('');
   const firstBookingsLoadRef = useRef(true);
   const lastPartnerGpsWriteRef = useRef(0);
   const previousMyBookingsStatusRef = useRef<Map<string, BookingStatus>>(new Map());
@@ -1269,6 +1272,15 @@ export function App() {
             );
         if (updated) {
           setPartnerSession(updated);
+          if (
+            updated.status === 'approved' &&
+            updated.isApproved !== false &&
+            updated.isOnline === true &&
+            approvedOnlineToastKeyRef.current !== `${updated.uid}:approved_online`
+          ) {
+            approvedOnlineToastKeyRef.current = `${updated.uid}:approved_online`;
+            showToast('మీ అకౌంట్ అప్రూవ్ అయింది — మీరు ఇప్పుడు ఆన్‌లైన్‌లో ఉన్నారు');
+          }
           try {
             localStorage.setItem(
               STORAGE_KEYS.partnerSession,
@@ -1292,6 +1304,7 @@ export function App() {
     partnerSessionUid,
     partnerSessionIdCode,
     partnerSessionRole,
+    showToast,
   ]);
 
   const handleRefreshCustomerBookings = useCallback(async () => {
@@ -1549,6 +1562,73 @@ export function App() {
     fetchPartnerLiveDispatches,
     fetchDispatches,
     refreshOwnPartnerSessionDoc,
+  ]);
+
+  // Single-document real-time listener ONLY while a driver is waiting for Admin approval
+  useEffect(() => {
+    if (
+      !isDeliveryPortal ||
+      !partnerSessionDocId ||
+      isLocalSyntheticPartnerSession ||
+      partnerSessionStatus !== 'pending'
+    ) {
+      return;
+    }
+    const isCaptainSession =
+      partnerSessionUid?.startsWith('cap_') ||
+      (partnerSessionIdCode ?? '').toUpperCase().startsWith('CAP-');
+    const targetCol = isCaptainSession
+      ? SERVICE_CAPTAINS_COLLECTION
+      : partnerSessionRole === 'technician' ||
+          (partnerSessionIdCode ?? '').toUpperCase().startsWith('TECH-')
+        ? SSPART_TECHNICIANS_COLLECTION
+        : SSPART_PARTNERS_COLLECTION;
+    const unsubscribe = onSnapshot(
+      doc(db, targetCol, partnerSessionDocId),
+      (snap) => {
+        if (!snap.exists()) return;
+        const updated = isCaptainSession
+          ? (() => {
+              const cap = mapServiceCaptainDoc(snap as never);
+              return cap ? serviceCaptainToPartnerProfile(cap) : null;
+            })()
+          : mapPartnerDoc(
+              snap as never,
+              targetCol === SSPART_TECHNICIANS_COLLECTION ? 'technician' : 'partner'
+            );
+        if (!updated) return;
+        if (updated.status === 'approved' || updated.status === 'rejected') {
+          setPartnerSession(updated);
+          try {
+            localStorage.setItem(
+              STORAGE_KEYS.partnerSession,
+              JSON.stringify(stripDataUrlDocs(updated))
+            );
+          } catch {
+            // Ignore storage errors
+          }
+          if (updated.status === 'approved' && updated.isApproved !== false && updated.isOnline === true) {
+            approvedOnlineToastKeyRef.current = `${updated.uid}:approved_online`;
+            showToast('మీ అకౌంట్ అప్రూవ్ అయింది — మీరు ఇప్పుడు ఆన్‌లైన్‌లో ఉన్నారు');
+            void requestAlertPermissions();
+            void enableDriverScreenKeepAwake();
+          }
+        }
+      },
+      () => {
+        // Ignore transient listener errors while waiting for approval
+      }
+    );
+    return () => unsubscribe();
+  }, [
+    isDeliveryPortal,
+    isLocalSyntheticPartnerSession,
+    partnerSessionDocId,
+    partnerSessionUid,
+    partnerSessionIdCode,
+    partnerSessionRole,
+    partnerSessionStatus,
+    showToast,
   ]);
 
   // Keep latest live pending list, riderCoords, and partnerSession in refs synchronously (no extra post-commit effects)
@@ -3718,26 +3798,30 @@ export function App() {
     name: string;
     email?: string;
     phone: string;
-    area: string;
-    bikeNumber: string;
-    houseAddress: string;
+    area?: string;
+    bikeNumber?: string;
+    houseAddress?: string;
     serviceScope?: string;
     specialty?: string;
     specialtyTe?: string;
+    vehicleCategory?: string;
+    vehicleType?: string;
+    selectedVehicles?: string[];
     vehicleModelId?: string;
     vehicleModelLabel?: string;
     vehicleModelLabelTe?: string;
     truckSize?: '10-16 ft' | '16-20 ft';
-    aadhaarFile: PreparedKycDocument;
+    kycStatus?: 'pending_offline';
+    aadhaarFile?: PreparedKycDocument;
     aadhaarBackFile?: PreparedKycDocument;
-    licenseFile: PreparedKycDocument;
+    licenseFile?: PreparedKycDocument;
     licenseBackFile?: PreparedKycDocument;
-    rcFile: PreparedKycDocument;
-    insuranceFile: PreparedKycDocument;
-    fitnessFile: PreparedKycDocument;
-    vehiclePhotoFile: PreparedKycDocument;
-    selfiePhotoFile: PreparedKycDocument;
-    password: string;
+    rcFile?: PreparedKycDocument;
+    insuranceFile?: PreparedKycDocument;
+    fitnessFile?: PreparedKycDocument;
+    vehiclePhotoFile?: PreparedKycDocument;
+    selfiePhotoFile?: PreparedKycDocument;
+    password?: string;
   }): Promise<{ok: boolean; partner?: PartnerProfile; error?: string}> => {
     setIsSubmittingPartner(true);
     try {
@@ -3753,6 +3837,126 @@ export function App() {
       const snapExisting = await getDocs(qExisting);
       if (snapExisting.docs.some((d) => d.data().phone === cleanPhone)) {
         return {ok: false, error: t.partnerDuplicatePhoneError};
+      }
+
+      if (payload.kycStatus === 'pending_offline') {
+        const partnerId = `SSP-${Math.floor(1000 + Math.random() * 9000)}`;
+        const offlineData = buildOfflinePartnerPayload({
+          partnerId,
+          name: payload.name,
+          phone: cleanPhone,
+          serviceScope: payload.serviceScope,
+          specialty: payload.specialty,
+          specialtyTe: payload.specialtyTe,
+          vehicleCategory: payload.vehicleCategory,
+          vehicleType: payload.vehicleType,
+          selectedVehicles: payload.selectedVehicles,
+          vehicleModelId: payload.vehicleModelId,
+          vehicleModelLabel: payload.vehicleModelLabel,
+          vehicleModelLabelTe: payload.vehicleModelLabelTe,
+          truckSize: payload.truckSize,
+        });
+        const ref = await addDoc(collection(db, SSPART_PARTNERS_COLLECTION), offlineData);
+        const driverId = await generateNextDriverId();
+        const registerDate = formatTodayRegisterDate();
+        const driverDocPayload = buildDriverRecordPayload({
+          driverId,
+          registerDate,
+          name: payload.name,
+          email: '',
+          phone: cleanPhone,
+          address: '',
+          zone: 'Hyderabad',
+          vehicleCategory: payload.vehicleCategory,
+          vehicleType: payload.vehicleType || payload.specialty || payload.serviceScope || 'Captain',
+          selectedVehicles: payload.selectedVehicles,
+          vehicleModel: payload.vehicleModelLabel || '',
+          vehicleModelTe: payload.vehicleModelLabelTe,
+          truckSize: payload.truckSize,
+          bikeNumber: '',
+          selfieUrl: '',
+          aadhaarUrl: '',
+          dlUrl: '',
+          partnerUid: offlineData.uid,
+          partnerDocId: ref.id,
+          status: 'pending',
+          isApproved: false,
+          isOnline: false,
+          kycMode: 'offline',
+          kycStatus: 'pending_offline',
+        });
+        await setDoc(doc(db, DRIVERS_COLLECTION, driverId), driverDocPayload);
+
+        const created: PartnerProfile = {
+          docId: ref.id,
+          driverDocId: driverId,
+          driverId,
+          registerDate,
+          uid: offlineData.uid,
+          partnerId: driverId,
+          role: 'partner',
+          name: offlineData.name,
+          phone: offlineData.phone,
+          area: offlineData.area,
+          bikeNumber: '',
+          serviceScope: payload.serviceScope,
+          vehicleCategory: payload.vehicleCategory,
+          vehicleType: payload.vehicleType,
+          selectedVehicles: payload.selectedVehicles,
+          specialty: payload.specialty,
+          specialtyTe: payload.specialtyTe,
+          captainType:
+            resolveCaptainVehicleCategory({
+              role: 'partner',
+              specialty: payload.specialty,
+              serviceScope: payload.serviceScope,
+            }) ?? undefined,
+          vehicleModelId: payload.vehicleModelId,
+          vehicleModelLabel: payload.vehicleModelLabel,
+          vehicleModelLabelTe: payload.vehicleModelLabelTe,
+          truckSize: payload.truckSize,
+          houseAddress: '',
+          rejectionReason: '',
+          passwordHash: '',
+          status: 'pending',
+          kycStatus: 'pending_offline',
+          kycMode: 'offline',
+          isApproved: false,
+          isOnline: false,
+          createdAtMs: Date.now(),
+          updatedAtMs: Date.now(),
+        };
+
+        setPartners((prev) => [created, ...prev.filter((p) => p.uid !== created.uid)]);
+        setDrivers((prev) => [created, ...prev.filter((p) => p.driverDocId !== driverId)]);
+        setPartnerSession(created);
+        try {
+          localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(created));
+          localStorage.setItem(STORAGE_KEYS.partnerDocId, ref.id);
+        } catch {
+          // Ignore storage errors
+        }
+        markUserRegistered('partner');
+        showToast(
+          'మీ రిజిస్ట్రేషన్ పూర్తయింది. అడ్మిన్ అప్రూవల్ కోసం వేచి ఉండండి (WhatsApp: 9491954341)'
+        );
+        return {ok: true, partner: created};
+      }
+
+      if (
+        !payload.aadhaarFile ||
+        !payload.licenseFile ||
+        !payload.rcFile ||
+        !payload.insuranceFile ||
+        !payload.fitnessFile ||
+        !payload.vehiclePhotoFile ||
+        !payload.selfiePhotoFile ||
+        !payload.password ||
+        !payload.area ||
+        !payload.bikeNumber ||
+        !payload.houseAddress
+      ) {
+        return {ok: false, error: t.validationError};
       }
 
       const riderUid = `rider_${cleanPhone}`;
@@ -4391,16 +4595,23 @@ export function App() {
         return {ok: false, error: t.partnerNotFoundError};
       }
 
-      const okPwd = await verifyPartnerPassword(password, matched.passwordHash);
-      if (!okPwd) {
-        return {ok: false, error: t.partnerInvalidCredentialsError};
+      const isOfflineNoPassword =
+        matched.kycMode === 'offline' ||
+        matched.kycStatus === 'pending_offline' ||
+        !matched.passwordHash;
+      if (!isOfflineNoPassword) {
+        const okPwd = await verifyPartnerPassword(password, matched.passwordHash);
+        if (!okPwd) {
+          return {ok: false, error: t.partnerInvalidCredentialsError};
+        }
       }
 
       if (matched.status === 'pending') {
         return {
           ok: false,
-          error:
-            lang === 'te'
+          error: isOfflineNoPassword
+            ? 'మీ రిజిస్ట్రేషన్ పూర్తయింది. అడ్మిన్ అప్రూవల్ కోసం వేచి ఉండండి (WhatsApp: 9491954341)'
+            : lang === 'te'
               ? 'మీ డాక్యుమెంట్లు ఇంకా Customer Care వెరిఫికేషన్‌లో ఉన్నాయి. Approval వచ్చాక లాగిన్ అవ్వండి.'
               : 'Your documents are still under Customer Care verification. Please log in after approval.',
         };
@@ -4422,7 +4633,7 @@ export function App() {
           ? SSPART_TECHNICIANS_COLLECTION
           : SSPART_PARTNERS_COLLECTION;
 
-      const sessionObj: PartnerProfile = {...matched, isOnline: true};
+      const sessionObj: PartnerProfile = {...matched, isApproved: true, isOnline: true};
 
       if (matched.docId) {
         void updateDoc(doc(db, targetCollection, matched.docId), {
@@ -4449,6 +4660,8 @@ export function App() {
       );
       void requestAlertPermissions();
       void enableDriverScreenKeepAwake();
+      approvedOnlineToastKeyRef.current = `${sessionObj.uid}:approved_online`;
+      showToast('మీ అకౌంట్ అప్రూవ్ అయింది — మీరు ఇప్పుడు ఆన్‌లైన్‌లో ఉన్నారు');
       playSoundEffect('login');
       return {ok: true, partner: sessionObj};
     } catch (err) {
@@ -4902,7 +5115,8 @@ export function App() {
       driverTarget?.status ?? partnerTarget?.status ?? 'pending'
     );
     const wasOnline = Boolean(partnerTarget?.isOnline ?? driverTarget?.isOnline);
-    const willBeOnline = status === 'approved' ? wasOnline : false;
+    const willBeOnline = status === 'approved';
+    const isApprovedNext = status === 'approved';
     const summaryRef = doc(db, ADMIN_STATS_COLLECTION, DRIVERS_SUMMARY_DOC_ID);
     let updatedSummary: DriversSummaryCounts | null = null;
 
@@ -4932,15 +5146,20 @@ export function App() {
 
         if (driverRef) {
           tx.update(driverRef, {
-            status: titleStatus,
+            status: status === 'approved' ? 'approved' : status === 'rejected' ? 'rejected' : titleStatus,
+            isApproved: isApprovedNext,
+            isOnline: willBeOnline,
+            ...(status === 'approved' ? {approvedAt: serverTimestamp()} : {}),
             updatedAt: serverTimestamp(),
           });
         }
         if (partnerRef) {
           tx.update(partnerRef, {
             status,
+            isApproved: isApprovedNext,
+            isOnline: willBeOnline,
+            ...(status === 'approved' ? {approvedAt: serverTimestamp()} : {}),
             rejectionReason: cleanReason,
-            ...(status !== 'approved' ? {isOnline: false} : {}),
             updatedAt: serverTimestamp(),
           });
         }
@@ -4966,7 +5185,7 @@ export function App() {
           txPrevStatus,
           status,
           txWasOnline,
-          status === 'approved' ? txWasOnline : willBeOnline
+          willBeOnline
         );
 
         tx.set(summaryRef, {
@@ -5003,10 +5222,18 @@ export function App() {
       writeCache(CACHE_KEYS.driversSummary(), updatedSummary);
     }
 
+    const nowMs = Date.now();
     const patchDrivers = (prev: PartnerProfile[]) =>
       prev.map((d) =>
         d.driverDocId === driverDocId || d.uid === uid
-          ? {...d, status, updatedAtMs: Date.now()}
+          ? {
+              ...d,
+              status,
+              isApproved: isApprovedNext,
+              isOnline: willBeOnline,
+              ...(status === 'approved' ? {approvedAtMs: nowMs} : {}),
+              updatedAtMs: nowMs,
+            }
           : d
       );
     const patchPartners = (prev: PartnerProfile[]) =>
@@ -5015,14 +5242,42 @@ export function App() {
           ? {
               ...p,
               status,
+              isApproved: isApprovedNext,
+              isOnline: willBeOnline,
+              ...(status === 'approved' ? {approvedAtMs: nowMs} : {}),
               rejectionReason: cleanReason,
-              ...(status !== 'approved' ? {isOnline: false} : {}),
+              updatedAtMs: nowMs,
             }
           : p
       );
     setDrivers(patchDrivers);
     setPartners(patchPartners);
-    showToast(t.partnerStatusUpdatedToast);
+    setPartnerSession((prev) => {
+      if (!prev) return prev;
+      if (prev.uid !== uid && prev.docId !== partnerDocId && prev.driverDocId !== driverDocId) {
+        return prev;
+      }
+      const next: PartnerProfile = {
+        ...prev,
+        status,
+        isApproved: isApprovedNext,
+        isOnline: willBeOnline,
+        ...(status === 'approved' ? {approvedAtMs: nowMs} : {}),
+        rejectionReason: cleanReason,
+        updatedAtMs: nowMs,
+      };
+      try {
+        localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(stripDataUrlDocs(next)));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+    showToast(
+      status === 'approved'
+        ? 'డ్రైవర్ అప్రూవ్ అయి ఆన్‌లైన్‌లోకి వచ్చారు!'
+        : t.partnerStatusUpdatedToast
+    );
   };
 
   const handleUpdatePartnerVehicleDocStatus = async (

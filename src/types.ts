@@ -184,6 +184,9 @@ export interface PartnerProfile {
   area: string;
   bikeNumber: string;
   serviceScope?: string;
+  vehicleCategory?: 'auto_trolley' | 'big_truck' | 'delivery_courier' | 'technician' | string;
+  vehicleType?: string;
+  selectedVehicles?: string[];
   vehicleModelId?: string;
   vehicleModelLabel?: string;
   vehicleModelLabelTe?: string;
@@ -214,7 +217,11 @@ export interface PartnerProfile {
   rejectionReason?: string;
   passwordHash: string;
   status: 'pending' | 'approved' | 'rejected';
+  kycStatus?: 'pending_offline' | 'verified' | 'rejected' | string;
+  kycMode?: 'offline' | 'online' | string;
+  isApproved?: boolean;
   isOnline?: boolean;
+  approvedAtMs?: number;
   subscriptionActive?: boolean;
   subscriptionExpiresAt?: number | string | null;
   planId?: string;

@@ -684,6 +684,20 @@
           "description": "Big Truck body size selected by truck captains during registration.",
           "enum": ["10-16 ft", "16-20 ft"]
         },
+        "vehicleCategory": {
+          "type": "string",
+          "description": "Canonical vehicle category key matching customer bookings (auto_trolley, big_truck, delivery_courier, technician).",
+          "maxLength": 40
+        },
+        "vehicleType": {
+          "type": "string",
+          "description": "Exact primary vehicle model label/type matching customer booking options.",
+          "maxLength": 100
+        },
+        "selectedVehicles": {
+          "type": "array",
+          "description": "Bounded list (max 20) of exact vehicle model IDs selected by the driver."
+        },
         "houseAddress": {
           "type": "string",
           "description": "Current residential house address of the delivery partner.",
@@ -766,6 +780,25 @@
           "type": "string",
           "description": "Optional reason provided by Customer Care when rejecting partner documents.",
           "maxLength": 400
+        },
+        "kycStatus": {
+          "type": "string",
+          "description": "Offline KYC status for simplified two-field driver registration.",
+          "enum": ["pending_offline", "verified", "rejected"]
+        },
+        "kycMode": {
+          "type": "string",
+          "description": "KYC onboarding mode (offline for 2-field registration without doc upload, online for standard upload).",
+          "enum": ["offline", "online"]
+        },
+        "isApproved": {
+          "type": "boolean",
+          "description": "Whether the driver account has been approved by Admin."
+        },
+        "approvedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when Admin approved the driver."
         },
         "passwordHash": {
           "type": "string",

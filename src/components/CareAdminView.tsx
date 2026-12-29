@@ -63,6 +63,8 @@ import type {
   VehicleDocKey,
 } from '../types';
 import {
+  AUTO_TROLLEY_MODELS,
+  BIG_TRUCK_MODELS,
   formatVehicleModelBadge,
   getCaptainDisplayLabels,
   resolveCaptainType,
@@ -758,6 +760,12 @@ export function CareAdminView({
         ? {
             ...d,
             isOnline: match.isOnline ?? d.isOnline,
+            vehicleCategory: d.vehicleCategory || match.vehicleCategory,
+            vehicleType: d.vehicleType || match.vehicleType,
+            selectedVehicles:
+              d.selectedVehicles && d.selectedVehicles.length > 0
+                ? d.selectedVehicles
+                : match.selectedVehicles,
             lat: match.lat ?? d.lat,
             lng: match.lng ?? d.lng,
             lastLocationAt: match.lastLocationAt ?? d.lastLocationAt,
@@ -789,6 +797,11 @@ export function CareAdminView({
     if (driverStatusFilter === 'all') return mergedDriversList;
     return mergedDriversList.filter((d) => d.status === driverStatusFilter);
   }, [mergedDriversList, driverStatusFilter]);
+
+  const pendingDriversList = useMemo(
+    () => mergedDriversList.filter((d) => d.status === 'pending'),
+    [mergedDriversList]
+  );
 
   const pendingCount = safeBookings.filter((b) => isPendingStatus(b.status)).length;
   const acceptedCount = safeBookings.filter((b) => isAcceptedStatus(b.status)).length;
@@ -1757,6 +1770,112 @@ export function CareAdminView({
               </div>
             </div>
 
+            {/* Dedicated Pending Driver Approvals List */}
+            <div className="rounded-2xl border border-amber-300 bg-amber-50/70 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-amber-700 shrink-0" />
+                  <h3 className="text-sm font-extrabold text-amber-950">
+                    Pending Driver Approvals ({pendingDriversList.length})
+                  </h3>
+                </div>
+                {pendingDriversList.length > 0 && (
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-950 border border-amber-400">
+                    {lang === 'te' ? 'అప్రూవల్ కోసం వేచి ఉన్నారు' : 'Waiting for Approval'}
+                  </span>
+                )}
+              </div>
+
+              {pendingDriversList.length === 0 ? (
+                <p className="text-xs text-amber-900/80">
+                  {lang === 'te'
+                    ? 'ప్రస్తుతం పెండింగ్ డ్రైవర్ అప్రూవల్స్ లేవు.'
+                    : 'No pending driver approvals right now.'}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {pendingDriversList.map((driver) => (
+                    <div
+                      key={driver.driverDocId || driver.docId || driver.uid}
+                      className="rounded-xl bg-white border border-amber-200 p-3.5 shadow-xs flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <p className="text-sm font-extrabold text-slate-900 truncate">
+                          {driver.name || '-'}
+                        </p>
+                        <a
+                          href={`tel:${driver.phone}`}
+                          className="text-xs font-mono font-bold tabular-nums text-[#1D6FB8] hover:underline inline-flex items-center gap-1"
+                        >
+                          <Phone className="w-3.5 h-3.5 shrink-0" />
+                          <span>{driver.phone}</span>
+                        </a>
+                        {(() => {
+                          const allModels = [...AUTO_TROLLEY_MODELS, ...BIG_TRUCK_MODELS];
+                          const catLabel =
+                            driver.vehicleCategory === 'big_truck'
+                              ? 'Truck'
+                              : driver.vehicleCategory === 'auto_trolley'
+                                ? 'Auto Trolley / Goods Auto'
+                                : driver.serviceScope === 'big_truck' || driver.serviceScope === 'truck'
+                                  ? 'Truck'
+                                  : driver.serviceScope === 'auto_trolley'
+                                    ? 'Auto Trolley / Goods Auto'
+                                    : driver.specialty || '';
+                          const selectedNames =
+                            Array.isArray(driver.selectedVehicles) && driver.selectedVehicles.length > 0
+                              ? driver.selectedVehicles.map((id) => {
+                                  const m = allModels.find((item) => item.id === id);
+                                  return m ? m.labelEn : id;
+                                })
+                              : driver.vehicleType || driver.vehicleModelLabel
+                                ? [driver.vehicleType || driver.vehicleModelLabel || '']
+                                : [];
+                          const vehicleSummary = [
+                            catLabel,
+                            selectedNames.filter(Boolean).join(', '),
+                            driver.truckSize ? `(${driver.truckSize})` : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ');
+                          if (!vehicleSummary) return null;
+                          return (
+                            <p className="text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 leading-snug inline-flex items-center gap-1 max-w-full">
+                              <Truck className="w-3 h-3 text-amber-700 shrink-0" />
+                              <span className="truncate">{vehicleSummary}</span>
+                            </p>
+                          );
+                        })()}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isQuotaExceeded}
+                          onClick={() => onUpdatePartnerStatus(driver.uid, 'approved', '')}
+                          className="flex-1 min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                          <span>Approve &amp; Go Online</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isQuotaExceeded}
+                          onClick={() => {
+                            setRejectTarget(driver);
+                            setRejectReason(driver.rejectionReason ?? '');
+                          }}
+                          className="min-h-[38px] px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                        >
+                          <XCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>Reject</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
@@ -2002,6 +2121,13 @@ export function CareAdminView({
                                 )}
                               </span>
 
+                              {(p.kycStatus === 'pending_offline' || p.kycMode === 'offline') &&
+                                p.status === 'pending' && (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-200/80 text-amber-950 border border-amber-400 whitespace-nowrap">
+                                    Offline KYC Pending
+                                  </span>
+                                )}
+
                               {p.status === 'approved' && (
                                 <span
                                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
@@ -2153,7 +2279,7 @@ export function CareAdminView({
                               className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
                             >
                               <UserCheck className="w-3.5 h-3.5" />
-                              <span>{t.careCourierApproveBtn}</span>
+                              <span>Approve &amp; Go Online</span>
                             </button>
                           )}
                           {p.status !== 'rejected' && (
