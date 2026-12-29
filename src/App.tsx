@@ -3,11 +3,13 @@ import {getCountFromServer} from 'firebase/firestore';
 import {
   Bike,
   CheckCircle2,
+  ChevronDown,
   ClipboardList,
   Home,
   Languages,
   Package,
   Phone,
+  Power,
   ShieldCheck,
   User,
   Wrench,
@@ -272,6 +274,7 @@ export function App() {
     isCaptainDirectExitSearch() ? 'partner' : resolveViewFromLocation(),
   ]);
   const isDeliveryPortal = isCaptainSarathiMode || view === 'partner' || view === 'tech-register';
+  const [showCaptainDetailsCard, setShowCaptainDetailsCard] = useState(false);
   const setView = useCallback(
     (nextView: ViewMode) => {
       if (isCaptainSarathiMode && nextView !== 'partner' && nextView !== 'tech-register') {
@@ -6297,7 +6300,47 @@ export function App() {
               </span>
             </button>
 
-            {isDeliveryPortal ? null : (
+            {isDeliveryPortal ? (
+              partnerSession && partnerSession.status === 'approved' ? (
+                <button
+                  type="button"
+                  onClick={() => setShowCaptainDetailsCard((prev) => !prev)}
+                  aria-expanded={showCaptainDetailsCard}
+                  aria-controls="captain-details-collapsible"
+                  aria-label={
+                    showCaptainDetailsCard
+                      ? lang === 'te'
+                        ? 'డ్రైవర్ వివరాలు దాచు'
+                        : 'Hide driver details'
+                      : lang === 'te'
+                        ? 'డ్రైవర్ వివరాలు చూపు'
+                        : 'Show driver details'
+                  }
+                  className={`min-h-[36px] sm:min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-full text-xs sm:text-sm font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer tap-spring transition-all border ${
+                    showCaptainDetailsCard
+                      ? 'bg-emerald-500 text-white border-emerald-200 shadow-sm ring-2 ring-emerald-200/60'
+                      : 'bg-white/15 hover:bg-white/25 text-white border-white/35'
+                  }`}
+                >
+                  <Power className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {lang === 'te'
+                      ? showCaptainDetailsCard
+                        ? 'మెనూ ON'
+                        : 'మెనూ OFF'
+                      : showCaptainDetailsCard
+                        ? 'Details ON'
+                        : 'Details OFF'}
+                  </span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                      showCaptainDetailsCard ? 'rotate-180' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+              ) : null
+            ) : (
               <button
                 type="button"
                 onClick={() => setView(loggedInPhone ? 'profile' : 'login')}
@@ -6360,6 +6403,7 @@ export function App() {
             onRegisterServiceCaptain={handleRegisterServiceCaptain}
             onLoginServiceCaptain={handleLoginServiceCaptain}
             onRechargeActivated={handleRechargeActivated}
+            showDriverHeaderCard={showCaptainDetailsCard}
           />
         ) : (
           <>

@@ -244,6 +244,7 @@ interface PartnerPortalViewProps {
     vehicleNo: string;
   }) => Promise<{ok: boolean; partner?: PartnerProfile; error?: string}>;
   onRechargeActivated?: (expiresAt: number, utr: string) => void;
+  showDriverHeaderCard?: boolean;
 }
 
 export function PartnerPortalView({
@@ -281,6 +282,7 @@ export function PartnerPortalView({
   isRefreshingJobs = false,
   lastJobsUpdatedMs = null,
   onRechargeActivated,
+  showDriverHeaderCard = false,
 }: PartnerPortalViewProps) {
   const t = translations[lang];
   const [authTab, setAuthTab] = useState<Exclude<PartnerAuthPortalTab, 'captain'> | null>(() => {
@@ -2467,7 +2469,21 @@ export function PartnerPortalView({
 
       {hasSession && partnerProfile ? (
         <div className={`space-y-4 ${partnerProfile.status === 'approved' ? 'pb-24' : ''}`}>
-          {/* Top-first Partner Status Bar: complete identity, duty controls, and live booking summary immediately from the top */}
+          {/* Top-first Partner Status Bar: collapsible from the top header Details ON/OFF toggle */}
+          {(() => {
+            const isDetailsExpanded =
+              partnerProfile.status !== 'approved' || isRechargeLocked || showDriverHeaderCard;
+            return (
+              <div
+                id="captain-details-collapsible"
+                aria-hidden={!isDetailsExpanded}
+                className={`grid transition-[grid-template-rows,opacity,margin] duration-300 ease-in-out ${
+                  isDetailsExpanded
+                    ? 'grid-rows-[1fr] opacity-100 mt-0'
+                    : 'grid-rows-[0fr] opacity-0 pointer-events-none -mt-4'
+                }`}
+              >
+                <div className="overflow-hidden">
           <section className="rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#1E293B] text-white p-4 sm:p-5 shadow-[0_18px_40px_-16px_rgba(15,23,42,0.55)] border border-slate-800/80 space-y-3.5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
               <div className="flex items-start gap-3 min-w-0">
@@ -2811,6 +2827,10 @@ export function PartnerPortalView({
               </div>
             )}
           </section>
+                </div>
+              </div>
+            );
+          })()}
 
           {isDualRoleTest && partnerProfile.status === 'approved' && onChangeTestPortalRole && (
             <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-indigo-50 via-blue-50 to-orange-50 border-2 border-indigo-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
