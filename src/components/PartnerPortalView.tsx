@@ -327,7 +327,7 @@ export function PartnerPortalView({
     }
     return null;
   });
-  const [partnerNavTab, setPartnerNavTab] = useState<PartnerNavTab>('bookings');
+  const [partnerNavTab, setPartnerNavTab] = useState<PartnerNavTab>('map');
   const [workTab, setWorkTab] = useState<'mine' | 'available'>('available');
   const [bookingFilter, setBookingFilter] = useState<'all' | 'accepted' | 'completed'>('all');
   const [showPendingInfo, setShowPendingInfo] = useState(false);
@@ -2471,19 +2471,30 @@ export function PartnerPortalView({
         <div className={`space-y-4 ${partnerProfile.status === 'approved' ? 'pb-24' : ''}`}>
           {/* Top-first Partner Status Bar: collapsible from the top header Details ON/OFF toggle */}
           {(() => {
+            const isApprovedActive =
+              partnerProfile.status === 'approved' && !isRechargeLocked;
             const isDetailsExpanded =
-              partnerProfile.status !== 'approved' || isRechargeLocked || showDriverHeaderCard;
-            return (
+              !isApprovedActive || showDriverHeaderCard;
+            const isMapOverlayMode = isApprovedActive && partnerNavTab === 'map';
+            const panel = (
               <div
                 id="captain-details-collapsible"
                 aria-hidden={!isDetailsExpanded}
-                className={`grid transition-[grid-template-rows,opacity,margin] duration-300 ease-in-out ${
-                  isDetailsExpanded
-                    ? 'grid-rows-[1fr] opacity-100 mt-0'
-                    : 'grid-rows-[0fr] opacity-0 pointer-events-none -mt-4'
-                }`}
+                className={
+                  isMapOverlayMode
+                    ? `fixed inset-x-0 top-14 sm:top-16 z-40 max-h-[75dvh] overflow-y-auto px-3 sm:px-6 transition-all duration-300 ease-in-out ${
+                        isDetailsExpanded
+                          ? 'opacity-100 translate-y-0 pt-2.5 pb-4 pointer-events-auto'
+                          : 'opacity-0 -translate-y-4 pointer-events-none h-0 overflow-hidden py-0'
+                      }`
+                    : `grid transition-[grid-template-rows,opacity,margin] duration-300 ease-in-out ${
+                        isDetailsExpanded
+                          ? 'grid-rows-[1fr] opacity-100 mt-0'
+                          : 'grid-rows-[0fr] opacity-0 pointer-events-none -mt-4'
+                      }`
+                }
               >
-                <div className="overflow-hidden">
+                <div className="overflow-hidden max-w-6xl mx-auto">
           <section className="rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#1E293B] text-white p-4 sm:p-5 shadow-[0_18px_40px_-16px_rgba(15,23,42,0.55)] border border-slate-800/80 space-y-3.5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
               <div className="flex items-start gap-3 min-w-0">
@@ -2712,7 +2723,7 @@ export function PartnerPortalView({
                     void disableDriverScreenLockOnLogout();
                     setNewlyRegisteredPartner(null);
                     setShowPendingInfo(false);
-                    setPartnerNavTab('bookings');
+                    setPartnerNavTab('map');
                     setAcceptedLocalIds([]);
                     setDeclinedBookingIds([]);
                     setOtpInputs({});
@@ -2830,9 +2841,12 @@ export function PartnerPortalView({
                 </div>
               </div>
             );
+            return isMapOverlayMode && typeof document !== 'undefined'
+              ? createPortal(panel, document.body)
+              : panel;
           })()}
 
-          {isDualRoleTest && partnerProfile.status === 'approved' && onChangeTestPortalRole && (
+          {partnerNavTab !== 'map' && isDualRoleTest && partnerProfile.status === 'approved' && onChangeTestPortalRole && (
             <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-indigo-50 via-blue-50 to-orange-50 border-2 border-indigo-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-xs sm:text-sm font-extrabold text-indigo-950 flex items-center gap-1.5">
@@ -2889,7 +2903,7 @@ export function PartnerPortalView({
             </div>
           )}
 
-          {isTechnicianSession && (
+          {partnerNavTab !== 'map' && isTechnicianSession && (
             <div className="p-3.5 rounded-2xl bg-indigo-50/80 border border-indigo-200 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
@@ -2913,7 +2927,7 @@ export function PartnerPortalView({
             </div>
           )}
 
-          {partnerProfile.status === 'approved' && !isRechargeLocked && !isDutyOnline && (
+          {partnerNavTab !== 'map' && partnerProfile.status === 'approved' && !isRechargeLocked && !isDutyOnline && (
             <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-extrabold text-amber-950">{t.partnerOfflineBannerTitle}</p>
@@ -2937,7 +2951,8 @@ export function PartnerPortalView({
             </div>
           )}
 
-          {partnerProfile.status === 'approved' &&
+          {partnerNavTab !== 'map' &&
+            partnerProfile.status === 'approved' &&
             !isRechargeLocked &&
             (riderGpsStatus === 'denied' || riderGpsStatus === 'unsupported' || !riderCoords) && (
               <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200 flex flex-wrap items-center justify-between gap-3">
@@ -2966,7 +2981,8 @@ export function PartnerPortalView({
               </div>
             )}
 
-          {partnerProfile.status === 'approved' &&
+          {partnerNavTab !== 'map' &&
+            partnerProfile.status === 'approved' &&
             partnerProfile.isApproved !== false &&
             !isRechargeLocked &&
             isDutyOnline && (
@@ -3151,7 +3167,6 @@ export function PartnerPortalView({
           ) : partnerNavTab === 'map' ? (
             (() => {
               const mapOrder = activeAcceptedDispatches[0] ?? nearbyAvailable[0]?.order ?? null;
-              const isAcceptedOrder = Boolean(activeAcceptedDispatches[0]);
               const isSvc = mapOrder?.bookingType === 'service';
               const matchedMapBooking = mapOrder
                 ? safeAcceptedBookings.find(
@@ -3189,213 +3204,141 @@ export function PartnerPortalView({
                   mapOrder?.status === 'out_for_delivery' ||
                   (mapOrder && isDeliveredDone(mapOrder.status))
               );
-              const mapItemReceived = Boolean(
-                mapOtpVerified || (mapOrder && itemReceivedIds.includes(mapOrder.bookingId))
-              );
-              const mapExpectedOtp = (
-                matchedMapBooking?.pickupOtp ||
-                mapOrder?.pickupOtp ||
-                ''
-              ).trim();
-              const mapEnteredOtp = mapOrder ? otpInputs[mapOrder.bookingId] || '' : '';
-              const mapOtpErr = mapOrder ? otpErrors[mapOrder.bookingId] || '' : '';
-              const isMapClaiming =
-                Boolean(mapOrder) &&
-                (claimingDispatchId === mapOrder?.docId ||
-                  claimingDispatchId === mapOrder?.bookingId);
+              const needsManualArea =
+                riderGpsStatus === 'denied' || riderGpsStatus === 'unsupported' || !riderCoords;
+              const quickBookingCount =
+                activeAcceptedDispatches.length > 0
+                  ? activeAcceptedDispatches.length
+                  : nearbyAvailable.length;
 
-              return (
-                <section aria-label={lang === 'te' ? 'లైవ్ మ్యాప్' : 'Live Map'} className="space-y-4">
-                  <div className="bento-card p-4 sm:p-5 space-y-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                          <span>🗺️ Full Live GPS Map</span>
-                        </h2>
-                        <p className="text-xs text-slate-600 mt-0.5 font-mono">
-                          {riderCoords
-                            ? `${lang === 'te' ? 'మీ లైవ్ GPS' : 'Your Live GPS'}: ${riderCoords.lat.toFixed(5)}, ${riderCoords.lng.toFixed(5)}`
-                            : `${lang === 'te' ? 'ప్రాంతం' : 'Base Area'}: ${partnerProfile.area || 'Hyderabad'}`}
-                        </p>
-                      </div>
-                      {mapOrder && (
-                        <span className="font-mono text-xs font-extrabold px-2.5 py-1 rounded-lg bg-slate-900 text-white">
-                          #{mapOrder.trackingId || `SSP-${mapOrder.orderNumber}`}
-                        </span>
-                      )}
-                    </div>
+              const mapContent = (
+                <section
+                  aria-label={lang === 'te' ? 'లైవ్ Google మ్యాప్' : 'Live Google Map'}
+                  className="fixed inset-x-0 top-14 sm:top-16 bottom-[calc(64px+env(safe-area-inset-bottom))] z-10 w-full bg-[#0f172a] overflow-hidden"
+                >
+                  <PartnerRouteMap
+                    pickupCoord={mapOrder ? mapPickupCoord : riderCoords ?? resolveLocalityCoord(partnerProfile.area || 'Vanasthalipuram')}
+                    dropCoord={mapOrder ? mapDropCoord : riderCoords ?? resolveLocalityCoord(partnerProfile.area || 'Vanasthalipuram')}
+                    pickupLabel={mapOrder ? mapPickupLabel : partnerProfile.area || 'Vanasthalipuram, Hyderabad'}
+                    dropLabel={mapOrder ? mapDropLabel || mapPickupLabel : partnerProfile.area || 'Vanasthalipuram, Hyderabad'}
+                    riderCoord={riderCoords}
+                    dropLocked={Boolean(mapOrder && !isSvc && !mapOtpVerified)}
+                    idleMode={!mapOrder}
+                    fullScreenOverlay
+                    embedZoom={14}
+                    defaultQuery={partnerProfile.area ? `${partnerProfile.area},Hyderabad` : 'Vanasthalipuram,Hyderabad'}
+                    headerTitle="Live Google Map"
+                    lang={lang}
+                    mapKey={`fullscreen-map-${mapOrder ? mapOrder.orderNumber : 'idle'}-${mapOtpVerified ? 'drop' : 'pickup'}`}
+                  />
 
-                    {mapOrder ? (
-                      <>
-                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
-                          <p className="flex items-start gap-2 text-slate-800">
-                            <CircleDot className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                            <span>
-                              <strong>{t.partnerPickupLabel}:</strong> {mapPickupLabel}
-                            </span>
-                          </p>
-                          {!isSvc && !mapOtpVerified ? (
-                            <p className="text-amber-800 font-semibold">
-                              {lang === 'te'
-                                ? '🔒 ఐటెం రిసీవ్ & కస్టమర్ OTP వెరిఫై అయిన తర్వాతే డ్రాప్ లొకేషన్ & రూట్ కనిపిస్తుంది'
-                                : '🔒 Drop location & full route unlock only after item pickup & OTP verification'}
-                            </p>
-                          ) : !isSvc ? (
-                            <p className="flex items-start gap-2 text-emerald-900 font-bold">
-                              <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                              <span>
-                                <strong>{t.partnerDropLabel}:</strong> {mapDropLabel}
-                              </span>
-                            </p>
-                          ) : null}
-                        </div>
-
-                        <PartnerRouteMap
-                          pickupCoord={mapPickupCoord}
-                          dropCoord={mapDropCoord}
-                          pickupLabel={mapPickupLabel}
-                          dropLabel={mapDropLabel || mapPickupLabel}
-                          riderCoord={riderCoords}
-                          dropLocked={!isSvc && !mapOtpVerified}
-                          mapHeightClass="h-[450px] sm:h-[62vh]"
-                          headerTitle="🗺️ Full Live GPS Map"
-                          embedZoom={14}
-                          defaultQuery="Hyderabad"
-                          gpsLabel={
-                            riderCoords
-                              ? `${riderCoords.lat.toFixed(4)}, ${riderCoords.lng.toFixed(4)}`
-                              : 'Hyderabad'
-                          }
-                          lang={lang}
-                          mapKey={`tab-map-${mapOrder.orderNumber}-${mapOtpVerified ? 'drop' : 'pickup'}`}
-                        />
-
-                        {isAcceptedOrder &&
-                          !isSvc &&
-                          mapOrder.status === 'accepted' &&
-                          mapItemReceived &&
-                          !mapOtpVerified && (
-                            <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 space-y-2">
-                              <p className="text-xs font-bold text-amber-950">
-                                {lang === 'te'
-                                  ? 'ఐటెం రిసీవ్ అయింది — కస్టమర్ చెప్పిన OTP ఎంటర్ చేస్తేనే డ్రాపింగ్ లొకేషన్ ఓపెన్ అవుతుంది:'
-                                  : 'Item Received — Enter Customer OTP to unlock Drop Location:'}
-                              </p>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <input
-                                  type="text"
-                                  inputMode="numeric"
-                                  maxLength={6}
-                                  value={mapEnteredOtp}
-                                  onChange={(e) => {
-                                    const val = e.target.value.replace(/\D/g, '').slice(0, 6);
-                                    setOtpInputs((prev) => ({...prev, [mapOrder.bookingId]: val}));
-                                    if (mapOtpErr) {
-                                      setOtpErrors((prev) => ({
-                                        ...prev,
-                                        [mapOrder.bookingId]: '',
-                                      }));
-                                    }
-                                  }}
-                                  placeholder={lang === 'te' ? 'కస్టమర్ OTP' : 'Customer OTP'}
-                                  className="flex-1 min-w-[120px] h-10 px-3 rounded-xl bg-white border border-amber-300 font-mono text-sm font-extrabold tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                                />
-                                <button
-                                  type="button"
-                                  disabled={isMapClaiming}
-                                  onClick={() =>
-                                    void handleVerifyPickupOtp(mapOrder, mapExpectedOtp)
-                                  }
-                                  className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:bg-slate-400 text-white text-xs font-extrabold whitespace-nowrap cursor-pointer tap-spring"
-                                >
-                                  {lang === 'te' ? 'OTP కన్ఫర్మ్' : 'Confirm OTP'}
-                                </button>
-                              </div>
-                              {mapOtpErr && (
-                                <p role="alert" className="text-xs font-bold text-rose-700">
-                                  {mapOtpErr}
-                                </p>
-                              )}
-                            </div>
-                          )}
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          {!isAcceptedOrder && (
-                            <button
-                              type="button"
-                              disabled={isMapClaiming}
-                              onClick={() => void handleAcceptOrder(mapOrder)}
-                              className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-xs sm:text-sm font-extrabold cursor-pointer tap-spring"
-                            >
-                              {isMapClaiming ? t.partnerAcceptingLabel : t.partnerAcceptBtn}
-                            </button>
-                          )}
-                          {isAcceptedOrder &&
-                            !isSvc &&
-                            mapOrder.status === 'accepted' &&
-                            !mapItemReceived && (
-                              <button
-                                type="button"
-                                disabled={isMapClaiming}
-                                onClick={() => handleMarkItemReceived(mapOrder.bookingId)}
-                                className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-xs sm:text-sm font-extrabold cursor-pointer tap-spring"
-                              >
-                                {lang === 'te' ? 'ఐటెం రిసీవ్ చేసుకున్నాను' : 'Item Received'}
-                              </button>
-                            )}
-                          <a
-                            href={buildDirectionsUrl(
-                              riderCoords ?? undefined,
-                              !isSvc && !mapOtpVerified ? mapPickupCoord : mapDropCoord
-                            )}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1D6FB8] hover:bg-[#1557b0] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5"
-                          >
-                            <Navigation className="w-4 h-4" />
-                            <span>
-                              {!isSvc && !mapOtpVerified
-                                ? lang === 'te'
-                                  ? 'పికప్ గూగుల్ మ్యాప్'
-                                  : 'Pickup Google Maps'
-                                : lang === 'te'
-                                  ? 'డ్రాప్ గూగుల్ మ్యాప్'
-                                  : 'Drop Google Maps'}
-                            </span>
-                          </a>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <PartnerRouteMap
-                          pickupCoord={riderCoords ?? resolveLocalityCoord(partnerProfile.area || 'LB Nagar')}
-                          dropCoord={riderCoords ?? resolveLocalityCoord(partnerProfile.area || 'LB Nagar')}
-                          pickupLabel={partnerProfile.area || 'Hyderabad'}
-                          dropLabel={partnerProfile.area || 'Hyderabad'}
-                          riderCoord={riderCoords}
-                          idleMode
-                          mapHeightClass="h-[450px] sm:h-[62vh]"
-                          headerTitle="🗺️ Full Live GPS Map"
-                          embedZoom={13}
-                          defaultQuery="Hyderabad"
-                          gpsLabel={
-                            riderCoords
-                              ? `${riderCoords.lat.toFixed(4)}, ${riderCoords.lng.toFixed(4)}`
-                              : 'Hyderabad'
-                          }
-                          lang={lang}
-                          mapKey="tab-map-idle"
-                        />
-                        <p className="text-xs text-slate-500 text-center">
+                  {/* Compact floating top overlay: White Online/Offline status bar + Set Current Area */}
+                  <div className="pointer-events-none absolute top-[10px] left-[10px] right-[10px] z-20 flex flex-col gap-1.5">
+                    {isDutyOnline ? (
+                      <div className="pointer-events-auto w-full bg-white/95 px-3 py-2 rounded-[10px] text-[12px] font-bold text-[#14532d] shadow-[0_2px_6px_rgba(0,0,0,0.15)] flex items-center justify-between gap-2">
+                        <span className="truncate">
                           {lang === 'te'
-                            ? 'ప్రస్తుతం యాక్టివ్ ఆర్డర్ ఏదీ లేదు — కొత్త బుకింగ్ రాగానే ఇక్కడ పికప్/డ్రాప్ పిన్స్ చూపిస్తుంది.'
-                            : 'No active booking right now — pickup & drop markers will appear here as soon as an order arrives.'}
-                        </p>
-                      </>
+                            ? '✅ మీరు ఇప్పుడు ఆన్‌లైన్‌లో ఉన్నారు — బుకింగ్స్ తీసుకోవడానికి సిద్ధం'
+                            : '✅ You are online — ready to accept bookings'}
+                        </span>
+                        {riderCoords && (
+                          <span className="font-mono text-[10px] font-bold text-emerald-700 shrink-0 hidden sm:inline">
+                            {riderCoords.lat.toFixed(4)}, {riderCoords.lng.toFixed(4)}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="pointer-events-auto w-full bg-white/95 border border-amber-300 px-3 py-1.5 rounded-[10px] text-[12px] font-bold text-amber-950 shadow-[0_2px_6px_rgba(0,0,0,0.15)] flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 truncate">
+                          <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+                          <span>
+                            {lang === 'te'
+                              ? 'మీరు ఆఫ్‌లైన్‌లో ఉన్నారు'
+                              : 'You are currently offline'}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (rechargeGate.reason === 'RECHARGE_REQUIRED') {
+                              onNotify?.(rechargeGate.messageTe);
+                              setShowRechargeModal(true);
+                              return;
+                            }
+                            void onToggleDutyStatus(true);
+                          }}
+                          className="px-3 py-1 rounded-full bg-[#14532d] hover:bg-[#166534] text-white text-[11px] font-extrabold cursor-pointer tap-spring shrink-0"
+                        >
+                          {lang === 'te' ? 'ON చేయండి' : 'Go ON'}
+                        </button>
+                      </div>
+                    )}
+
+                    {needsManualArea && (
+                      <div className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/95 border border-blue-300 shadow-lg backdrop-blur-sm w-fit max-w-full">
+                        <LocateFixed className="w-3.5 h-3.5 text-[#1D6FB8] shrink-0" />
+                        <label
+                          htmlFor="map-overlay-area"
+                          className="text-[11px] font-bold text-slate-700 whitespace-nowrap"
+                        >
+                          {lang === 'te' ? 'ఏరియా:' : 'Set Area:'}
+                        </label>
+                        <select
+                          id="map-overlay-area"
+                          value={manualArea || partnerProfile.area}
+                          onChange={(e) => {
+                            const area = e.target.value;
+                            setManualArea(area);
+                            if (area) onSelectManualAreaCoords(area);
+                          }}
+                          className="h-7 px-1.5 rounded-full bg-blue-50 border border-blue-200 text-[11px] font-bold text-slate-900 max-w-[140px] focus:outline-none"
+                        >
+                          <option value="">{t.partnerGpsManualSelectLabel}</option>
+                          {HYDERABAD_LOCALITIES.map((loc) => (
+                            <option key={loc} value={loc}>
+                              {loc}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     )}
                   </div>
+
+                  {/* Compact bottom-left pill jumping straight to My Bookings */}
+                  {quickBookingCount > 0 && (
+                    <div className="pointer-events-none absolute bottom-4 left-3 z-20">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPartnerNavTab('bookings');
+                          if (activeAcceptedDispatches.length > 0) {
+                            setWorkTab('mine');
+                            setBookingFilter('accepted');
+                          } else {
+                            setWorkTab('available');
+                          }
+                          window.scrollTo({top: 0, behavior: 'smooth'});
+                        }}
+                        className="pointer-events-auto min-h-[42px] px-3.5 py-2 rounded-full bg-[#facc15] hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-black inline-flex items-center gap-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.4)] border border-amber-200 cursor-pointer tap-spring whitespace-nowrap"
+                      >
+                        <ClipboardList className="w-4 h-4 shrink-0" />
+                        <span>
+                          {activeAcceptedDispatches.length > 0
+                            ? lang === 'te'
+                              ? `${activeAcceptedDispatches.length} యాక్టివ్`
+                              : `${activeAcceptedDispatches.length} Active`
+                            : lang === 'te'
+                              ? `${nearbyAvailable.length} కొత్తవి`
+                              : `${nearbyAvailable.length} Nearby`}
+                        </span>
+                      </button>
+                    </div>
+                  )}
                 </section>
               );
+              return typeof document !== 'undefined'
+                ? createPortal(mapContent, document.body)
+                : mapContent;
             })()
           ) : partnerNavTab === 'earnings' ? (
             <section aria-label={lang === 'te' ? 'ఆదాయం' : 'Earnings'} className="space-y-4">
@@ -3697,73 +3640,10 @@ export function PartnerPortalView({
               </div>
             </section>
           ) : (
-            <>
-              {(() => {
-                const homeMapOrder = activeAcceptedDispatches[0] ?? nearbyAvailable[0]?.order ?? null;
-                const homeIsSvc = homeMapOrder?.bookingType === 'service';
-                const homeMatchedBooking = homeMapOrder
-                  ? safeAcceptedBookings.find(
-                      (b) =>
-                        Boolean(b && typeof b === 'object') &&
-                        ((b.docId && b.docId === homeMapOrder.bookingId) ||
-                          (b.bookingId && b.bookingId === homeMapOrder.bookingId) ||
-                          b.orderNumber === homeMapOrder.orderNumber)
-                    )
-                  : undefined;
-                const fallbackCoord: Coord = riderCoords ?? resolveLocalityCoord(partnerProfile.area || 'LB Nagar');
-                const homePickupLabel =
-                  homeMatchedBooking?.pickupLocality ||
-                  homeMapOrder?.pickupLocality ||
-                  homeMapOrder?.pickup ||
-                  partnerProfile.area ||
-                  'LB Nagar, Hyderabad';
-                const homeDropLabel =
-                  homeMatchedBooking?.dropLocality || homeMapOrder?.dropLocality || homeMapOrder?.drop || '';
-                const homePickupCoord: Coord =
-                  typeof homeMatchedBooking?.pickupLat === 'number' &&
-                  typeof homeMatchedBooking?.pickupLng === 'number'
-                    ? {lat: homeMatchedBooking.pickupLat, lng: homeMatchedBooking.pickupLng}
-                    : typeof homeMapOrder?.pickupLat === 'number' && typeof homeMapOrder?.pickupLng === 'number'
-                      ? {lat: homeMapOrder.pickupLat, lng: homeMapOrder.pickupLng}
-                      : fallbackCoord;
-                const homeDropCoord: Coord =
-                  typeof homeMatchedBooking?.dropLat === 'number' &&
-                  typeof homeMatchedBooking?.dropLng === 'number'
-                    ? {lat: homeMatchedBooking.dropLat, lng: homeMatchedBooking.dropLng}
-                    : typeof homeMapOrder?.dropLat === 'number' && typeof homeMapOrder?.dropLng === 'number'
-                      ? {lat: homeMapOrder.dropLat, lng: homeMapOrder.dropLng}
-                      : resolveLocalityCoord(homeDropLabel || homePickupLabel);
-                const homeOtpVerified = Boolean(
-                  homeIsSvc ||
-                    homeMapOrder?.status === 'picked_up' ||
-                    homeMapOrder?.status === 'out_for_delivery' ||
-                    (homeMapOrder && isDeliveredDone(homeMapOrder.status))
-                );
-                return (
-                  <div className="mt-1">
-                    <PartnerRouteMap
-                      pickupCoord={homePickupCoord}
-                      dropCoord={homeDropCoord}
-                      pickupLabel={homePickupLabel}
-                      dropLabel={homeDropLabel || homePickupLabel}
-                      riderCoord={riderCoords}
-                      dropLocked={!homeIsSvc && !homeOtpVerified}
-                      idleMode={!homeMapOrder}
-                      mapHeightClass="h-[280px] sm:h-[320px]"
-                      headerTitle="📍 Live Google Map"
-                      embedZoom={14}
-                      defaultQuery="LB Nagar,Hyderabad"
-                      gpsLabel={
-                        riderCoords
-                          ? `${riderCoords.lat.toFixed(4)}, ${riderCoords.lng.toFixed(4)}`
-                          : 'Hyderabad'
-                      }
-                      lang={lang}
-                      mapKey={`bookings-map-${homeMapOrder ? homeMapOrder.orderNumber : 'idle'}-${homeOtpVerified ? 'drop' : 'pickup'}`}
-                    />
-                  </div>
-                );
-              })()}
+            <div className="space-y-4">
+              <h2 className="text-base sm:text-lg font-extrabold text-[#14532d] flex items-center gap-2 px-0.5">
+                <span>{lang === 'te' ? '📦 నా బుకింగ్స్ (My Bookings)' : '📦 My Bookings'}</span>
+              </h2>
 
               {activeAcceptedDispatches.length > 0 && (
                 <section
@@ -4260,7 +4140,7 @@ export function PartnerPortalView({
                   )}
                 </div>
               )}
-            </>
+            </div>
           )}
         </div>
       ) : (
@@ -5878,13 +5758,19 @@ export function PartnerPortalView({
           >
             {(
               [
-                {id: 'bookings', labelTe: 'బుకింగ్స్', labelEn: 'Bookings', Icon: ClipboardList},
                 {id: 'map', labelTe: 'లైవ్ మ్యాప్', labelEn: 'Live Map', Icon: MapPin},
+                {id: 'bookings', labelTe: 'నా బుకింగ్స్', labelEn: 'My Bookings', Icon: ClipboardList},
                 {id: 'earnings', labelTe: 'ఆదాయం', labelEn: 'Earnings', Icon: IndianRupee},
                 {id: 'leaves', labelTe: 'లీవ్స్', labelEn: 'Leaves', Icon: CalendarDays},
               ] as const
             ).map(({id, labelTe, labelEn, Icon}) => {
               const active = partnerNavTab === id;
+              const bookingBadge =
+                id === 'bookings'
+                  ? activeAcceptedDispatches.length > 0
+                    ? activeAcceptedDispatches.length
+                    : nearbyAvailable.length
+                  : 0;
               return (
                 <button
                   key={id}
@@ -5894,13 +5780,20 @@ export function PartnerPortalView({
                     setPartnerNavTab(id);
                     window.scrollTo({top: 0, behavior: 'smooth'});
                   }}
-                  className={`flex-1 min-w-0 min-h-[48px] px-2 py-1.5 rounded-[10px] flex flex-col items-center justify-center gap-0.5 text-[12px] font-semibold transition-all cursor-pointer tap-spring opacity-100 ${
+                  className={`relative flex-1 min-w-0 min-h-[48px] px-2 py-1.5 rounded-[10px] flex flex-col items-center justify-center gap-0.5 text-[12px] font-semibold transition-all cursor-pointer tap-spring opacity-100 ${
                     active
                       ? 'bg-[#facc15] text-black font-bold shadow-sm'
                       : 'bg-transparent text-[#475569] hover:bg-slate-100'
                   }`}
                 >
-                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="relative inline-flex items-center justify-center">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    {bookingBadge > 0 && (
+                      <span className="absolute -top-1.5 -right-3 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-black flex items-center justify-center leading-none shadow-xs">
+                        {bookingBadge > 99 ? '99+' : bookingBadge}
+                      </span>
+                    )}
+                  </span>
                   <span className="w-full truncate text-center leading-tight">
                     {lang === 'te' ? labelTe : labelEn}
                   </span>

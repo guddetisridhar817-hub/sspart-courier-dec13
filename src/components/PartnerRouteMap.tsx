@@ -10,6 +10,7 @@ interface PartnerRouteMapProps {
   riderCoord?: Coord | null;
   dropLocked?: boolean;
   idleMode?: boolean;
+  fullScreenOverlay?: boolean;
   mapHeightClass?: string;
   gpsLabel?: string;
   headerTitle?: string;
@@ -25,6 +26,7 @@ export function PartnerRouteMap({
   riderCoord,
   dropLocked = false,
   idleMode = false,
+  fullScreenOverlay = false,
   mapHeightClass = 'h-[280px] sm:h-[320px]',
   gpsLabel,
   headerTitle,
@@ -91,6 +93,42 @@ export function PartnerRouteMap({
       : riderCoord
         ? buildDirectionsUrl(riderCoord, dropCoord, [pickupCoord])
         : buildDirectionsUrl(pickupCoord, dropCoord);
+
+  if (fullScreenOverlay) {
+    return (
+      <div className="w-full h-full relative bg-[#0f172a]">
+        <iframe
+          title={resolvedTitle}
+          src={iframeSrc}
+          width="100%"
+          height="100%"
+          className="w-full h-full border-0 block"
+          loading="lazy"
+          allowFullScreen
+          referrerPolicy="no-referrer-when-downgrade"
+        />
+        <div className="pointer-events-none absolute bottom-4 right-4 z-20">
+          <a
+            href={navUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="pointer-events-auto min-h-[42px] px-4 py-2.5 rounded-[24px] bg-[#14532d] hover:bg-[#166534] text-white text-[13px] font-bold inline-flex items-center gap-1.5 shadow-[0_4px_10px_rgba(0,0,0,0.3)] transition-all cursor-pointer tap-spring whitespace-nowrap"
+          >
+            <span aria-hidden="true">🧭</span>
+            <span>
+              {idleMode
+                ? 'Open in Google Maps'
+                : dropLocked
+                  ? lang === 'te'
+                    ? 'పికప్‌కు నావిగేట్ చేయి'
+                    : 'Navigate to Pickup'
+                  : 'Navigate in Google Maps'}
+            </span>
+          </a>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-[14px] overflow-hidden border-2 border-[#16a34a] bg-[#0f172a]">
