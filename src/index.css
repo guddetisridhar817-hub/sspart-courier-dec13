@@ -381,7 +381,7 @@ body:not([data-is-admin="true"]) [data-customer-profile-header="true"] {
   line-height: 1.4;
 }
 
-:where(body) :is(input, select, textarea):not(.leaflet-container *):not([class*="text-base"]):not([class*="text-lg"]):not([class*="text-xl"]):not([class*="text-2xl"]) {
+:where(body) :is(input, select, textarea):not(.leaflet-container *):not([class*="text-base"]):not([class*="text-lg"]):not([class*="text-xl"]):not([class*="text-2xl"]):not([class*="text-[16px]"]) {
   font-size: var(--font-body);
   line-height: 1.4;
 }

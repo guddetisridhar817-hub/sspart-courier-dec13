@@ -805,11 +805,11 @@ export function TechnicianRegisterView({
             <div>
               <label
                 htmlFor="tech-reg-password"
-                className="block text-xs font-bold text-slate-700 mb-1.5"
+                className="block break-words text-sm leading-snug font-bold text-slate-700 mb-1.5"
               >
                 {t.partnerPasswordLabel} *
               </label>
-              <div className="relative">
+              <div className="relative flex items-center w-full min-w-0">
                 <input
                   id="tech-reg-password"
                   type={showPwd ? 'text' : 'password'}
@@ -818,13 +818,13 @@ export function TechnicianRegisterView({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={t.partnerPasswordPlaceholder}
-                  className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                  className="w-full min-w-0 max-w-full h-12 px-3.5 pr-11 rounded-xl box-border bg-white border border-slate-300 text-[16px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                 />
                 <button
                   type="button"
                   aria-label={showPwd ? 'Hide password' : 'Show password'}
                   onClick={() => setShowPwd((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                  className="absolute right-3 inline-flex items-center justify-center w-8 h-8 p-0 text-slate-500 hover:text-slate-800 cursor-pointer"
                 >
                   {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -835,12 +835,12 @@ export function TechnicianRegisterView({
           <button
             type="submit"
             disabled={isSubmitting || compressingDoc !== null}
-            className="w-full min-h-[48px] px-5 py-3 rounded-2xl bg-gradient-to-r from-[#1D6FB8] to-[#EA580C] hover:opacity-95 disabled:opacity-50 text-white text-sm font-extrabold shadow-md transition-opacity cursor-pointer tap-spring"
+            className="w-full whitespace-nowrap py-3 px-4 rounded-xl min-h-[48px] bg-gradient-to-r from-[#1D6FB8] to-[#EA580C] hover:opacity-95 disabled:opacity-50 text-white text-sm font-extrabold shadow-md transition-opacity cursor-pointer tap-spring"
           >
             {isSubmitting
               ? lang === 'te'
-                ? 'రిజిస్ట్రేషన్ & డాక్యుమెంట్లు సేవ్ అవుతున్నాయి...'
-                : 'Uploading Documents & Registering...'
+                ? 'సేవ్ అవుతోంది...'
+                : 'Submitting...'
               : t.techRegisterSubmitBtn}
           </button>
         </form>

@@ -5881,7 +5881,7 @@ export function App() {
               onClick={handleToggleLanguage}
               aria-label={lang === 'te' ? 'Switch language to English' : 'భాషను తెలుగులోకి మార్చండి'}
               title={lang === 'te' ? 'Switch to English' : 'తెలుగులోకి మార్చండి'}
-              className={`min-h-[36px] sm:min-h-[40px] px-2.5 sm:px-4 py-1.5 rounded-full text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring transition-all hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
+              className={`min-h-[36px] sm:min-h-[40px] px-3 py-1.5 rounded-full text-xs sm:text-sm font-extrabold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring transition-all hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
                 lang === 'te'
                   ? 'bg-white text-[#0d5c2d] shadow-sm ring-2 ring-[#f6c41c]/70 focus-visible:ring-[#f6c41c]'
                   : 'bg-[#f6c41c] text-[#0d2244] shadow-sm ring-2 ring-amber-200/70 focus-visible:ring-amber-300'
@@ -5916,7 +5916,9 @@ export function App() {
       </header>
 
       <main
-        className={`flex-1 max-w-6xl w-full min-w-0 overflow-x-clip box-border mx-auto px-3.5 sm:px-6 py-4 sm:py-7 ${
+        className={`flex-1 max-w-6xl w-full min-w-0 overflow-x-clip box-border mx-auto ${
+          isDeliveryPortal && !partnerSession ? 'px-0 sm:px-6' : 'px-3.5 sm:px-6'
+        } py-4 sm:py-7 ${
           isDeliveryPortal ? 'pb-28' : 'pb-28 lg:pb-12'
         }`}
       >

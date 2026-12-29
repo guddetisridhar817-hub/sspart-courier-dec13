@@ -2378,7 +2378,8 @@ export function PartnerPortalView({
   return (
     <div className="space-y-4 sm:space-y-5">
       {(!hasSession || !partnerProfile) && (
-        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#172554] to-[#1D4ED8] text-white p-5 sm:p-7 shadow-[0_20px_48px_-18px_rgba(15,23,42,0.55)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="w-full max-w-md mx-auto px-4 overflow-x-clip box-border">
+        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#172554] to-[#1D4ED8] text-white p-5 sm:p-6 shadow-[0_20px_48px_-18px_rgba(15,23,42,0.55)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             <BrandLogo className="w-12 h-12 sm:w-14 sm:h-14 ring-2 ring-white/90 shadow-lg" />
             <div className="min-w-0">
@@ -2398,6 +2399,7 @@ export function PartnerPortalView({
             </div>
           </div>
         </section>
+        </div>
       )}
 
       {hasSession && partnerProfile ? (
@@ -4081,8 +4083,8 @@ export function PartnerPortalView({
           )}
         </div>
       ) : (
-        <div className="space-y-5">
-          <div className="max-w-xl mx-auto space-y-3.5">
+        <div className="w-full max-w-md mx-auto px-4 overflow-x-clip box-border space-y-5">
+          <div className="w-full space-y-3.5">
             {/* 1. Auto Trolley Card */}
             <section
               aria-label={lang === 'te' ? 'ఆటో ట్రాలీ' : 'Auto Trolley'}
@@ -4317,11 +4319,11 @@ export function PartnerPortalView({
 
           <div ref={authFormContainerRef}>
           {authTab === null ? null : authTab === 'tech_register' || authTab === 'tech_login' ? (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+            <div className="grid grid-cols-1 gap-5 items-start">
               <section
                 aria-label={lang === 'te' ? 'టెక్నీషియన్ రిజిస్ట్రేషన్' : 'Technician Registration'}
-                className={`lg:col-span-7 space-y-3 ${
-                  authTab === 'tech_login' ? 'order-2 lg:order-1' : 'order-1'
+                className={`space-y-3 ${
+                  authTab === 'tech_login' ? 'order-2' : 'order-1'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 px-1">
@@ -4363,9 +4365,9 @@ export function PartnerPortalView({
 
               <section
                 aria-label={lang === 'te' ? 'టెక్నీషియన్ లాగిన్' : 'Technician Login'}
-                className={`lg:col-span-5 bento-card p-5 sm:p-7 space-y-4 ${
+                className={`bento-card p-4 sm:p-6 space-y-4 overflow-x-clip box-border ${
                   authTab === 'tech_login'
-                    ? 'order-1 lg:order-2 ring-2 ring-[#EA580C]/35 border-orange-300'
+                    ? 'order-1 ring-2 ring-[#EA580C]/35 border-orange-300'
                     : 'order-2'
                 }`}
               >
@@ -4419,7 +4421,7 @@ export function PartnerPortalView({
                       value={resetPhone}
                       onChange={(e) => setResetPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                       placeholder={t.partnerPhonePlaceholder}
-                      className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
+                      className="w-full min-w-0 max-w-full h-12 px-3.5 rounded-xl box-border bg-white border border-slate-300 text-[16px] font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
                     />
                     <input
                       type="text"
@@ -4427,7 +4429,7 @@ export function PartnerPortalView({
                       value={resetVerify}
                       onChange={(e) => setResetVerify(e.target.value)}
                       placeholder={t.partnerResetVerifyPlaceholder}
-                      className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
+                      className="w-full min-w-0 max-w-full h-12 px-3.5 rounded-xl box-border bg-white border border-slate-300 text-[16px] uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
                     />
                     <input
                       type={showResetPwd ? 'text' : 'password'}
@@ -4436,7 +4438,7 @@ export function PartnerPortalView({
                       value={resetNewPwd}
                       onChange={(e) => setResetNewPwd(e.target.value)}
                       placeholder={t.partnerNewPasswordLabel}
-                      className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
+                      className="w-full min-w-0 max-w-full h-12 px-3.5 rounded-xl box-border bg-white border border-slate-300 text-[16px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
                     />
                     <input
                       type={showResetPwd ? 'text' : 'password'}
@@ -4445,12 +4447,12 @@ export function PartnerPortalView({
                       value={resetConfirmPwd}
                       onChange={(e) => setResetConfirmPwd(e.target.value)}
                       placeholder={t.partnerConfirmPasswordLabel}
-                      className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
+                      className="w-full min-w-0 max-w-full h-12 px-3.5 rounded-xl box-border bg-white border border-slate-300 text-[16px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
                     />
                     <button
                       type="submit"
                       disabled={isSubmittingPartner}
-                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-sm font-bold cursor-pointer"
+                      className="w-full whitespace-nowrap py-3 px-4 rounded-xl min-h-[48px] bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-sm font-bold cursor-pointer"
                     >
                       {t.partnerResetSubmitBtn}
                     </button>
@@ -4467,7 +4469,7 @@ export function PartnerPortalView({
                     <div>
                       <label
                         htmlFor="tech-login-id"
-                        className="block text-xs font-bold text-slate-700 mb-1.5"
+                        className="block break-words text-sm leading-snug font-bold text-slate-700 mb-1.5"
                       >
                         {lang === 'te'
                           ? 'ఫోన్ నంబర్ లేదా TECH ID'
@@ -4487,7 +4489,7 @@ export function PartnerPortalView({
                             ? 'ఉదా: 9491954341 లేదా TECH-1234'
                             : 'e.g. 9491954341 or TECH-1234'
                         }
-                        className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
+                        className="w-full min-w-0 max-w-full h-12 px-3.5 rounded-xl box-border bg-white border border-slate-300 text-[16px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
                       />
                     </div>
 
@@ -4506,7 +4508,7 @@ export function PartnerPortalView({
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <label
                           htmlFor="tech-login-password"
-                          className="block text-xs font-bold text-slate-700"
+                          className="block break-words text-sm leading-snug font-bold text-slate-700 min-w-0"
                         >
                           {t.partnerPasswordLabel}
                         </label>
@@ -4517,12 +4519,12 @@ export function PartnerPortalView({
                             setTechAuthError('');
                             setResetSuccessNotice('');
                           }}
-                          className="text-xs font-bold text-[#EA580C] hover:underline cursor-pointer"
+                          className="shrink-0 whitespace-nowrap text-xs font-bold text-[#EA580C] hover:underline cursor-pointer"
                         >
                           {t.partnerForgotPasswordLink}
                         </button>
                       </div>
-                      <div className="relative">
+                      <div className="relative flex items-center w-full min-w-0">
                         <input
                           id="tech-login-password"
                           type={showTechLoginPwd ? 'text' : 'password'}
@@ -4539,13 +4541,13 @@ export function PartnerPortalView({
                                 : 'Optional for Developer Bypass'
                               : t.partnerPasswordPlaceholder
                           }
-                          className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
+                          className="w-full min-w-0 max-w-full h-12 px-3.5 pr-11 rounded-xl box-border bg-white border border-slate-300 text-[16px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
                         />
                         <button
                           type="button"
                           aria-label={showTechLoginPwd ? 'Hide password' : 'Show password'}
                           onClick={() => setShowTechLoginPwd((v) => !v)}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                          className="absolute right-3 inline-flex items-center justify-center w-8 h-8 p-0 text-slate-500 hover:text-slate-800 cursor-pointer"
                         >
                           {showTechLoginPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
@@ -4555,11 +4557,11 @@ export function PartnerPortalView({
                     <button
                       type="submit"
                       disabled={isSubmittingPartner}
-                      className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-[#EA580C] hover:bg-[#c2410c] disabled:bg-slate-400 text-white text-sm font-extrabold transition-colors cursor-pointer tap-spring"
+                      className="w-full whitespace-nowrap py-3 px-4 rounded-xl min-h-[48px] bg-[#EA580C] hover:bg-[#c2410c] disabled:bg-slate-400 text-white text-sm font-extrabold transition-colors cursor-pointer tap-spring"
                     >
                       {lang === 'te'
-                        ? 'టెక్నీషియన్ డ్యాష్‌బోర్డ్ ఓపెన్ చేయండి'
-                        : 'Sign In to Technician Dashboard'}
+                        ? 'టెక్నీషియన్ లాగిన్'
+                        : 'Sign In as Technician'}
                     </button>
                   </form>
                 )}
@@ -4568,7 +4570,7 @@ export function PartnerPortalView({
           ) : (
             <div
               data-selected-role={selectedPartnerRole}
-              className="max-w-lg mx-auto bento-card p-6 sm:p-8 space-y-5"
+              className="w-full max-w-md mx-auto overflow-x-clip box-border bento-card p-4 sm:p-6 space-y-5"
             >
               <div className="flex items-start justify-between gap-3 pb-1">
                 <div className="flex items-center gap-3.5 min-w-0">
@@ -4737,7 +4739,7 @@ export function PartnerPortalView({
                     <div>
                       <label
                         htmlFor="partner-reset-phone"
-                        className="block text-xs font-bold text-slate-700 mb-1.5"
+                        className="block break-words text-sm leading-snug font-bold text-slate-700 mb-1.5"
                       >
                         {t.partnerPhoneLabel}
                       </label>
@@ -4753,14 +4755,14 @@ export function PartnerPortalView({
                           if (authError) setAuthError('');
                         }}
                         placeholder={t.partnerPhonePlaceholder}
-                        className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                        className="w-full min-w-0 max-w-full h-12 px-3.5 rounded-xl box-border bg-white border border-slate-300 text-[16px] font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                       />
                     </div>
 
                     <div>
                       <label
                         htmlFor="partner-reset-verify"
-                        className="block text-xs font-bold text-slate-700 mb-1.5"
+                        className="block break-words text-sm leading-snug font-bold text-slate-700 mb-1.5"
                       >
                         {t.partnerResetVerifyLabel}
                       </label>
@@ -4774,18 +4776,18 @@ export function PartnerPortalView({
                           if (authError) setAuthError('');
                         }}
                         placeholder={t.partnerResetVerifyPlaceholder}
-                        className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                        className="w-full min-w-0 max-w-full h-12 px-3.5 rounded-xl box-border bg-white border border-slate-300 text-[16px] uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                       />
                     </div>
 
                     <div>
                       <label
                         htmlFor="partner-reset-new-password"
-                        className="block text-xs font-bold text-slate-700 mb-1.5"
+                        className="block break-words text-sm leading-snug font-bold text-slate-700 mb-1.5"
                       >
                         {t.partnerNewPasswordLabel}
                       </label>
-                      <div className="relative">
+                      <div className="relative flex items-center w-full min-w-0">
                         <input
                           id="partner-reset-new-password"
                           type={showResetPwd ? 'text' : 'password'}
@@ -4797,13 +4799,13 @@ export function PartnerPortalView({
                             if (authError) setAuthError('');
                           }}
                           placeholder={t.partnerPasswordPlaceholder}
-                          className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                          className="w-full min-w-0 max-w-full h-12 px-3.5 pr-11 rounded-xl box-border bg-white border border-slate-300 text-[16px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                         />
                         <button
                           type="button"
                           aria-label={showResetPwd ? 'Hide password' : 'Show password'}
                           onClick={() => setShowResetPwd((v) => !v)}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                          className="absolute right-3 inline-flex items-center justify-center w-8 h-8 p-0 text-slate-500 hover:text-slate-800 cursor-pointer"
                         >
                           {showResetPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
@@ -4813,7 +4815,7 @@ export function PartnerPortalView({
                     <div>
                       <label
                         htmlFor="partner-reset-confirm-password"
-                        className="block text-xs font-bold text-slate-700 mb-1.5"
+                        className="block break-words text-sm leading-snug font-bold text-slate-700 mb-1.5"
                       >
                         {t.partnerConfirmPasswordLabel}
                       </label>
@@ -4828,14 +4830,14 @@ export function PartnerPortalView({
                           if (authError) setAuthError('');
                         }}
                         placeholder={t.partnerPasswordPlaceholder}
-                        className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                        className="w-full min-w-0 max-w-full h-12 px-3.5 rounded-xl box-border bg-white border border-slate-300 text-[16px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                       />
                     </div>
 
                     <button
                       type="submit"
                       disabled={isSubmittingPartner}
-                      className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer"
+                      className="w-full whitespace-nowrap py-3 px-4 rounded-xl min-h-[48px] bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer"
                     >
                       {t.partnerResetSubmitBtn}
                     </button>
@@ -4853,15 +4855,15 @@ export function PartnerPortalView({
                   </form>
                 ) : (
                   <form onSubmit={(e) => void handleLoginSubmit(e)} className="space-y-4">
-                    <p className="text-xs text-slate-600 leading-relaxed flex items-center gap-2">
+                    <p className="text-xs text-slate-600 leading-relaxed flex items-center gap-2 min-w-0">
                       <KeyRound className="w-4 h-4 text-[#1D6FB8] shrink-0" />
-                      <span>{t.partnerLoginSubNote}</span>
+                      <span className="break-words min-w-0">{t.partnerLoginSubNote}</span>
                     </p>
 
                     <div>
                       <label
                         htmlFor="partner-login-id"
-                        className="block text-xs font-bold text-slate-700 mb-1.5"
+                        className="block break-words text-sm leading-snug font-bold text-slate-700 mb-1.5"
                       >
                         {t.partnerIdOrPhoneLabel}
                       </label>
@@ -4875,7 +4877,7 @@ export function PartnerPortalView({
                           if (authError) setAuthError('');
                         }}
                         placeholder={t.partnerIdOrPhonePlaceholder}
-                        className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                        className="w-full min-w-0 max-w-full h-12 px-3.5 rounded-xl box-border bg-white border border-slate-300 text-[16px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                       />
                     </div>
 
@@ -4894,7 +4896,7 @@ export function PartnerPortalView({
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <label
                           htmlFor="partner-login-password"
-                          className="block text-xs font-bold text-slate-700"
+                          className="block break-words text-sm leading-snug font-bold text-slate-700 min-w-0"
                         >
                           {t.partnerPasswordLabel}
                         </label>
@@ -4905,12 +4907,12 @@ export function PartnerPortalView({
                             setAuthError('');
                             setResetSuccessNotice('');
                           }}
-                          className="text-xs font-bold text-[#1D6FB8] hover:underline cursor-pointer"
+                          className="shrink-0 whitespace-nowrap text-xs font-bold text-[#1D6FB8] hover:underline cursor-pointer"
                         >
                           {t.partnerForgotPasswordLink}
                         </button>
                       </div>
-                      <div className="relative">
+                      <div className="relative flex items-center w-full min-w-0">
                         <input
                           id="partner-login-password"
                           type={showLoginPwd ? 'text' : 'password'}
@@ -4928,18 +4930,18 @@ export function PartnerPortalView({
                                 ? 'మీ 6 అక్షరాల పాస్‌వర్డ్ / PIN ఎంటర్ చేయండి'
                                 : 'Enter your 6-char password / PIN'
                           }
-                          className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                          className="w-full min-w-0 max-w-full h-12 px-3.5 pr-11 rounded-xl box-border bg-white border border-slate-300 text-[16px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                         />
                         <button
                           type="button"
                           aria-label={showLoginPwd ? 'Hide password' : 'Show password'}
                           onClick={() => setShowLoginPwd((v) => !v)}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                          className="absolute right-3 inline-flex items-center justify-center w-8 h-8 p-0 text-slate-500 hover:text-slate-800 cursor-pointer"
                         >
                           {showLoginPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
                       </div>
-                      <p className="text-[11px] text-slate-500 mt-1">
+                      <p className="text-[11px] text-slate-500 mt-1 break-words leading-snug">
                         {lang === 'te'
                           ? 'రిజిస్ట్రేషన్ సమయంలో పెట్టిన మొబైల్ నెంబర్ + 6 అక్షరాల పాస్‌వర్డ్‌తో లాగిన్ అవ్వండి.'
                           : 'Log in with your registered 10-digit mobile number and 6-char password / PIN.'}
@@ -4949,7 +4951,7 @@ export function PartnerPortalView({
                     <button
                       type="submit"
                       disabled={isSubmittingPartner}
-                      className={`w-full min-h-[46px] px-5 py-2.5 rounded-xl disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer ${
+                      className={`w-full whitespace-nowrap py-3 px-4 rounded-xl min-h-[48px] disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer ${
                         selectedPartnerRole === 'auto_trolley'
                           ? 'bg-[#0284C7] hover:bg-[#0369A1]'
                           : selectedPartnerRole === 'truck'
@@ -4963,7 +4965,7 @@ export function PartnerPortalView({
                 )
               ) : (
                 <form onSubmit={(e) => void handleRegisterSubmit(e)} className="space-y-4">
-                  <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-3 text-xs text-amber-900 leading-relaxed">
+                  <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-3 text-xs text-amber-900 leading-relaxed break-words">
                     {lang === 'te'
                       ? 'ఇప్పుడు డాక్యుమెంట్లు అప్‌లోడ్ చేయాల్సిన అవసరం లేదు. పేరు, ఫోన్ నెంబర్ మరియు మీ వాహనం రకం ఎంచుకుని రిజిస్ట్రేషన్ పూర్తి చేయండి.'
                       : 'No document upload is needed now. Enter your name, 10-digit mobile number, and select your vehicle type to register.'}
@@ -4972,7 +4974,7 @@ export function PartnerPortalView({
                   <div>
                     <label
                       htmlFor="partner-reg-name"
-                      className="block text-xs font-bold text-slate-700 mb-1.5"
+                      className="block break-words text-sm leading-snug font-bold text-slate-700 mb-1.5"
                     >
                       {lang === 'te' ? 'Full Name (పేరు) *' : 'Full Name *'}
                     </label>
@@ -4983,14 +4985,14 @@ export function PartnerPortalView({
                       value={regName}
                       onChange={(e) => setRegName(e.target.value)}
                       placeholder={t.partnerNamePlaceholder}
-                      className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                      className="w-full min-w-0 max-w-full h-12 px-3.5 rounded-xl box-border bg-white border border-slate-300 text-[16px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="partner-reg-phone"
-                      className="block text-xs font-bold text-slate-700 mb-1.5"
+                      className="block break-words text-sm leading-snug font-bold text-slate-700 mb-1.5"
                     >
                       {lang === 'te'
                         ? 'Mobile Phone Number (ఫోన్ నెంబర్ - 10 digits) *'
@@ -5005,20 +5007,20 @@ export function PartnerPortalView({
                       value={regPhone}
                       onChange={(e) => setRegPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                       placeholder={t.partnerPhonePlaceholder}
-                      className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                      className="w-full min-w-0 max-w-full h-12 px-3.5 rounded-xl box-border bg-white border border-slate-300 text-[16px] font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="partner-reg-password"
-                      className="block text-xs font-bold text-slate-700 mb-1.5"
+                      className="block break-words text-sm leading-snug font-bold text-slate-700 mb-1.5"
                     >
                       {lang === 'te'
                         ? 'Create Password / PIN (కనీసం 6 అంకెలు లేదా అక్షరాలు) *'
                         : 'Create Password / PIN (min 6 characters) *'}
                     </label>
-                    <div className="relative">
+                    <div className="relative flex items-center w-full min-w-0">
                       <input
                         id="partner-reg-password"
                         type={showRegPwd ? 'text' : 'password'}
@@ -5034,13 +5036,13 @@ export function PartnerPortalView({
                             ? 'ఉదా: 123456 లేదా abc123'
                             : 'Enter at least 6 characters / PIN'
                         }
-                        className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
+                        className="w-full min-w-0 max-w-full h-12 px-3.5 pr-11 rounded-xl box-border bg-white border border-slate-300 text-[16px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D6FB8]"
                       />
                       <button
                         type="button"
                         aria-label={showRegPwd ? 'Hide password' : 'Show password'}
                         onClick={() => setShowRegPwd((v) => !v)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                        className="absolute right-3 inline-flex items-center justify-center w-8 h-8 p-0 text-slate-500 hover:text-slate-800 cursor-pointer"
                       >
                         {showRegPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -5390,7 +5392,7 @@ export function PartnerPortalView({
                   <button
                     type="submit"
                     disabled={isSubmittingPartner || regSelfieCompressing}
-                    className={`w-full min-h-[46px] px-5 py-2.5 rounded-xl disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer ${
+                    className={`w-full whitespace-nowrap py-3 px-4 rounded-xl min-h-[48px] disabled:bg-slate-400 text-white text-sm font-bold transition-colors cursor-pointer ${
                       regVehicleCategory === 'big_truck'
                         ? 'bg-[#4338CA] hover:bg-[#3730A3]'
                         : 'bg-[#0284C7] hover:bg-[#0369A1]'
@@ -5399,7 +5401,7 @@ export function PartnerPortalView({
                     {isSubmittingPartner
                       ? lang === 'te'
                         ? 'రిజిస్ట్రేషన్ సేవ్ అవుతోంది...'
-                        : 'Submitting Registration...'
+                        : 'Submitting...'
                       : t.partnerRegisterBtn}
                   </button>
                 </form>
