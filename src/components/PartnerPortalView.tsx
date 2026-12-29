@@ -244,7 +244,6 @@ interface PartnerPortalViewProps {
     vehicleNo: string;
   }) => Promise<{ok: boolean; partner?: PartnerProfile; error?: string}>;
   onRechargeActivated?: (expiresAt: number, utr: string) => void;
-  showDriverHeaderCard?: boolean;
 }
 
 export function PartnerPortalView({
@@ -282,7 +281,6 @@ export function PartnerPortalView({
   isRefreshingJobs = false,
   lastJobsUpdatedMs = null,
   onRechargeActivated,
-  showDriverHeaderCard = false,
 }: PartnerPortalViewProps) {
   const t = translations[lang];
   const [authTab, setAuthTab] = useState<Exclude<PartnerAuthPortalTab, 'captain'> | null>(() => {
@@ -2469,32 +2467,15 @@ export function PartnerPortalView({
 
       {hasSession && partnerProfile ? (
         <div className={`space-y-4 ${partnerProfile.status === 'approved' ? 'pb-24' : ''}`}>
-          {/* Top-first Partner Status Bar: collapsible from the top header Details ON/OFF toggle */}
+          {/* Profile, Duty, Actions & Total Earnings Summary Card — strictly inside Earnings tab for approved active drivers */}
           {(() => {
             const isApprovedActive =
               partnerProfile.status === 'approved' && !isRechargeLocked;
-            const isDetailsExpanded =
-              !isApprovedActive || showDriverHeaderCard;
-            const isMapOverlayMode = isApprovedActive && partnerNavTab === 'map';
-            const panel = (
-              <div
-                id="captain-details-collapsible"
-                aria-hidden={!isDetailsExpanded}
-                className={
-                  isMapOverlayMode
-                    ? `fixed inset-x-0 top-14 sm:top-16 z-40 max-h-[75dvh] overflow-y-auto px-3 sm:px-6 transition-all duration-300 ease-in-out ${
-                        isDetailsExpanded
-                          ? 'opacity-100 translate-y-0 pt-2.5 pb-4 pointer-events-auto'
-                          : 'opacity-0 -translate-y-4 pointer-events-none h-0 overflow-hidden py-0'
-                      }`
-                    : `grid transition-[grid-template-rows,opacity,margin] duration-300 ease-in-out ${
-                        isDetailsExpanded
-                          ? 'grid-rows-[1fr] opacity-100 mt-0'
-                          : 'grid-rows-[0fr] opacity-0 pointer-events-none -mt-4'
-                      }`
-                }
-              >
-                <div className="overflow-hidden max-w-6xl mx-auto">
+            const shouldShowSummaryCard =
+              !isApprovedActive || partnerNavTab === 'earnings';
+            if (!shouldShowSummaryCard) return null;
+            return (
+              <div className="max-w-6xl mx-auto">
           <section className="rounded-3xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#1E293B] text-white p-4 sm:p-5 shadow-[0_18px_40px_-16px_rgba(15,23,42,0.55)] border border-slate-800/80 space-y-3.5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
               <div className="flex items-start gap-3 min-w-0">
@@ -2838,12 +2819,8 @@ export function PartnerPortalView({
               </div>
             )}
           </section>
-                </div>
               </div>
             );
-            return isMapOverlayMode && typeof document !== 'undefined'
-              ? createPortal(panel, document.body)
-              : panel;
           })()}
 
           {partnerNavTab !== 'map' && isDualRoleTest && partnerProfile.status === 'approved' && onChangeTestPortalRole && (
@@ -3342,42 +3319,50 @@ export function PartnerPortalView({
             })()
           ) : partnerNavTab === 'earnings' ? (
             <section aria-label={lang === 'te' ? 'ఆదాయం' : 'Earnings'} className="space-y-4">
-              <div className="bento-card p-5 space-y-4">
-                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                  <span>{lang === 'te' ? '💰 నా ఎర్నింగ్స్ (Earnings)' : '💰 My Earnings'}</span>
+              <div className="rounded-2xl bg-[#0f172a] text-white p-4 sm:p-5 space-y-3 shadow-md">
+                <h2 className="text-base sm:text-lg font-extrabold text-white mt-0">
+                  {lang === 'te' ? '💰 ఆదాయం (Earnings)' : 'Earnings'}
                 </h2>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="p-4 rounded-[12px] bg-[#1e293b] text-center">
-                    <p className="text-xs font-medium text-[#94a3b8]">
-                      {lang === 'te' ? 'ఈ రోజు సంపాదన' : "Today's Earnings"}
-                    </p>
-                    <p className="font-mono text-[22px] font-bold text-[#4ade80] mt-1 tabular-nums">
-                      ₹{todayEarnings}
-                    </p>
+                <div className="bg-[#1e293b] p-4 rounded-[12px]">
+                  <div className="text-[13px] text-[#94a3b8]">
+                    {lang === 'te' ? 'మొత్తం ఆదాయం (Total Earnings)' : 'Total Earnings'}
                   </div>
-                  <div className="p-4 rounded-[12px] bg-[#1e293b] text-center">
-                    <p className="text-xs font-medium text-[#94a3b8]">
-                      {lang === 'te' ? 'పూర్తయిన ఆర్డర్లు' : 'Completed Orders'}
-                    </p>
-                    <p className="font-mono text-[22px] font-bold text-[#facc15] mt-1 tabular-nums">
+                  <div className="font-mono text-[28px] font-bold text-[#4ade80] tabular-nums leading-tight mt-0.5">
+                    ₹{totalEarnings}
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 text-sm">
+                  <div className="bg-[#1e293b] p-3 rounded-[10px]">
+                    <span className="text-[#94a3b8] text-xs block">
+                      {lang === 'te' ? 'సమీప ఆర్డర్లు' : 'Nearby Orders'}
+                    </span>
+                    <strong className="font-mono text-lg text-sky-300 tabular-nums">
+                      {nearbyAvailable.length}
+                    </strong>
+                  </div>
+                  <div className="bg-[#1e293b] p-3 rounded-[10px]">
+                    <span className="text-[#94a3b8] text-xs block">
+                      {lang === 'te' ? 'యాక్టివ్ అసైన్డ్' : 'Active Assigned'}
+                    </span>
+                    <strong className="font-mono text-lg text-[#facc15] tabular-nums">
+                      {activeCount}
+                    </strong>
+                  </div>
+                  <div className="bg-[#1e293b] p-3 rounded-[10px]">
+                    <span className="text-[#94a3b8] text-xs block">
+                      {lang === 'te' ? 'పూర్తయినవి' : 'Completed'}
+                    </span>
+                    <strong className="font-mono text-lg text-emerald-400 tabular-nums">
                       {completedCount}
-                    </p>
+                    </strong>
                   </div>
-                  <div className="p-4 rounded-[12px] bg-[#1e293b] text-center">
-                    <p className="text-xs font-medium text-[#94a3b8]">
-                      {lang === 'te' ? 'మొత్తం ఆదాయం' : 'Total Earnings'}
-                    </p>
-                    <p className="font-mono text-[22px] font-bold text-white mt-1 tabular-nums">
-                      ₹{totalEarnings}
-                    </p>
-                  </div>
-                  <div className="p-4 rounded-[12px] bg-[#1e293b] text-center">
-                    <p className="text-xs font-medium text-[#94a3b8]">
-                      {lang === 'te' ? 'మొత్తం బుకింగ్స్' : 'Total Bookings'}
-                    </p>
-                    <p className="font-mono text-[22px] font-bold text-sky-300 mt-1 tabular-nums">
-                      {myDispatches.length}
-                    </p>
+                  <div className="bg-[#1e293b] p-3 rounded-[10px]">
+                    <span className="text-[#94a3b8] text-xs block">
+                      {lang === 'te' ? 'ఈ రోజు సంపాదన' : "Today's Earnings"}
+                    </span>
+                    <strong className="font-mono text-lg text-[#4ade80] tabular-nums">
+                      ₹{todayEarnings}
+                    </strong>
                   </div>
                 </div>
               </div>

@@ -3,13 +3,11 @@ import {getCountFromServer} from 'firebase/firestore';
 import {
   Bike,
   CheckCircle2,
-  ChevronDown,
   ClipboardList,
   Home,
   Languages,
   Package,
   Phone,
-  Power,
   ShieldCheck,
   User,
   Wrench,
@@ -274,7 +272,6 @@ export function App() {
     isCaptainDirectExitSearch() ? 'partner' : resolveViewFromLocation(),
   ]);
   const isDeliveryPortal = isCaptainSarathiMode || view === 'partner' || view === 'tech-register';
-  const [showCaptainDetailsCard, setShowCaptainDetailsCard] = useState(false);
   const setView = useCallback(
     (nextView: ViewMode) => {
       if (isCaptainSarathiMode && nextView !== 'partner' && nextView !== 'tech-register') {
@@ -6275,6 +6272,53 @@ export function App() {
           )}
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {isDeliveryPortal && partnerSession && partnerSession.status === 'approved' && (
+              (() => {
+                const isHeaderTech =
+                  partnerSession.role === 'technician' ||
+                  partnerSession.partnerId.toUpperCase().startsWith('TECH-');
+                const headerGate = getCaptainDutyAccess({
+                  phone: partnerSession.phone,
+                  approvalStatus: partnerSession.status,
+                  isApproved: partnerSession.isApproved,
+                  subscriptionActive: partnerSession.subscriptionActive,
+                  subscriptionExpiresAt: partnerSession.subscriptionExpiresAt,
+                  rechargeExpiry: partnerSession.rechargeExpiry,
+                  rechargeStatus: partnerSession.rechargeStatus,
+                });
+                const isHeaderDutyOnline =
+                  (isHeaderTech || headerGate.canGoOnline) &&
+                  (headerGate.reason === 'DEV_TEST_BYPASS' || isHeaderTech
+                    ? partnerSession.isOnline !== false
+                    : partnerSession.isOnline === true);
+                return (
+                  <button
+                    id="dutyToggleBtn"
+                    type="button"
+                    role="switch"
+                    aria-checked={isHeaderDutyOnline}
+                    onClick={() => void handleToggleDutyStatus(!isHeaderDutyOnline)}
+                    aria-label={
+                      isHeaderDutyOnline
+                        ? lang === 'te'
+                          ? 'డ్యూటీ ఆఫ్ చేయండి'
+                          : 'Turn duty offline'
+                        : lang === 'te'
+                          ? 'డ్యూటీ ఆన్ చేయండి'
+                          : 'Turn duty online'
+                    }
+                    className={`min-h-[36px] sm:min-h-[40px] px-3.5 py-1.5 rounded-[20px] text-xs sm:text-sm font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer tap-spring transition-all border-0 shadow-sm ${
+                      isHeaderDutyOnline
+                        ? 'bg-[#22c55e] hover:bg-[#16a34a] text-white'
+                        : 'bg-[#ef4444] hover:bg-[#dc2626] text-white'
+                    }`}
+                  >
+                    <span>{isHeaderDutyOnline ? '● Online' : '○ Offline'}</span>
+                  </button>
+                );
+              })()
+            )}
+
             <button
               type="button"
               onClick={handleToggleLanguage}
@@ -6300,47 +6344,7 @@ export function App() {
               </span>
             </button>
 
-            {isDeliveryPortal ? (
-              partnerSession && partnerSession.status === 'approved' ? (
-                <button
-                  type="button"
-                  onClick={() => setShowCaptainDetailsCard((prev) => !prev)}
-                  aria-expanded={showCaptainDetailsCard}
-                  aria-controls="captain-details-collapsible"
-                  aria-label={
-                    showCaptainDetailsCard
-                      ? lang === 'te'
-                        ? 'డ్రైవర్ వివరాలు దాచు'
-                        : 'Hide driver details'
-                      : lang === 'te'
-                        ? 'డ్రైవర్ వివరాలు చూపు'
-                        : 'Show driver details'
-                  }
-                  className={`min-h-[36px] sm:min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-full text-xs sm:text-sm font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer tap-spring transition-all border ${
-                    showCaptainDetailsCard
-                      ? 'bg-emerald-500 text-white border-emerald-200 shadow-sm ring-2 ring-emerald-200/60'
-                      : 'bg-white/15 hover:bg-white/25 text-white border-white/35'
-                  }`}
-                >
-                  <Power className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>
-                    {lang === 'te'
-                      ? showCaptainDetailsCard
-                        ? 'మెనూ ON'
-                        : 'మెనూ OFF'
-                      : showCaptainDetailsCard
-                        ? 'Details ON'
-                        : 'Details OFF'}
-                  </span>
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
-                      showCaptainDetailsCard ? 'rotate-180' : ''
-                    }`}
-                    aria-hidden="true"
-                  />
-                </button>
-              ) : null
-            ) : (
+            {isDeliveryPortal ? null : (
               <button
                 type="button"
                 onClick={() => setView(loggedInPhone ? 'profile' : 'login')}
@@ -6403,7 +6407,6 @@ export function App() {
             onRegisterServiceCaptain={handleRegisterServiceCaptain}
             onLoginServiceCaptain={handleLoginServiceCaptain}
             onRechargeActivated={handleRechargeActivated}
-            showDriverHeaderCard={showCaptainDetailsCard}
           />
         ) : (
           <>
