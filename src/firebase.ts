@@ -36,6 +36,7 @@ import type {
   ServiceCaptainType,
 } from './types';
 import {
+  applyRetroactiveRechargeGate,
   getCaptainDisplayLabels,
   isValidBookingVehicleCategory,
   resolveBookingVehicleCategory,
@@ -1130,14 +1131,14 @@ export function mapDriverDoc(snap?: DocumentSnapshot | null): PartnerProfile | n
   const truckSize: '10-16 ft' | '16-20 ft' | undefined =
     rawTruckSize === '10-16 ft' || rawTruckSize === '16-20 ft' ? rawTruckSize : undefined;
 
-  return {
+  return applyRetroactiveRechargeGate({
     docId: typeof d.partnerDocId === 'string' && d.partnerDocId.trim() ? d.partnerDocId.trim() : undefined,
     driverDocId: snapId,
     driverId,
     registerDate: typeof d.registerDate === 'string' ? d.registerDate : undefined,
     uid: partnerUid,
     partnerId: driverId,
-    role: 'partner',
+    role: 'partner' as const,
     name: typeof d.name === 'string' ? d.name : '',
     email: typeof d.email === 'string' ? d.email : '',
     phone,
@@ -1163,6 +1164,21 @@ export function mapDriverDoc(snap?: DocumentSnapshot | null): PartnerProfile | n
     isApproved: typeof d.isApproved === 'boolean' ? d.isApproved : status === 'approved',
     isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : undefined,
     approvedAtMs: readTimestampMs(d.approvedAt) ?? undefined,
+    subscriptionActive:
+      typeof d.subscriptionActive === 'boolean' ? d.subscriptionActive : undefined,
+    subscriptionExpiresAt:
+      typeof d.subscriptionExpiresAt === 'number' || typeof d.subscriptionExpiresAt === 'string'
+        ? d.subscriptionExpiresAt
+        : null,
+    rechargeStatus: typeof d.rechargeStatus === 'string' ? d.rechargeStatus : undefined,
+    rechargePlan: typeof d.rechargePlan === 'string' ? d.rechargePlan : undefined,
+    rechargePaidAtMs: readTimestampMs(d.rechargePaidAt) ?? undefined,
+    rechargeExpiry:
+      typeof d.rechargeExpiry === 'number' || typeof d.rechargeExpiry === 'string'
+        ? d.rechargeExpiry
+        : null,
+    planId: typeof d.planId === 'string' ? d.planId : undefined,
+    upiTxnRef: typeof d.upiTxnRef === 'string' ? d.upiTxnRef : undefined,
     houseAddress: typeof d.address === 'string' ? d.address : undefined,
     selfiePhotoDoc: typeof d.selfieUrl === 'string' && d.selfieUrl.trim() ? d.selfieUrl : undefined,
     selfieUrl: typeof d.selfieUrl === 'string' && d.selfieUrl.trim() ? d.selfieUrl : undefined,
@@ -1201,7 +1217,7 @@ export function mapDriverDoc(snap?: DocumentSnapshot | null): PartnerProfile | n
     status,
     createdAtMs,
     updatedAtMs,
-  };
+  });
 }
 
 export function buildTechnicianPayload(input: {
@@ -1863,7 +1879,7 @@ export function mapPartnerDoc(
   const role: 'partner' | 'technician' =
     d.role === 'technician' || defaultRole === 'technician' ? 'technician' : 'partner';
 
-  return {
+  const mapped: PartnerProfile = {
     docId: snapId,
     uid: typeof d.uid === 'string' ? d.uid : snapId,
     partnerId: typeof d.partnerId === 'string' ? d.partnerId : '',
@@ -1969,6 +1985,13 @@ export function mapPartnerDoc(
       typeof d.subscriptionExpiresAt === 'number' || typeof d.subscriptionExpiresAt === 'string'
         ? d.subscriptionExpiresAt
         : null,
+    rechargeStatus: typeof d.rechargeStatus === 'string' ? d.rechargeStatus : undefined,
+    rechargePlan: typeof d.rechargePlan === 'string' ? d.rechargePlan : undefined,
+    rechargePaidAtMs: readTimestampMs(d.rechargePaidAt) ?? undefined,
+    rechargeExpiry:
+      typeof d.rechargeExpiry === 'number' || typeof d.rechargeExpiry === 'string'
+        ? d.rechargeExpiry
+        : null,
     planId: typeof d.planId === 'string' ? d.planId : undefined,
     upiTxnRef: typeof d.upiTxnRef === 'string' ? d.upiTxnRef : undefined,
     lat: typeof d.lat === 'number' ? d.lat : undefined,
@@ -1977,6 +2000,7 @@ export function mapPartnerDoc(
     createdAtMs,
     updatedAtMs,
   };
+  return role === 'partner' ? applyRetroactiveRechargeGate(mapped) : mapped;
 }
 
 export function mapServiceCaptainDoc(snap?: DocumentSnapshot | null): ServiceCaptain | null {

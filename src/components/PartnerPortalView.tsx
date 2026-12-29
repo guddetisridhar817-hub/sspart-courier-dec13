@@ -243,6 +243,7 @@ interface PartnerPortalViewProps {
     phone: string;
     vehicleNo: string;
   }) => Promise<{ok: boolean; partner?: PartnerProfile; error?: string}>;
+  onRechargeActivated?: (expiresAt: number, utr: string) => void;
 }
 
 export function PartnerPortalView({
@@ -279,6 +280,7 @@ export function PartnerPortalView({
   onRefreshJobs,
   isRefreshingJobs = false,
   lastJobsUpdatedMs = null,
+  onRechargeActivated,
 }: PartnerPortalViewProps) {
   const t = translations[lang];
   const [authTab, setAuthTab] = useState<Exclude<PartnerAuthPortalTab, 'captain'> | null>(() => {
@@ -606,16 +608,10 @@ export function PartnerPortalView({
     return safeMyDispatches.filter((d) => isDeliveredDone(d.status));
   }, [safeMyDispatches, bookingFilter]);
 
-  const isApprovedPartner = Boolean(isPartnerLoggedIn && partnerProfile?.status === 'approved');
-  const dutyStatus: 'ON' | 'OFF' =
-    isApprovedPartner && partnerProfile?.isOnline !== false ? 'ON' : 'OFF';
-  const isDutyOnline = dutyStatus === 'ON';
-  const rechargeGate = getCaptainDutyAccess({
-    phone: partnerProfile?.phone,
-    approvalStatus: partnerProfile?.status,
-    subscriptionActive: localSubState?.active ?? partnerProfile?.subscriptionActive,
-    subscriptionExpiresAt: localSubState?.expiresAt ?? partnerProfile?.subscriptionExpiresAt,
-  });
+  useEffect(() => {
+    setLocalSubState(null);
+  }, [partnerProfile?.uid]);
+
   const isDualRoleTest = Boolean(
     partnerProfile?.isDualRoleTest || partnerProfile?.uid === PARTNER_TEST_UID
   );
@@ -626,6 +622,31 @@ export function PartnerPortalView({
       ? 'technician'
       : 'partner';
   const isTechnicianSession = activePortalRole === 'technician';
+  const isApprovedPartner = Boolean(
+    isPartnerLoggedIn &&
+      partnerProfile?.status === 'approved' &&
+      partnerProfile?.isApproved !== false
+  );
+  const rechargeGate = getCaptainDutyAccess({
+    phone: partnerProfile?.phone,
+    approvalStatus: partnerProfile?.status,
+    isApproved: partnerProfile?.isApproved,
+    subscriptionActive: localSubState?.active ?? partnerProfile?.subscriptionActive,
+    subscriptionExpiresAt: localSubState?.expiresAt ?? partnerProfile?.subscriptionExpiresAt,
+    rechargeExpiry: localSubState?.expiresAt ?? partnerProfile?.rechargeExpiry,
+    rechargeStatus: localSubState?.active ? 'active' : partnerProfile?.rechargeStatus,
+  });
+  const isRechargeLocked =
+    !isTechnicianSession && isApprovedPartner && !rechargeGate.canGoOnline;
+  const dutyStatus: 'ON' | 'OFF' =
+    isApprovedPartner &&
+    (isTechnicianSession || rechargeGate.canGoOnline) &&
+    (rechargeGate.reason === 'DEV_TEST_BYPASS' || isTechnicianSession
+      ? partnerProfile?.isOnline !== false
+      : partnerProfile?.isOnline === true)
+      ? 'ON'
+      : 'OFF';
+  const isDutyOnline = dutyStatus === 'ON';
   const displayedPartnerId = isDualRoleTest
     ? activePortalRole === 'technician'
       ? PARTNER_TEST_TECH_ID
@@ -752,7 +773,7 @@ export function PartnerPortalView({
   }, [isApprovedPartner]);
 
   const incomingAlertItem = useMemo(() => {
-    if (!isApprovedPartner) return null;
+    if (!isApprovedPartner || !rechargeGate.canGoOnline) return null;
     if (deepLinkBookingId) {
       const target = nearbyAvailable.find(
         (item) =>
@@ -773,6 +794,7 @@ export function PartnerPortalView({
       : null;
   }, [
     isApprovedPartner,
+    rechargeGate.canGoOnline,
     isDutyOnline,
     deepLinkBookingId,
     nearbyAvailable,
@@ -823,13 +845,14 @@ export function PartnerPortalView({
     if (
       partnerProfile?.status === 'approved' &&
       partnerProfile.isApproved !== false &&
-      partnerProfile.isOnline === true
+      partnerProfile.isOnline === true &&
+      !isRechargeLocked
     ) {
       setNewlyRegisteredPartner(null);
       setPartnerNavTab('bookings');
       setWorkTab('available');
     }
-  }, [partnerProfile?.status, partnerProfile?.isApproved, partnerProfile?.isOnline]);
+  }, [partnerProfile?.status, partnerProfile?.isApproved, partnerProfile?.isOnline, isRechargeLocked]);
 
   useEffect(() => {
     if (selectedPartnerRole === 'truck') {
@@ -2533,7 +2556,7 @@ export function PartnerPortalView({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
-                {partnerProfile.status === 'approved' && (
+                {partnerProfile.status === 'approved' && !isRechargeLocked && (
                   <>
                     <button
                       type="button"
@@ -2947,7 +2970,7 @@ export function PartnerPortalView({
             </div>
           )}
 
-          {partnerProfile.status === 'approved' && !isDutyOnline && (
+          {partnerProfile.status === 'approved' && !isRechargeLocked && !isDutyOnline && (
             <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-extrabold text-amber-950">{t.partnerOfflineBannerTitle}</p>
@@ -2972,6 +2995,7 @@ export function PartnerPortalView({
           )}
 
           {partnerProfile.status === 'approved' &&
+            !isRechargeLocked &&
             (riderGpsStatus === 'denied' || riderGpsStatus === 'unsupported' || !riderCoords) && (
               <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200 flex flex-wrap items-center justify-between gap-3">
                 <span className="text-xs font-semibold text-blue-950 flex items-center gap-1.5">
@@ -3001,6 +3025,7 @@ export function PartnerPortalView({
 
           {partnerProfile.status === 'approved' &&
             partnerProfile.isApproved !== false &&
+            !isRechargeLocked &&
             isDutyOnline && (
               <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 flex items-center gap-2.5 text-emerald-950 shadow-xs">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
@@ -3111,6 +3136,75 @@ export function PartnerPortalView({
                 </span>
               </a>
             </div>
+          ) : isRechargeLocked ? (
+            <section
+              aria-label="₹399 Monthly Recharge Required"
+              className="w-full max-w-md mx-auto rounded-3xl bg-white border-2 border-amber-400 shadow-lg overflow-hidden"
+            >
+              <div className="bg-gradient-to-br from-[#0B1120] via-[#172554] to-[#0d5c2d] text-white p-5 sm:p-6 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 border border-emerald-300/60 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>{lang === 'te' ? 'అకౌంట్ అప్రూవ్ అయింది' : 'Approved'}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#f6c41c] text-[#0d2244] px-2.5 py-0.5 text-[11px] font-black">
+                    <IndianRupee className="w-3 h-3 shrink-0" />
+                    <span>
+                      {rechargeGate.isExpired
+                        ? 'Recharge: Expired'
+                        : 'Recharge: Pending ₹399'}
+                    </span>
+                  </span>
+                </div>
+                <h2 className="text-xl font-black tracking-tight leading-snug">
+                  ₹399 Monthly Recharge Required
+                </h2>
+                <p className="text-xs sm:text-sm text-emerald-100 leading-relaxed">
+                  {rechargeGate.isExpired
+                    ? lang === 'te'
+                      ? 'మీ ₹399 నెలవారీ రీఛార్జ్ గడువు ముగిసింది. బుకింగ్స్ మళ్లీ తీసుకోవడానికి రీఛార్జ్ పూర్తి చేయండి.'
+                      : 'Your ₹399 monthly recharge has expired. Renew now to go online and accept bookings.'
+                    : lang === 'te'
+                      ? 'మీ అకౌంట్ అడ్మిన్ ద్వారా అప్రూవ్ చేయబడింది! ఆన్‌లైన్‌లోకి వెళ్లి బుకింగ్స్ తీసుకోవడానికి ₹399 నెలవారీ రీఛార్జ్ (30 రోజులు) తప్పనిసరి.'
+                      : 'Your account is approved! Complete the mandatory ₹399 monthly recharge (30 days validity) to unlock your bookings dashboard and go online.'}
+                </p>
+              </div>
+
+              <div className="p-5 sm:p-6 space-y-4">
+                <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 text-xs space-y-1">
+                  <p className="font-extrabold text-slate-900 text-sm">{partnerProfile.name}</p>
+                  <p className="font-mono text-slate-700">
+                    {displayedPartnerId} · {partnerProfile.phone}
+                  </p>
+                  <p className="text-amber-800 font-bold pt-1">
+                    {lang === 'te'
+                      ? 'రీఛార్జ్ పూర్తయ్యే వరకు బుకింగ్స్ డాష్‌బోర్డ్ మరియు Online బటన్ లాక్ చేయబడి ఉంటాయి.'
+                      : 'Bookings dashboard & Online toggle remain locked until ₹399 recharge is active.'}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowRechargeModal(true)}
+                  className="w-full min-h-[50px] whitespace-nowrap py-3 px-4 rounded-2xl bg-[#f6c41c] hover:bg-[#eab308] text-[#0d2244] text-base font-black inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer tap-spring"
+                >
+                  <IndianRupee className="w-5 h-5 shrink-0" strokeWidth={2.5} />
+                  <span>Pay ₹399 Recharge</span>
+                </button>
+
+                <a
+                  href={`https://wa.me/91${CARE_PHONE}?text=${encodeURIComponent(
+                    `నమస్కారం S Spot Services! నా అకౌంట్ అప్రూవ్ అయింది. ₹399 Monthly Recharge సహాయం కోసం సంప్రదిస్తున్నాను.\n• Name: ${partnerProfile.name}\n• Phone: ${partnerProfile.phone}\n• ID: ${displayedPartnerId}`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full min-h-[46px] whitespace-nowrap py-3 px-4 rounded-2xl bg-[#25D366] hover:bg-[#1fb858] text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-sm tap-spring"
+                >
+                  <MessageCircle className="w-4 h-4 shrink-0" />
+                  <span>WhatsApp 9491954341</span>
+                </a>
+              </div>
+            </section>
           ) : partnerNavTab === 'map' ? (
             (() => {
               const mapOrder = activeAcceptedDispatches[0] ?? nearbyAvailable[0]?.order ?? null;
@@ -5688,6 +5782,7 @@ export function PartnerPortalView({
       {hasSession &&
         partnerProfile &&
         partnerProfile.status === 'approved' &&
+        !isRechargeLocked &&
         typeof document !== 'undefined' &&
         createPortal(
           <nav
@@ -5775,14 +5870,14 @@ export function PartnerPortalView({
           captainDisplayId={partnerProfile.partnerId || partnerProfile.uid}
           onClose={() => setShowRechargeModal(false)}
           onNotify={onNotify}
-          onActivated={(expiresAt) => {
+          onActivated={(expiresAt, utr) => {
             setLocalSubState({active: true, expiresAt});
             setShowRechargeModal(false);
-            onNotify?.(
-              lang === 'te'
-                ? '₹399 (1 నెల) ప్లాన్ యాక్టివేట్ అయ్యింది! ఇప్పుడు ఆన్‌లైన్ డ్యూటీ ON చేయవచ్చు.'
-                : '₹399 monthly plan activated! You can now go Online.'
-            );
+            if (onRechargeActivated) {
+              onRechargeActivated(expiresAt, utr);
+            } else {
+              onNotify?.('మీరు ఇప్పుడు ఆన్‌లైన్‌లో ఉన్నారు — బుకింగ్స్ తీసుకోవడానికి సిద్ధం');
+            }
           }}
         />
       )}

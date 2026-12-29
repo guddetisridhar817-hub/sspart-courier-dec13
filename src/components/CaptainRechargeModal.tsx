@@ -162,7 +162,7 @@ export function CaptainRechargeModal({
                 if (errorMsg) setErrorMsg('');
               }}
               placeholder="e.g. 436123456789"
-              className="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              className="w-full h-11 rounded-xl border border-slate-300 px-3 text-[16px] font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
             {errorMsg && <p className="text-xs font-bold text-rose-600">{errorMsg}</p>}
           </div>

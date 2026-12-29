@@ -227,6 +227,10 @@ export interface PartnerProfile {
   approvedAtMs?: number;
   subscriptionActive?: boolean;
   subscriptionExpiresAt?: number | string | null;
+  rechargeStatus?: 'pending_recharge' | 'active' | 'expired' | string;
+  rechargePlan?: string;
+  rechargePaidAtMs?: number;
+  rechargeExpiry?: number | string | null;
   planId?: string;
   upiTxnRef?: string;
   lat?: number;

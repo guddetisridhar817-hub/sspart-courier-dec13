@@ -8,6 +8,7 @@ import {
   FileCheck2,
   FileText,
   IdCard,
+  IndianRupee,
   Loader2,
   Maximize2,
   Phone,
@@ -31,6 +32,7 @@ import {
   APPROVAL_FIVE_COLUMNS,
   getApprovalFiveDocs,
 } from '../utils/dispatchAndSession';
+import {getCaptainDutyAccess} from '../utils/captainRecharge';
 import {isSafeDocumentUrl} from '../utils/imageCompress';
 import {DriverSelfieAvatar} from './DriverSelfieAvatar';
 
@@ -57,6 +59,7 @@ interface AdminDriversTableProps {
     uid: string,
     status: 'pending' | 'approved' | 'rejected'
   ) => Promise<void> | void;
+  onVerifyDriverRecharge?: (uid: string) => Promise<void> | void;
   onUpdateVehicleDocStatus: (
     uid: string,
     docKey: VehicleDocKey,
@@ -103,6 +106,7 @@ export function AdminDriversTable({
   lang,
   summaryCounts,
   onUpdateDriverStatus,
+  onVerifyDriverRecharge,
   onUpdateVehicleDocStatus,
   onEditDriver,
   onDeleteDriver,
@@ -329,7 +333,20 @@ export function AdminDriversTable({
     drivers.filter((d) => normalizedStatus(d.status) === 'approved').length;
   const computedOnline =
     summaryCounts?.online ??
-    drivers.filter((d) => normalizedStatus(d.status) === 'approved' && Boolean(d.isOnline)).length;
+    drivers.filter(
+      (d) =>
+        normalizedStatus(d.status) === 'approved' &&
+        Boolean(d.isOnline) &&
+        getCaptainDutyAccess({
+          phone: d.phone,
+          approvalStatus: d.status,
+          isApproved: d.isApproved,
+          subscriptionActive: d.subscriptionActive,
+          subscriptionExpiresAt: d.subscriptionExpiresAt,
+          rechargeExpiry: d.rechargeExpiry,
+          rechargeStatus: d.rechargeStatus,
+        }).canGoOnline
+    ).length;
 
   return (
     <div className="w-full bg-[#1e120a] text-white p-3.5 sm:p-4 rounded-2xl border border-amber-900/60 shadow-lg">
@@ -488,17 +505,46 @@ export function AdminDriversTable({
                             Offline KYC Pending
                           </span>
                         )}
-                      {driver.status === 'approved' && (
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            driver.isOnline
-                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                              : 'bg-slate-700/60 text-slate-300 border border-slate-600/40'
-                          }`}
-                        >
-                          {driver.isOnline ? 'Online Duty' : 'Offline'}
-                        </span>
-                      )}
+                      {driver.status === 'approved' && (() => {
+                        const rcGate = getCaptainDutyAccess({
+                          phone: driver.phone,
+                          approvalStatus: driver.status,
+                          isApproved: driver.isApproved,
+                          subscriptionActive: driver.subscriptionActive,
+                          subscriptionExpiresAt: driver.subscriptionExpiresAt,
+                          rechargeExpiry: driver.rechargeExpiry,
+                          rechargeStatus: driver.rechargeStatus,
+                        });
+                        const isActiveRecharge = rcGate.canGoOnline;
+                        return (
+                          <>
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap border ${
+                                isActiveRecharge
+                                  ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'
+                                  : 'bg-amber-500/20 text-amber-200 border-amber-400/40'
+                              }`}
+                            >
+                              {rcGate.reason === 'DEV_TEST_BYPASS'
+                                ? 'Test Mode (Free)'
+                                : isActiveRecharge
+                                  ? `Recharge: Active (${rcGate.daysLeft}d)`
+                                  : rcGate.isExpired
+                                    ? 'Recharge: Expired'
+                                    : 'Recharge: Pending ₹399'}
+                            </span>
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                driver.isOnline && isActiveRecharge
+                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                  : 'bg-slate-700/60 text-slate-300 border border-slate-600/40'
+                              }`}
+                            >
+                              {driver.isOnline && isActiveRecharge ? 'Online Duty' : 'Offline'}
+                            </span>
+                          </>
+                        );
+                      })()}
                     </div>
                   </td>
 
@@ -557,7 +603,7 @@ export function AdminDriversTable({
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition cursor-pointer"
                           >
                             <Check className="w-3.5 h-3.5" />
-                            <span>Approve &amp; Go Online</span>
+                            <span>Approve</span>
                           </button>
                           <button
                             type="button"
@@ -570,6 +616,27 @@ export function AdminDriversTable({
                           </button>
                         </>
                       )}
+                      {driver.status === 'approved' &&
+                        onVerifyDriverRecharge &&
+                        !getCaptainDutyAccess({
+                          phone: driver.phone,
+                          approvalStatus: driver.status,
+                          isApproved: driver.isApproved,
+                          subscriptionActive: driver.subscriptionActive,
+                          subscriptionExpiresAt: driver.subscriptionExpiresAt,
+                          rechargeExpiry: driver.rechargeExpiry,
+                          rechargeStatus: driver.rechargeStatus,
+                        }).canGoOnline && (
+                          <button
+                            type="button"
+                            disabled={isQuotaExceeded}
+                            onClick={() => void onVerifyDriverRecharge(driver.uid)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#f6c41c] hover:bg-[#eab308] disabled:opacity-50 text-[#0d2244] rounded-lg text-xs font-extrabold transition cursor-pointer whitespace-nowrap"
+                          >
+                            <IndianRupee className="w-3.5 h-3.5 shrink-0" />
+                            <span>Verify ₹399</span>
+                          </button>
+                        )}
                       <button
                         type="button"
                         onClick={() => openModal(driver, 'edit')}

@@ -15,40 +15,57 @@ export const CAPTAIN_MONTHLY_PLAN = {
   note: 'Sspart Captain 1 Month Plan',
 } as const;
 
+export function readExpiryMs(val?: number | string | null): number {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (typeof val === 'string' && val.trim()) {
+    const parsed = Date.parse(val);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
+}
+
 export function getRechargeGateStatus(captain?: {
   approvalStatus?: string;
   status?: string;
+  isApproved?: boolean;
   subscriptionActive?: boolean;
   subscriptionExpiresAt?: number | string | null;
+  rechargeExpiry?: number | string | null;
+  rechargeStatus?: string;
 }) {
   const normalizedStatus = String(captain?.approvalStatus ?? captain?.status ?? '').toLowerCase();
-  if (normalizedStatus !== 'approved') {
+  if (normalizedStatus !== 'approved' || captain?.isApproved === false) {
     return {
       canGoOnline: false,
       requiresRecharge: false,
+      isExpired: false,
       reason: 'NOT_APPROVED' as const,
-      messageTe: 'అడ్మిన్ అప్రూవల్ వచ్చిన తర్వాతే ఆన్‌లైన్‌లోకి వెళ్లగలరు.',
+      messageTe: 'అడ్మిన్ అప్రూవల్ కోసం వేచి ఉంది.',
     };
   }
-  const expiryMs =
-    typeof captain?.subscriptionExpiresAt === 'number'
-      ? captain.subscriptionExpiresAt
-      : captain?.subscriptionExpiresAt
-        ? Date.parse(captain.subscriptionExpiresAt)
-        : 0;
-  const isActive = Boolean(captain?.subscriptionActive) && expiryMs > Date.now();
+  const expiryMs = readExpiryMs(captain?.rechargeExpiry ?? captain?.subscriptionExpiresAt);
+  const hasPriorExpiry = expiryMs > 0;
+  const rechargeStatusOk =
+    captain?.rechargeStatus === undefined || captain?.rechargeStatus === 'active';
+  const isActive = Boolean(captain?.subscriptionActive) && rechargeStatusOk && expiryMs > Date.now();
   if (!isActive) {
+    const isExpired =
+      captain?.rechargeStatus === 'expired' || (hasPriorExpiry && expiryMs <= Date.now());
     return {
       canGoOnline: false,
       requiresRecharge: true,
+      isExpired,
       reason: 'RECHARGE_REQUIRED' as const,
       plan: CAPTAIN_MONTHLY_PLAN,
-      messageTe: 'ఆన్‌లైన్‌లోకి వెళ్లడానికి ₹399 (1 నెల) రీఛార్జ్ చేయండి.',
+      messageTe: isExpired
+        ? 'మీ ₹399 నెలవారీ రీఛార్జ్ గడువు ముగిసింది. మళ్లీ ₹399 రీఛార్జ్ చేయండి.'
+        : 'ఆన్‌లైన్‌లోకి వెళ్లడానికి ₹399 (1 నెల) రీఛార్జ్ చేయండి.',
     };
   }
   return {
     canGoOnline: true,
     requiresRecharge: false,
+    isExpired: false,
     reason: 'ACTIVE' as const,
     daysLeft: Math.max(1, Math.ceil((expiryMs - Date.now()) / (1000 * 60 * 60 * 24))),
   };
@@ -69,13 +86,17 @@ export function getCaptainDutyAccess(captain?: {
   phone?: string;
   approvalStatus?: string;
   status?: string;
+  isApproved?: boolean;
   subscriptionActive?: boolean;
   subscriptionExpiresAt?: number | string | null;
+  rechargeExpiry?: number | string | null;
+  rechargeStatus?: string;
 }) {
   if (isDeveloperTestNumber(captain?.phone)) {
     return {
       canGoOnline: true,
       requiresRecharge: false,
+      isExpired: false,
       reason: 'DEV_TEST_BYPASS' as const,
       isTestMode: true,
       messageTe: 'టెస్టింగ్ నంబర్ (9491954341) — రీఛార్జ్ లేకుండా డైరెక్ట్ ఓపెన్.',
@@ -116,11 +137,16 @@ export async function activateCaptainMonthlyPlan(
   const expiresAt = Date.now() + CAPTAIN_MONTHLY_PLAN.validityDays * 24 * 60 * 60 * 1000;
   await updateDoc(doc(db, collectionName, captainId), {
     subscriptionActive: true,
+    rechargeStatus: 'active',
+    rechargePlan: '399_monthly',
     planId: CAPTAIN_MONTHLY_PLAN.planId,
     subscriptionAmount: CAPTAIN_MONTHLY_PLAN.amountInr,
     upiId: CAPTAIN_MONTHLY_PLAN.upiId,
     upiTxnRef: trimmedUtr,
+    rechargePaidAt: serverTimestamp(),
+    rechargeExpiry: expiresAt,
     subscriptionExpiresAt: expiresAt,
+    isOnline: true,
     updatedAt: serverTimestamp(),
   });
   return expiresAt;

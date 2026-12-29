@@ -141,13 +141,16 @@ import type {
   ViewMode,
 } from './types';
 import {
+  applyRetroactiveRechargeGate,
   doesCargoBookingMatchCaptain,
   getCaptainDisplayLabels,
   getCargoPickupDistanceKm,
+  hasActiveDriverRecharge,
   resolveBookingVehicleCategory,
   resolveCaptainVehicleCategory,
   type CaptainTypeId,
 } from './utils/captainTypes';
+import {CAPTAIN_MONTHLY_PLAN, getCaptainDutyAccess} from './utils/captainRecharge';
 import {inferTsApStateFromCoord, NEARBY_CARGO_RADIUS_KM} from './utils/tsApGeo';
 import {
   playIncomingRingtone,
@@ -433,7 +436,16 @@ export function App() {
   const [isCareAuthenticated, setIsCareAuthenticated] = useState<boolean>(false);
   const [partnerSession, setPartnerSession] = useState<PartnerProfile | null>(() => {
     const stored = loadFromStorage<PartnerProfile | null>(STORAGE_KEYS.partnerSession, null);
-    return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : null;
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return null;
+    const sanitized = applyRetroactiveRechargeGate(stored);
+    if (sanitized !== stored) {
+      try {
+        localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(stripDataUrlDocs(sanitized)));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return sanitized;
   });
   const [testPortalRole, setTestPortalRole] = useState<DualTestRoleFilter>('all');
 
@@ -816,7 +828,7 @@ export function App() {
       if (!forceRefresh) {
         const hit = readCache<PartnerProfile[]>(cacheKey);
         if (hit) {
-          setPartners(hit.data);
+          setPartners(hit.data.map((p) => (p && typeof p === 'object' ? applyRetroactiveRechargeGate(p) : p)));
           setLastAdminUpdatedMs((prev) => prev ?? hit.savedAt);
           fetchedKeysRef.current.add(cacheKey);
           return;
@@ -949,7 +961,7 @@ export function App() {
         const hit = readCache<PartnerProfile[]>(cacheKey);
         if (hit) {
           setDriversError(null);
-          setDrivers(hit.data);
+          setDrivers(hit.data.map((d) => (d && typeof d === 'object' ? applyRetroactiveRechargeGate(d) : d)));
           setLastAdminUpdatedMs((prev) => prev ?? hit.savedAt);
           fetchedKeysRef.current.add(cacheKey);
           return;
@@ -1277,6 +1289,7 @@ export function App() {
             updated.status === 'approved' &&
             updated.isApproved !== false &&
             updated.isOnline === true &&
+            getCaptainDutyAccess(updated).canGoOnline &&
             approvedOnlineToastKeyRef.current !== `${updated.uid}:approved_online`
           ) {
             approvedOnlineToastKeyRef.current = `${updated.uid}:approved_online`;
@@ -1608,7 +1621,12 @@ export function App() {
           } catch {
             // Ignore storage errors
           }
-          if (updated.status === 'approved' && updated.isApproved !== false && updated.isOnline === true) {
+          if (
+            updated.status === 'approved' &&
+            updated.isApproved !== false &&
+            updated.isOnline === true &&
+            getCaptainDutyAccess(updated).canGoOnline
+          ) {
             approvedOnlineToastKeyRef.current = `${updated.uid}:approved_online`;
             showToast('మీరు ఇప్పుడు ఆన్‌లైన్‌లో ఉన్నారు — బుకింగ్స్ తీసుకోవడానికి సిద్ధం');
             void requestAlertPermissions();
@@ -1640,11 +1658,15 @@ export function App() {
   // Lightweight smart poll every 20s ONLY while Captain is ONLINE, in Captain view, and tab is visible.
   // Stops immediately when OFFLINE or tab is hidden (Spark Free friendly: where('status','==','pending') + limit(5)).
   useEffect(() => {
+    const isTechActive =
+      partnerSessionRole === 'technician' ||
+      (partnerSessionIdCode ?? '').toUpperCase().startsWith('TECH-');
     const isCaptainActiveAndOnline =
       isDeliveryPortal &&
       Boolean(partnerSessionUid) &&
       partnerSessionStatus === 'approved' &&
-      partnerSessionIsOnline !== false;
+      partnerSessionIsOnline === true &&
+      (isTechActive || getCaptainDutyAccess(partnerSessionRef.current ?? undefined).canGoOnline);
 
     if (!isCaptainActiveAndOnline) {
       return;
@@ -1785,7 +1807,7 @@ export function App() {
       stopPolling();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [isDeliveryPortal, partnerSessionUid, partnerSessionStatus, partnerSessionIsOnline]);
+  }, [isDeliveryPortal, partnerSessionUid, partnerSessionStatus, partnerSessionIsOnline, partnerSessionRole, partnerSessionIdCode]);
 
   // Load Admin Panel collections ONLY when verified Admin Panel is open.
   // Uses one-time cached getDocs queries (limit 20, 3-minute TTL) plus a single
@@ -1821,7 +1843,16 @@ export function App() {
   ]);
 
   useEffect(() => {
-    if (!isDeliveryPortal || !partnerSessionDocId || partnerSessionStatus !== 'approved' || partnerSessionIsOnline === false) {
+    const isTechActive =
+      partnerSessionRole === 'technician' ||
+      (partnerSessionIdCode ?? '').toUpperCase().startsWith('TECH-');
+    if (
+      !isDeliveryPortal ||
+      !partnerSessionDocId ||
+      partnerSessionStatus !== 'approved' ||
+      partnerSessionIsOnline !== true ||
+      (!isTechActive && !getCaptainDutyAccess(partnerSessionRef.current ?? undefined).canGoOnline)
+    ) {
       return;
     }
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -1841,6 +1872,17 @@ export function App() {
         : SSPART_PARTNERS_COLLECTION;
 
     const writeCaptainLocation = (coord: {lat: number; lng: number}, force = false) => {
+      const current = partnerSessionRef.current;
+      const currentIsTech =
+        current?.role === 'technician' ||
+        (current?.partnerId ?? '').toUpperCase().startsWith('TECH-');
+      if (
+        !current ||
+        current.isOnline !== true ||
+        (!currentIsTech && !getCaptainDutyAccess(current).canGoOnline)
+      ) {
+        return;
+      }
       setRiderCoords(coord);
       setRiderGpsStatus('active');
       const now = Date.now();
@@ -1910,8 +1952,13 @@ export function App() {
   ]);
 
   useEffect(() => {
+    const isTechActive =
+      partnerSessionRole === 'technician' ||
+      (partnerSessionIdCode ?? '').toUpperCase().startsWith('TECH-');
     const shouldKeepScreenAwake = Boolean(
-      partnerSessionStatus === 'approved' && partnerSessionIsOnline !== false
+      partnerSessionStatus === 'approved' &&
+        partnerSessionIsOnline === true &&
+        (isTechActive || getCaptainDutyAccess(partnerSessionRef.current ?? undefined).canGoOnline)
     );
     if (shouldKeepScreenAwake) {
       void enableDriverScreenKeepAwake();
@@ -4714,11 +4761,34 @@ export function App() {
           ? SSPART_TECHNICIANS_COLLECTION
           : SSPART_PARTNERS_COLLECTION;
 
-      const sessionObj: PartnerProfile = {...matched, isApproved: true, isOnline: true};
+      const isTechAccount =
+        matched.role === 'technician' || matched.partnerId.toUpperCase().startsWith('TECH-');
+      const dutyAccess = getCaptainDutyAccess({
+        phone: matched.phone,
+        approvalStatus: matched.status,
+        isApproved: true,
+        subscriptionActive: matched.subscriptionActive,
+        subscriptionExpiresAt: matched.subscriptionExpiresAt,
+        rechargeExpiry: matched.rechargeExpiry,
+        rechargeStatus: matched.rechargeStatus,
+      });
+      const canEnterOnline = isTechAccount || dutyAccess.canGoOnline;
+      const sessionObj: PartnerProfile = {
+        ...matched,
+        isApproved: true,
+        isOnline: canEnterOnline,
+      };
 
-      if (matched.docId) {
+      if (matched.docId && canEnterOnline) {
         void updateDoc(doc(db, targetCollection, matched.docId), {
           isOnline: true,
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+      } else if (matched.docId && !canEnterOnline && matched.role !== 'technician') {
+        void updateDoc(doc(db, targetCollection, matched.docId), {
+          isOnline: false,
+          subscriptionActive: false,
+          rechargeStatus: dutyAccess.isExpired ? 'expired' : 'pending_recharge',
           updatedAt: serverTimestamp(),
         }).catch(() => {});
       }
@@ -4739,10 +4809,14 @@ export function App() {
           ? 'technician'
           : 'partner'
       );
-      void requestAlertPermissions();
-      void enableDriverScreenKeepAwake();
-      approvedOnlineToastKeyRef.current = `${sessionObj.uid}:approved_online`;
-      showToast('మీరు ఇప్పుడు ఆన్‌లైన్‌లో ఉన్నారు — బుకింగ్స్ తీసుకోవడానికి సిద్ధం');
+      if (canEnterOnline) {
+        void requestAlertPermissions();
+        void enableDriverScreenKeepAwake();
+        approvedOnlineToastKeyRef.current = `${sessionObj.uid}:approved_online`;
+        showToast('మీరు ఇప్పుడు ఆన్‌లైన్‌లో ఉన్నారు — బుకింగ్స్ తీసుకోవడానికి సిద్ధం');
+      } else {
+        showToast(dutyAccess.messageTe || '₹399 మంత్లీ రీఛార్జ్ అవసరం — రీఛార్జ్ చేసిన తర్వాతే ఆన్‌లైన్‌లోకి రాగలరు');
+      }
       playSoundEffect('login');
       return {ok: true, partner: sessionObj};
     } catch (err) {
@@ -4841,10 +4915,28 @@ export function App() {
 
   const handleToggleDutyStatus = async (isOnline: boolean) => {
     if (!partnerSession || partnerSession.status !== 'approved') return;
+    const isTechSession =
+      partnerSession.role === 'technician' ||
+      partnerSession.partnerId.toUpperCase().startsWith('TECH-');
+    if (isOnline && !isTechSession) {
+      const access = getCaptainDutyAccess({
+        phone: partnerSession.phone,
+        approvalStatus: partnerSession.status,
+        isApproved: partnerSession.isApproved,
+        subscriptionActive: partnerSession.subscriptionActive,
+        subscriptionExpiresAt: partnerSession.subscriptionExpiresAt,
+        rechargeExpiry: partnerSession.rechargeExpiry,
+        rechargeStatus: partnerSession.rechargeStatus,
+      });
+      if (!access.canGoOnline) {
+        showToast(access.messageTe || '₹399 మంత్లీ రీఛార్జ్ అవసరం — రీఛార్జ్ చేసిన తర్వాతే ఆన్‌లైన్‌లోకి రాగలరు');
+        return;
+      }
+    }
     const updated: PartnerProfile = {...partnerSession, isOnline, updatedAtMs: Date.now()};
     setPartnerSession(updated);
     try {
-      localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(updated));
+      localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(stripDataUrlDocs(updated)));
     } catch {
       // Ignore storage errors
     }
@@ -5205,8 +5297,33 @@ export function App() {
       driverTarget?.status ?? partnerTarget?.status ?? 'pending'
     );
     const wasOnline = Boolean(partnerTarget?.isOnline ?? driverTarget?.isOnline);
-    const willBeOnline = status === 'approved';
+    const existingAccess = getCaptainDutyAccess({
+      phone: partnerTarget?.phone ?? driverTarget?.phone,
+      approvalStatus: 'approved',
+      isApproved: true,
+      subscriptionActive: partnerTarget?.subscriptionActive ?? driverTarget?.subscriptionActive,
+      subscriptionExpiresAt:
+        partnerTarget?.subscriptionExpiresAt ?? driverTarget?.subscriptionExpiresAt,
+      rechargeExpiry: partnerTarget?.rechargeExpiry ?? driverTarget?.rechargeExpiry,
+      rechargeStatus: partnerTarget?.rechargeStatus ?? driverTarget?.rechargeStatus,
+    });
+    const hasExistingActiveRecharge =
+      existingAccess.reason === 'ACTIVE' || existingAccess.reason === 'DEV_TEST_BYPASS';
+    // Approving a driver MUST NOT force them online before ₹399 recharge is complete.
+    const willBeOnline = status === 'approved' && hasExistingActiveRecharge ? wasOnline : false;
     const isApprovedNext = status === 'approved';
+    const nextRechargeStatus =
+      status === 'approved'
+        ? hasExistingActiveRecharge
+          ? 'active'
+          : 'pending_recharge'
+        : undefined;
+    const nextSubActive =
+      status === 'approved'
+        ? hasExistingActiveRecharge
+          ? true
+          : false
+        : undefined;
     const summaryRef = doc(db, ADMIN_STATS_COLLECTION, DRIVERS_SUMMARY_DOC_ID);
     let updatedSummary: DriversSummaryCounts | null = null;
 
@@ -5239,7 +5356,13 @@ export function App() {
             status: status === 'approved' ? 'approved' : status === 'rejected' ? 'rejected' : titleStatus,
             isApproved: isApprovedNext,
             isOnline: willBeOnline,
-            ...(status === 'approved' ? {approvedAt: serverTimestamp()} : {}),
+            ...(status === 'approved'
+              ? {
+                  approvedAt: serverTimestamp(),
+                  subscriptionActive: Boolean(nextSubActive),
+                  rechargeStatus: nextRechargeStatus ?? 'pending_recharge',
+                }
+              : {}),
             updatedAt: serverTimestamp(),
           });
         }
@@ -5248,7 +5371,13 @@ export function App() {
             status,
             isApproved: isApprovedNext,
             isOnline: willBeOnline,
-            ...(status === 'approved' ? {approvedAt: serverTimestamp()} : {}),
+            ...(status === 'approved'
+              ? {
+                  approvedAt: serverTimestamp(),
+                  subscriptionActive: Boolean(nextSubActive),
+                  rechargeStatus: nextRechargeStatus ?? 'pending_recharge',
+                }
+              : {}),
             rejectionReason: cleanReason,
             updatedAt: serverTimestamp(),
           });
@@ -5267,7 +5396,9 @@ export function App() {
               pendingApproval: partners.filter((p) => p.status === 'pending').length,
               approved: partners.filter((p) => p.status === 'approved').length,
               rejected: partners.filter((p) => p.status === 'rejected').length,
-              onlineDuty: partners.filter((p) => p.status === 'approved' && p.isOnline).length,
+              onlineDuty: partners.filter(
+                (p) => p.status === 'approved' && p.isOnline && getCaptainDutyAccess(p).canGoOnline
+              ).length,
             };
 
         updatedSummary = computeNextDriversSummary(
@@ -5321,7 +5452,13 @@ export function App() {
               status,
               isApproved: isApprovedNext,
               isOnline: willBeOnline,
-              ...(status === 'approved' ? {approvedAtMs: nowMs} : {}),
+              ...(status === 'approved'
+                ? {
+                    approvedAtMs: nowMs,
+                    subscriptionActive: Boolean(nextSubActive),
+                    rechargeStatus: nextRechargeStatus ?? 'pending_recharge',
+                  }
+                : {}),
               updatedAtMs: nowMs,
             }
           : d
@@ -5334,7 +5471,13 @@ export function App() {
               status,
               isApproved: isApprovedNext,
               isOnline: willBeOnline,
-              ...(status === 'approved' ? {approvedAtMs: nowMs} : {}),
+              ...(status === 'approved'
+                ? {
+                    approvedAtMs: nowMs,
+                    subscriptionActive: Boolean(nextSubActive),
+                    rechargeStatus: nextRechargeStatus ?? 'pending_recharge',
+                  }
+                : {}),
               rejectionReason: cleanReason,
               updatedAtMs: nowMs,
             }
@@ -5352,7 +5495,13 @@ export function App() {
         status,
         isApproved: isApprovedNext,
         isOnline: willBeOnline,
-        ...(status === 'approved' ? {approvedAtMs: nowMs} : {}),
+        ...(status === 'approved'
+          ? {
+              approvedAtMs: nowMs,
+              subscriptionActive: Boolean(nextSubActive),
+              rechargeStatus: nextRechargeStatus ?? 'pending_recharge',
+            }
+          : {}),
         rejectionReason: cleanReason,
         updatedAtMs: nowMs,
       };
@@ -5365,9 +5514,256 @@ export function App() {
     });
     showToast(
       status === 'approved'
-        ? 'డ్రైవర్ అప్రూవ్ అయి ఆన్‌లైన్‌లోకి వచ్చారు!'
+        ? hasExistingActiveRecharge
+          ? 'డ్రైవర్ అప్రూవ్ అయ్యారు!'
+          : 'డ్రైవర్ అప్రూవ్ అయ్యారు! ఆన్‌లైన్‌లోకి రావడానికి ₹399 రీఛార్జ్ పెండింగ్.'
         : t.partnerStatusUpdatedToast
     );
+  };
+
+  const handleRechargeActivated = useCallback(
+    (expiresAt: number, utr: string) => {
+      const nowMs = Date.now();
+      setPartnerSession((prev) => {
+        if (!prev) return prev;
+        const next: PartnerProfile = {
+          ...prev,
+          subscriptionActive: true,
+          rechargeStatus: 'active',
+          rechargePlan: '399_monthly',
+          planId: CAPTAIN_MONTHLY_PLAN.planId,
+          upiTxnRef: utr,
+          rechargePaidAtMs: nowMs,
+          rechargeExpiry: expiresAt,
+          subscriptionExpiresAt: expiresAt,
+          isOnline: true,
+          updatedAtMs: nowMs,
+        };
+        try {
+          localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(stripDataUrlDocs(next)));
+        } catch {
+          // Ignore storage errors
+        }
+        return next;
+      });
+      void requestAlertPermissions();
+      void enableDriverScreenKeepAwake();
+      showToast('మీరు ఇప్పుడు ఆన్‌లైన్‌లో ఉన్నారు — బుకింగ్స్ తీసుకోవడానికి సిద్ధం');
+    },
+    [showToast]
+  );
+
+  const handleVerifyDriverRecharge = async (uid: string) => {
+    const {driverTarget, partnerTarget} = findDriverOrPartner(uid);
+    const partnerDocId = partnerTarget?.docId || driverTarget?.docId;
+    const driverDocId = driverTarget?.driverDocId || partnerTarget?.driverDocId;
+    const expiresAt = Date.now() + CAPTAIN_MONTHLY_PLAN.validityDays * 24 * 60 * 60 * 1000;
+    const nowMs = Date.now();
+    const rechargeFields = {
+      subscriptionActive: true,
+      rechargeStatus: 'active' as const,
+      rechargePlan: '399_monthly' as const,
+      planId: CAPTAIN_MONTHLY_PLAN.planId,
+      subscriptionAmount: CAPTAIN_MONTHLY_PLAN.amountInr,
+      upiId: CAPTAIN_MONTHLY_PLAN.upiId,
+      upiTxnRef: 'ADMIN_VERIFIED',
+      rechargePaidAt: serverTimestamp(),
+      rechargeExpiry: expiresAt,
+      subscriptionExpiresAt: expiresAt,
+      isOnline: true,
+      updatedAt: serverTimestamp(),
+    };
+    try {
+      const writes: Promise<unknown>[] = [];
+      if (partnerDocId) {
+        writes.push(updateDoc(doc(db, SSPART_PARTNERS_COLLECTION, partnerDocId), rechargeFields));
+      }
+      if (driverDocId) {
+        writes.push(updateDoc(doc(db, DRIVERS_COLLECTION, driverDocId), rechargeFields));
+      }
+      if (writes.length === 0) {
+        showToast(
+          lang === 'te'
+            ? 'డ్రైవర్ Firestore డాక్యుమెంట్ దొరకలేదు.'
+            : 'Driver Firestore record not found.'
+        );
+        return;
+      }
+      await Promise.all(writes);
+      const localPatch = {
+        subscriptionActive: true,
+        rechargeStatus: 'active',
+        rechargePlan: '399_monthly',
+        planId: CAPTAIN_MONTHLY_PLAN.planId,
+        upiTxnRef: 'ADMIN_VERIFIED',
+        rechargePaidAtMs: nowMs,
+        rechargeExpiry: expiresAt,
+        subscriptionExpiresAt: expiresAt,
+        isOnline: true,
+        updatedAtMs: nowMs,
+      };
+      setDrivers((prev) =>
+        prev.map((d) =>
+          d.driverDocId === driverDocId || d.uid === uid ? {...d, ...localPatch} : d
+        )
+      );
+      setPartners((prev) =>
+        prev.map((p) =>
+          p && typeof p === 'object' && (p.uid === uid || p.docId === partnerDocId)
+            ? {...p, ...localPatch}
+            : p
+        )
+      );
+      setPartnerSession((prev) => {
+        if (!prev) return prev;
+        if (prev.uid !== uid && prev.docId !== partnerDocId && prev.driverDocId !== driverDocId) {
+          return prev;
+        }
+        const next = {...prev, ...localPatch};
+        try {
+          localStorage.setItem(STORAGE_KEYS.partnerSession, JSON.stringify(stripDataUrlDocs(next)));
+        } catch {
+          // Ignore storage errors
+        }
+        return next;
+      });
+      clearCachePrefix(CACHE_PREFIX.drivers);
+      clearCachePrefix(CACHE_PREFIX.partners);
+      clearCache(CACHE_KEYS.driversSummary());
+      showToast('₹399 రీఛార్జ్ వెరిఫై చేయబడింది — డ్రైవర్ ఇప్పుడు ఆన్‌లైన్!');
+    } catch (err) {
+      console.error('Admin verify ₹399 recharge error:', err);
+      showToast(
+        lang === 'te'
+          ? '₹399 రీఛార్జ్ అప్‌డేట్ చేయడంలో సమస్య వచ్చింది.'
+          : 'Could not verify ₹399 recharge right now.'
+      );
+    }
+  };
+
+  const handleEnforceRechargeGateForAllDrivers = async () => {
+    try {
+      const [driversSnap, partnersSnap] = await Promise.all([
+        getDocs(query(collection(db, DRIVERS_COLLECTION), limit(500))),
+        getDocs(query(collection(db, SSPART_PARTNERS_COLLECTION), limit(500))),
+      ]);
+
+      const pendingUpdates: Array<{
+        collectionName: string;
+        docId: string;
+        isExpired: boolean;
+      }> = [];
+
+      const inspectSnap = (
+        snapDocs: typeof driversSnap.docs,
+        collectionName: string
+      ) => {
+        for (const docSnap of snapDocs) {
+          const data = docSnap.data() as Record<string, unknown>;
+          const phone = typeof data.phone === 'string' ? data.phone : '';
+          const digits = phone.replace(/\D/g, '').slice(-10);
+          if (digits === '9491954341') continue;
+          if (data.role === 'technician') continue;
+          const rawExpiry =
+            (data.rechargeExpiry as number | string | null | undefined) ??
+            (data.subscriptionExpiresAt as number | string | null | undefined) ??
+            null;
+          const expiryMs =
+            typeof rawExpiry === 'number' && Number.isFinite(rawExpiry)
+              ? rawExpiry
+              : typeof rawExpiry === 'string' && rawExpiry.trim()
+                ? Date.parse(rawExpiry)
+                : 0;
+          const isActive = hasActiveDriverRecharge({
+            phone,
+            subscriptionActive:
+              typeof data.subscriptionActive === 'boolean' ? data.subscriptionActive : undefined,
+            rechargeStatus:
+              typeof data.rechargeStatus === 'string' ? data.rechargeStatus : undefined,
+            rechargeExpiry: rawExpiry,
+          });
+          if (isActive) continue;
+          const isExpired =
+            data.rechargeStatus === 'expired' ||
+            (Number.isFinite(expiryMs) && expiryMs > 0 && expiryMs <= Date.now());
+          const targetRechargeStatus = isExpired ? 'expired' : 'pending_recharge';
+          const needsUpdate =
+            data.isOnline === true ||
+            data.subscriptionActive === true ||
+            (data.rechargeStatus !== targetRechargeStatus &&
+              (String(data.status || '').toLowerCase() === 'approved' ||
+                data.rechargeStatus !== undefined));
+          if (!needsUpdate) continue;
+          pendingUpdates.push({
+            collectionName,
+            docId: docSnap.id,
+            isExpired,
+          });
+        }
+      };
+
+      inspectSnap(driversSnap.docs, DRIVERS_COLLECTION);
+      inspectSnap(partnersSnap.docs, SSPART_PARTNERS_COLLECTION);
+
+      if (pendingUpdates.length === 0) {
+        showToast(
+          lang === 'te'
+            ? 'అందరు అన్‌పెయిడ్ డ్రైవర్లు ఇప్పటికే Offline లో ఉన్నారు.'
+            : 'All unpaid drivers are already Offline.'
+        );
+        return;
+      }
+
+      const CHUNK_SIZE = 400;
+      for (let i = 0; i < pendingUpdates.length; i += CHUNK_SIZE) {
+        const batch = writeBatch(db);
+        const chunk = pendingUpdates.slice(i, i + CHUNK_SIZE);
+        for (const item of chunk) {
+          batch.update(doc(db, item.collectionName, item.docId), {
+            isOnline: false,
+            subscriptionActive: false,
+            rechargeStatus: item.isExpired ? 'expired' : 'pending_recharge',
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
+      }
+
+      setDrivers((prev) => prev.map((d) => applyRetroactiveRechargeGate(d)));
+      setPartners((prev) =>
+        prev.map((p) => (p && typeof p === 'object' ? applyRetroactiveRechargeGate(p) : p))
+      );
+      setPartnerSession((prev) => {
+        if (!prev) return prev;
+        const sanitized = applyRetroactiveRechargeGate(prev);
+        if (sanitized !== prev) {
+          try {
+            localStorage.setItem(
+              STORAGE_KEYS.partnerSession,
+              JSON.stringify(stripDataUrlDocs(sanitized))
+            );
+          } catch {
+            // Ignore storage errors
+          }
+        }
+        return sanitized;
+      });
+      clearCachePrefix(CACHE_PREFIX.drivers);
+      clearCachePrefix(CACHE_PREFIX.partners);
+      clearCache(CACHE_KEYS.driversSummary());
+      showToast(
+        lang === 'te'
+          ? `₹399 గేట్ అమలు చేయబడింది — ${pendingUpdates.length} అన్‌పెయిడ్ రికార్డ్‌లను Offline లోకి మార్చాము.`
+          : `₹399 gate enforced — updated ${pendingUpdates.length} unpaid record(s) to Offline.`
+      );
+    } catch (err) {
+      console.error('Enforce ₹399 gate batch error:', err);
+      showToast(
+        lang === 'te'
+          ? '₹399 గేట్ అప్‌డేట్ చేయడంలో సమస్య వచ్చింది. Admin Google Verify ఉందో చెక్ చేయండి.'
+          : 'Could not enforce ₹399 gate right now. Verify Admin Google sign-in.'
+      );
+    }
   };
 
   const handleUpdatePartnerVehicleDocStatus = async (
@@ -5963,6 +6359,7 @@ export function App() {
             isClearingTestBookings={isClearingTestBookings}
             onRegisterServiceCaptain={handleRegisterServiceCaptain}
             onLoginServiceCaptain={handleLoginServiceCaptain}
+            onRechargeActivated={handleRechargeActivated}
           />
         ) : (
           <>
@@ -6127,6 +6524,8 @@ export function App() {
                     onUpdatePartnerStatus={(uid, status, reason) =>
                       handleUpdatePartnerStatus(uid, status, reason)
                     }
+                    onVerifyDriverRecharge={(uid) => handleVerifyDriverRecharge(uid)}
+                    onEnforceRechargeGate={handleEnforceRechargeGateForAllDrivers}
                     onUpdatePartnerVehicleDocStatus={handleUpdatePartnerVehicleDocStatus}
                     onEditPartner={handleEditPartner}
                     onDeletePartner={handleDeletePartner}
@@ -6472,7 +6871,9 @@ export function App() {
         isOnline={Boolean(
           partnerSession &&
             partnerSession.status === 'approved' &&
-            partnerSession.isOnline !== false
+            partnerSession.isApproved !== false &&
+            getCaptainDutyAccess(partnerSession).canGoOnline &&
+            partnerSession.isOnline === true
         )}
         onLogoTap={() => {
           if (!isDeliveryPortal) {

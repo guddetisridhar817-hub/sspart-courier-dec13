@@ -19,6 +19,7 @@ import {
   FileText,
   Home,
   IdCard,
+  IndianRupee,
   KeyRound,
   Lock,
   LogOut,
@@ -42,6 +43,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import {CARE_PHONE} from '../constants';
+import {getCaptainDutyAccess} from '../utils/captainRecharge';
 import {DriverSelfieAvatar} from './DriverSelfieAvatar';
 import {formatCacheTime} from '../utils/firestoreCache';
 import {
@@ -123,6 +125,8 @@ interface CareAdminViewProps {
     status: 'pending' | 'approved' | 'rejected',
     rejectionReason?: string
   ) => Promise<void> | void;
+  onVerifyDriverRecharge?: (uid: string) => Promise<void> | void;
+  onEnforceRechargeGate?: () => Promise<void> | void;
   onUpdatePartnerVehicleDocStatus?: (
     uid: string,
     docKey: VehicleDocKey,
@@ -171,6 +175,8 @@ export function CareAdminView({
   onStopRingtone,
   onUpdateStatus,
   onUpdatePartnerStatus,
+  onVerifyDriverRecharge,
+  onEnforceRechargeGate,
   onUpdatePartnerVehicleDocStatus,
   onEditPartner,
   onDeletePartner,
@@ -228,6 +234,7 @@ export function CareAdminView({
   const [customerSearch, setCustomerSearch] = useState('');
   const [isVerifyingGoogleAdmin, setIsVerifyingGoogleAdmin] = useState(false);
   const [googleVerifyError, setGoogleVerifyError] = useState('');
+  const [isEnforcingGate, setIsEnforcingGate] = useState(false);
 
   const toggleCustomers = () => {
     setShowCustomers((prev) => {
@@ -761,6 +768,14 @@ export function CareAdminView({
         ? {
             ...d,
             isOnline: match.isOnline ?? d.isOnline,
+            subscriptionActive: match.subscriptionActive ?? d.subscriptionActive,
+            subscriptionExpiresAt: match.subscriptionExpiresAt ?? d.subscriptionExpiresAt,
+            rechargeStatus: match.rechargeStatus ?? d.rechargeStatus,
+            rechargePlan: match.rechargePlan ?? d.rechargePlan,
+            rechargePaidAtMs: match.rechargePaidAtMs ?? d.rechargePaidAtMs,
+            rechargeExpiry: match.rechargeExpiry ?? d.rechargeExpiry,
+            planId: match.planId ?? d.planId,
+            upiTxnRef: match.upiTxnRef ?? d.upiTxnRef,
             vehicleCategory: d.vehicleCategory || match.vehicleCategory,
             vehicleType: d.vehicleType || match.vehicleType,
             selectedVehicles:
@@ -815,9 +830,24 @@ export function CareAdminView({
     driversSummary?.approved ?? mergedDriversList.filter((p) => p.status === 'approved').length;
   const rejectedDriversCount =
     driversSummary?.rejected ?? mergedDriversList.filter((p) => p.status === 'rejected').length;
+  const gatedOnlineDriversCount = mergedDriversList.filter(
+    (p) =>
+      p.status === 'approved' &&
+      Boolean(p.isOnline) &&
+      getCaptainDutyAccess({
+        phone: p.phone,
+        approvalStatus: p.status,
+        isApproved: p.isApproved,
+        subscriptionActive: p.subscriptionActive,
+        subscriptionExpiresAt: p.subscriptionExpiresAt,
+        rechargeExpiry: p.rechargeExpiry,
+        rechargeStatus: p.rechargeStatus,
+      }).canGoOnline
+  ).length;
   const onlineDriversCount =
-    driversSummary?.onlineDuty ??
-    mergedDriversList.filter((p) => p.status === 'approved' && Boolean(p.isOnline)).length;
+    mergedDriversList.length > 0
+      ? gatedOnlineDriversCount
+      : (driversSummary?.onlineDuty ?? 0);
   const bigTruckBookingsCount = safeBookings.filter(isBigTruckBooking).length;
   const technicianBookingsList = safeBookings.filter(isTechnicianBooking);
   const technicianBookingsCount = technicianBookingsList.length;
@@ -1865,7 +1895,7 @@ export function CareAdminView({
                           className="flex-1 min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
                           <UserCheck className="w-3.5 h-3.5 shrink-0" />
-                          <span>Approve &amp; Go Online</span>
+                          <span>Approve</span>
                         </button>
                         <button
                           type="button"
@@ -1919,6 +1949,28 @@ export function CareAdminView({
                   </button>
                 );
               })}
+              {onEnforceRechargeGate && (
+                <button
+                  type="button"
+                  disabled={isQuotaExceeded || isEnforcingGate}
+                  onClick={async () => {
+                    setIsEnforcingGate(true);
+                    try {
+                      await onEnforceRechargeGate();
+                    } finally {
+                      setIsEnforcingGate(false);
+                    }
+                  }}
+                  className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-[#0d2244] text-xs font-extrabold border border-amber-600/40 shadow-sm transition cursor-pointer whitespace-nowrap"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {isEnforcingGate
+                      ? 'Enforcing...'
+                      : 'Enforce ₹399 Gate (Set Unpaid Online Drivers Offline)'}
+                  </span>
+                </button>
+              )}
             </div>
 
             {driversError && (
@@ -1947,6 +1999,7 @@ export function CareAdminView({
                   online: onlineDriversCount,
                 }}
                 onUpdateDriverStatus={onUpdatePartnerStatus}
+                onVerifyDriverRecharge={onVerifyDriverRecharge}
                 onUpdateVehicleDocStatus={(uid, docKey, status) =>
                   onUpdatePartnerVehicleDocStatus?.(uid, docKey, status)
                 }
@@ -2138,18 +2191,54 @@ export function CareAdminView({
                                   </span>
                                 )}
 
-                              {p.status === 'approved' && (
-                                <span
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
-                                    p.isOnline
-                                      ? 'bg-emerald-600 text-white border-emerald-700'
-                                      : 'bg-slate-100 text-slate-600 border-slate-200'
-                                  }`}
-                                >
-                                  <Power className="w-3 h-3" />
-                                  <span>{p.isOnline ? t.partnerDutyOnLabel : t.partnerDutyOffLabel}</span>
-                                </span>
-                              )}
+                              {p.status === 'approved' && (() => {
+                                const rcGate = getCaptainDutyAccess({
+                                  phone: p.phone,
+                                  approvalStatus: p.status,
+                                  isApproved: p.isApproved,
+                                  subscriptionActive: p.subscriptionActive,
+                                  subscriptionExpiresAt: p.subscriptionExpiresAt,
+                                  rechargeExpiry: p.rechargeExpiry,
+                                  rechargeStatus: p.rechargeStatus,
+                                });
+                                const isActiveRecharge = rcGate.canGoOnline;
+                                return (
+                                  <>
+                                    <span
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border whitespace-nowrap ${
+                                        isActiveRecharge
+                                          ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                                          : 'bg-amber-100 text-amber-950 border-amber-300'
+                                      }`}
+                                    >
+                                      <IndianRupee className="w-3 h-3 shrink-0" />
+                                      <span>
+                                        {rcGate.reason === 'DEV_TEST_BYPASS'
+                                          ? 'Test Mode (Free)'
+                                          : isActiveRecharge
+                                            ? `Recharge: Active (${rcGate.daysLeft}d)`
+                                            : rcGate.isExpired
+                                              ? 'Recharge: Expired'
+                                              : 'Recharge: Pending ₹399'}
+                                      </span>
+                                    </span>
+                                    <span
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                        p.isOnline && isActiveRecharge
+                                          ? 'bg-emerald-600 text-white border-emerald-700'
+                                          : 'bg-slate-100 text-slate-600 border-slate-200'
+                                      }`}
+                                    >
+                                      <Power className="w-3 h-3" />
+                                      <span>
+                                        {p.isOnline && isActiveRecharge
+                                          ? t.partnerDutyOnLabel
+                                          : t.partnerDutyOffLabel}
+                                      </span>
+                                    </span>
+                                  </>
+                                );
+                              })()}
                             </div>
                           </div>
 
@@ -2289,9 +2378,30 @@ export function CareAdminView({
                               className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
                             >
                               <UserCheck className="w-3.5 h-3.5" />
-                              <span>Approve &amp; Go Online</span>
+                              <span>Approve</span>
                             </button>
                           )}
+                          {p.status === 'approved' &&
+                            onVerifyDriverRecharge &&
+                            !getCaptainDutyAccess({
+                              phone: p.phone,
+                              approvalStatus: p.status,
+                              isApproved: p.isApproved,
+                              subscriptionActive: p.subscriptionActive,
+                              subscriptionExpiresAt: p.subscriptionExpiresAt,
+                              rechargeExpiry: p.rechargeExpiry,
+                              rechargeStatus: p.rechargeStatus,
+                            }).canGoOnline && (
+                              <button
+                                type="button"
+                                disabled={isQuotaExceeded}
+                                onClick={() => void onVerifyDriverRecharge(p.uid)}
+                                className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#f6c41c] hover:bg-[#eab308] disabled:opacity-50 text-[#0d2244] text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                              >
+                                <IndianRupee className="w-3.5 h-3.5 shrink-0" />
+                                <span>Verify ₹399 Recharge</span>
+                              </button>
+                            )}
                           {p.status !== 'rejected' && (
                             <button
                               type="button"

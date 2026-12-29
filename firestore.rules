@@ -210,36 +210,86 @@ service cloud.firestore {
         request.resource.data.uid == resource.data.uid &&
         request.resource.data.updatedAt == request.time && (
           (
+            isAdmin() &&
             request.resource.data.passwordHash == resource.data.passwordHash &&
             request.resource.data.status in ['pending', 'approved', 'rejected'] &&
             (!('isApproved' in request.resource.data) || request.resource.data.isApproved is bool) &&
             (!('isOnline' in request.resource.data) || request.resource.data.isOnline is bool) &&
+            (!('subscriptionActive' in request.resource.data) || request.resource.data.subscriptionActive is bool) &&
+            (!('rechargeStatus' in request.resource.data) || request.resource.data.rechargeStatus in ['pending_recharge', 'active', 'expired']) &&
             (!('approvedAt' in request.resource.data) || request.resource.data.approvedAt == request.time) &&
             (!('rejectionReason' in request.resource.data) || (request.resource.data.rejectionReason is string && request.resource.data.rejectionReason.size() <= 400)) &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isApproved', 'isOnline', 'approvedAt', 'rejectionReason', 'updatedAt'])
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isApproved', 'isOnline', 'subscriptionActive', 'rechargeStatus', 'approvedAt', 'rejectionReason', 'updatedAt'])
+          ) ||
+          (
+            request.resource.data.passwordHash == resource.data.passwordHash &&
+            request.resource.data.status == resource.data.status &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isOnline', 'subscriptionActive', 'rechargeStatus', 'updatedAt']) &&
+            request.resource.data.isOnline == false &&
+            request.resource.data.subscriptionActive == false &&
+            request.resource.data.rechargeStatus in ['pending_recharge', 'expired']
           ) ||
           (
             request.resource.data.passwordHash == resource.data.passwordHash &&
             resource.data.status == 'approved' &&
             request.resource.data.status == resource.data.status &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isOnline', 'lat', 'lng', 'lastLocationAt', 'updatedAt'])
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isOnline', 'lat', 'lng', 'lastLocationAt', 'updatedAt']) &&
+            (
+              !('isOnline' in request.resource.data) ||
+              request.resource.data.isOnline == false ||
+              (('isOnline' in resource.data) && request.resource.data.isOnline == resource.data.isOnline) ||
+              (
+                ('subscriptionActive' in resource.data) &&
+                resource.data.subscriptionActive == true &&
+                (!('rechargeStatus' in resource.data) || resource.data.rechargeStatus == 'active') &&
+                (!('rechargeExpiry' in resource.data) || resource.data.rechargeExpiry > request.time.toMillis())
+              ) ||
+              resource.data.phone == '9491954341'
+            )
           ) ||
           (
             request.resource.data.passwordHash == resource.data.passwordHash &&
             resource.data.status == 'approved' &&
             request.resource.data.status == resource.data.status &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'subscriptionActive', 'planId', 'subscriptionAmount', 'upiId',
-              'upiTxnRef', 'subscriptionExpiresAt', 'updatedAt'
+              'subscriptionActive', 'rechargeStatus', 'rechargePlan', 'planId',
+              'subscriptionAmount', 'upiId', 'upiTxnRef', 'rechargePaidAt',
+              'rechargeExpiry', 'subscriptionExpiresAt', 'isOnline', 'updatedAt'
             ]) &&
             request.resource.data.subscriptionActive == true &&
+            (!('rechargeStatus' in request.resource.data) || request.resource.data.rechargeStatus == 'active') &&
+            (!('rechargePlan' in request.resource.data) || request.resource.data.rechargePlan in ['399_monthly', 'monthly_399']) &&
             request.resource.data.planId == 'monthly_399' &&
             request.resource.data.subscriptionAmount == 399 &&
             request.resource.data.upiId == '9491954341@axl' &&
             request.resource.data.upiTxnRef is string &&
             request.resource.data.upiTxnRef.matches('^[0-9]{12}$|^[A-Za-z0-9]{8,22}$') &&
+            (!('rechargePaidAt' in request.resource.data) || request.resource.data.rechargePaidAt == request.time) &&
+            (!('rechargeExpiry' in request.resource.data) || (request.resource.data.rechargeExpiry is int && request.resource.data.rechargeExpiry > 0)) &&
             request.resource.data.subscriptionExpiresAt is int &&
-            request.resource.data.subscriptionExpiresAt > 0
+            request.resource.data.subscriptionExpiresAt > 0 &&
+            (!('isOnline' in request.resource.data) || request.resource.data.isOnline is bool)
+          ) ||
+          (
+            isAdmin() &&
+            resource.data.status == 'approved' &&
+            request.resource.data.status == resource.data.status &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'subscriptionActive', 'rechargeStatus', 'rechargePlan', 'planId',
+              'subscriptionAmount', 'upiId', 'upiTxnRef', 'rechargePaidAt',
+              'rechargeExpiry', 'subscriptionExpiresAt', 'isOnline', 'updatedAt'
+            ]) &&
+            request.resource.data.subscriptionActive is bool &&
+            (!('rechargeStatus' in request.resource.data) || request.resource.data.rechargeStatus in ['pending_recharge', 'active', 'expired']) &&
+            (!('rechargePlan' in request.resource.data) || request.resource.data.rechargePlan in ['399_monthly', 'monthly_399']) &&
+            (!('planId' in request.resource.data) || (request.resource.data.planId is string && request.resource.data.planId.size() <= 40)) &&
+            (!('subscriptionAmount' in request.resource.data) || (request.resource.data.subscriptionAmount is int && request.resource.data.subscriptionAmount >= 0 && request.resource.data.subscriptionAmount <= 100000)) &&
+            (!('upiId' in request.resource.data) || (request.resource.data.upiId is string && request.resource.data.upiId.size() <= 100)) &&
+            (!('upiTxnRef' in request.resource.data) || (request.resource.data.upiTxnRef is string && request.resource.data.upiTxnRef.size() <= 40)) &&
+            (!('rechargePaidAt' in request.resource.data) || request.resource.data.rechargePaidAt == request.time) &&
+            (!('rechargeExpiry' in request.resource.data) || (request.resource.data.rechargeExpiry is int && request.resource.data.rechargeExpiry > 0)) &&
+            (!('subscriptionExpiresAt' in request.resource.data) || (request.resource.data.subscriptionExpiresAt is int && request.resource.data.subscriptionExpiresAt > 0)) &&
+            (!('isOnline' in request.resource.data) || request.resource.data.isOnline is bool)
           ) ||
           (
             request.resource.data.passwordHash == resource.data.passwordHash &&
@@ -797,6 +847,16 @@ service cloud.firestore {
         request.resource.data.status in ['Pending', 'Approved', 'Rejected', 'pending', 'approved', 'rejected'] &&
         (!('isApproved' in request.resource.data) || request.resource.data.isApproved is bool) &&
         (!('isOnline' in request.resource.data) || request.resource.data.isOnline is bool) &&
+        (!('subscriptionActive' in request.resource.data) || request.resource.data.subscriptionActive is bool) &&
+        (!('rechargeStatus' in request.resource.data) || request.resource.data.rechargeStatus in ['pending_recharge', 'active', 'expired']) &&
+        (!('rechargePlan' in request.resource.data) || request.resource.data.rechargePlan in ['399_monthly', 'monthly_399']) &&
+        (!('planId' in request.resource.data) || (request.resource.data.planId is string && request.resource.data.planId.size() <= 40)) &&
+        (!('subscriptionAmount' in request.resource.data) || (request.resource.data.subscriptionAmount is int && request.resource.data.subscriptionAmount >= 0 && request.resource.data.subscriptionAmount <= 100000)) &&
+        (!('upiId' in request.resource.data) || (request.resource.data.upiId is string && request.resource.data.upiId.size() <= 100)) &&
+        (!('upiTxnRef' in request.resource.data) || (request.resource.data.upiTxnRef is string && request.resource.data.upiTxnRef.size() <= 40)) &&
+        (!('rechargePaidAt' in request.resource.data) || request.resource.data.rechargePaidAt == request.time) &&
+        (!('rechargeExpiry' in request.resource.data) || (request.resource.data.rechargeExpiry is int && request.resource.data.rechargeExpiry > 0)) &&
+        (!('subscriptionExpiresAt' in request.resource.data) || (request.resource.data.subscriptionExpiresAt is int && request.resource.data.subscriptionExpiresAt > 0)) &&
         (!('kycMode' in request.resource.data) || (request.resource.data.kycMode is string && request.resource.data.kycMode in ['offline', 'online'])) &&
         (!('kycStatus' in request.resource.data) || (request.resource.data.kycStatus is string && request.resource.data.kycStatus in ['pending_offline', 'pending', 'verified', 'approved', 'rejected'])) &&
         (!('approvedAt' in request.resource.data) || request.resource.data.approvedAt == request.time) &&
