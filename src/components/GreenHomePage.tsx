@@ -2,7 +2,6 @@ import React, {useState} from 'react';
 import {
   CheckCircle2,
   ClipboardList,
-  Clock,
   Home,
   MapPin,
   Package,
@@ -11,6 +10,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {BRAND_LOGO_URL} from '../constants';
+import InstantSameDayButton from './InstantSameDayButton';
 
 export type AppTab = 'home' | 'parcel' | 'tech' | 'orders';
 
@@ -194,12 +194,10 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
 
       {/* Bottom Green Info Strip */}
       <div className="relative z-10 mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-2xl bg-[#0d5c2d] px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-sm">
-        <span className="inline-flex items-center gap-1.5 min-w-0">
-          <Clock className="w-4 h-4 text-[#f6c41c] shrink-0" strokeWidth={2.2} />
-          <span className="truncate">
-            {lang === 'te' ? 'ఇన్‌స్టంట్ & సేమ్-డే డెలివరీ...' : 'Instant & Same-Day Delivery...'}
-          </span>
-        </span>
+        <InstantSameDayButton
+          variant="inline"
+          label={lang === 'te' ? 'ఇన్‌స్టంట్ & సేమ్-డే డెలివరీ...' : 'Instant & Same-Day Delivery...'}
+        />
         <span className="text-white/40 hidden sm:inline" aria-hidden="true">
           |
         </span>

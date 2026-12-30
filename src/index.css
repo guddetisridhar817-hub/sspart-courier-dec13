@@ -59,6 +59,16 @@
     touch-action: pan-y;
   }
 
+  #splash-screen,
+  .splash-screen,
+  .app-splash,
+  [data-splash="true"] {
+    display: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+
   #root {
     width: 100%;
     min-height: 100dvh;

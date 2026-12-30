@@ -37,6 +37,7 @@ import {PartnerPortalChooserModal} from './components/PartnerPortalChooserModal'
 import {PartnerPortalView, type PartnerAuthPortalTab} from './components/PartnerPortalView';
 import {ProfileView} from './components/ProfileView';
 import {RatingModal} from './components/RatingModal';
+import RoleEntryGate from './components/RoleEntryGate';
 import {SpotCourierModal} from './components/SpotCourierModal';
 import {fetchActualRoadDistance} from './components/SpotCourierMapSection';
 import {SplashScreen} from './components/SplashScreen';
@@ -344,9 +345,7 @@ export function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const [showSplash, setShowSplash] = useState(
-    () => !isCaptainDirectExitSearch() && !isAdminDirectPathname()
-  );
+  const [showSplash, setShowSplash] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
   const [showRegistrationChoice, setShowRegistrationChoice] = useState(false);
   const hasEvaluatedRegChoiceRef = useRef(false);
@@ -6134,6 +6133,18 @@ export function App() {
           : 'bg-[#e8f4ea] bg-gradient-to-b from-[#eff8f0] via-[#e4f2e6] to-[#d4ead7] text-[#0f2447]'
       }`}
     >
+      <RoleEntryGate
+        onSelectCustomer={() => setView('customer')}
+        onSelectDriver={() => {
+          setPartnerAuthTabRequest({tab: 'register', nonce: Date.now()});
+          setView('partner');
+        }}
+        onSelectTechnician={() => {
+          setPartnerAuthTabRequest({tab: 'tech_register', nonce: Date.now()});
+          setView('partner');
+        }}
+      />
+
       {showSplash && !isCaptainSarathiMode && (
         <SplashScreen onFinish={handleWelcomeVideoEnd} durationMs={2500} />
       )}

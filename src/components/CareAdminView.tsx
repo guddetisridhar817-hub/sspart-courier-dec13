@@ -219,7 +219,9 @@ export function CareAdminView({
   const [activeAdminTab, setActiveAdminTab] = useState<AdminSectionTab>('dashboard');
   const [driverStatusFilter, setDriverStatusFilter] = useState<
     'all' | 'pending' | 'approved' | 'rejected'
-  >('all');
+  >('pending');
+  const [driverSearch, setDriverSearch] = useState('');
+  const [busyDriverId, setBusyDriverId] = useState<string | null>(null);
   const [bookingCategoryFilter, setBookingCategoryFilter] = useState<
     'all' | 'parcel' | 'trolley' | 'big_truck' | 'technician'
   >('all');
@@ -810,26 +812,74 @@ export function CareAdminView({
     return merged.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
   }, [drivers, partners]);
 
-  const filteredDriversList = useMemo(() => {
-    if (driverStatusFilter === 'all') return mergedDriversList;
-    return mergedDriversList.filter((d) => d.status === driverStatusFilter);
-  }, [mergedDriversList, driverStatusFilter]);
+  const normalizeDriverStatus = (d: PartnerProfile): 'pending' | 'approved' | 'rejected' => {
+    const raw = String(d.status ?? '').toLowerCase();
+    if (raw === 'rejected') return 'rejected';
+    if (raw === 'approved' || d.isApproved === true) return 'approved';
+    return 'pending';
+  };
 
-  const pendingDriversList = useMemo(
-    () => mergedDriversList.filter((d) => d.status === 'pending'),
-    [mergedDriversList]
-  );
+  const statusCounts = useMemo(() => {
+    let pending = 0;
+    let approved = 0;
+    let rejected = 0;
+    for (const d of mergedDriversList) {
+      const st = normalizeDriverStatus(d);
+      if (st === 'approved') approved++;
+      else if (st === 'rejected') rejected++;
+      else pending++;
+    }
+    return {pending, approved, rejected};
+  }, [mergedDriversList]);
+
+  const filteredDriversList = useMemo(() => {
+    const q = driverSearch.trim().toLowerCase();
+    return mergedDriversList.filter((d) => {
+      if (driverStatusFilter !== 'all' && normalizeDriverStatus(d) !== driverStatusFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        (d.name || '').toLowerCase().includes(q) ||
+        (d.phone || '').toLowerCase().includes(q) ||
+        (d.bikeNumber || '').toLowerCase().includes(q) ||
+        (d.partnerId || '').toLowerCase().includes(q) ||
+        (d.area || '').toLowerCase().includes(q)
+      );
+    });
+  }, [mergedDriversList, driverStatusFilter, driverSearch]);
+
+  const handleQuickDriverStatus = async (
+    uid: string,
+    nextStatus: 'pending' | 'approved' | 'rejected'
+  ) => {
+    setBusyDriverId(uid);
+    try {
+      await onUpdatePartnerStatus(uid, nextStatus, '');
+    } finally {
+      setBusyDriverId(null);
+    }
+  };
 
   const pendingCount = safeBookings.filter((b) => isPendingStatus(b.status)).length;
   const acceptedCount = safeBookings.filter((b) => isAcceptedStatus(b.status)).length;
   const completedCount = safeBookings.filter((b) => isCompletedStatus(b.status)).length;
-  const totalDriversCount = driversSummary?.totalRegistered ?? mergedDriversList.length;
+  const totalDriversCount =
+    mergedDriversList.length > 0
+      ? mergedDriversList.length
+      : (driversSummary?.totalRegistered ?? 0);
   const pendingPartnersCount =
-    driversSummary?.pendingApproval ?? mergedDriversList.filter((p) => p.status === 'pending').length;
+    mergedDriversList.length > 0
+      ? statusCounts.pending
+      : (driversSummary?.pendingApproval ?? 0);
   const approvedDriversCount =
-    driversSummary?.approved ?? mergedDriversList.filter((p) => p.status === 'approved').length;
+    mergedDriversList.length > 0
+      ? statusCounts.approved
+      : (driversSummary?.approved ?? 0);
   const rejectedDriversCount =
-    driversSummary?.rejected ?? mergedDriversList.filter((p) => p.status === 'rejected').length;
+    mergedDriversList.length > 0
+      ? statusCounts.rejected
+      : (driversSummary?.rejected ?? 0);
   const gatedOnlineDriversCount = mergedDriversList.filter(
     (p) =>
       p.status === 'approved' &&
@@ -1802,175 +1852,125 @@ export function CareAdminView({
               </div>
             </div>
 
-            {/* Dedicated Pending Driver Approvals List */}
-            <div className="rounded-2xl border border-amber-300 bg-amber-50/70 p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-amber-700 shrink-0" />
-                  <h3 className="text-sm font-extrabold text-amber-950">
-                    Pending Driver Approvals ({pendingDriversList.length})
-                  </h3>
-                </div>
-                {pendingDriversList.length > 0 && (
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-950 border border-amber-400">
-                    {lang === 'te' ? 'అప్రూవల్ కోసం వేచి ఉన్నారు' : 'Waiting for Approval'}
-                  </span>
+            {/* Separated Driver Approval Status Tabs (no mixing between Pending, Approved, and Rejected) */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDriverStatusFilter('pending');
+                    onDriverStatusFilterChange?.('pending');
+                  }}
+                  className={`px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer ${
+                    driverStatusFilter === 'pending'
+                      ? 'bg-[#d97706] border-[#d97706] text-white shadow-sm'
+                      : 'bg-[#fffbeb] border-[#d97706] text-[#92400e] hover:bg-amber-100'
+                  }`}
+                >
+                  {lang === 'te'
+                    ? `పెండింగ్ (అప్రూవల్ కానివి) — ${pendingPartnersCount}`
+                    : `Pending (Unapproved) — ${pendingPartnersCount}`}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDriverStatusFilter('approved');
+                    onDriverStatusFilterChange?.('approved');
+                  }}
+                  className={`px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer ${
+                    driverStatusFilter === 'approved'
+                      ? 'bg-[#16a34a] border-[#16a34a] text-white shadow-sm'
+                      : 'bg-[#f0fdf4] border-[#16a34a] text-[#166534] hover:bg-emerald-100'
+                  }`}
+                >
+                  {lang === 'te'
+                    ? `అప్రూవ్ అయిన డ్రైవర్లు — ${approvedDriversCount}`
+                    : `Approved Drivers — ${approvedDriversCount}`}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDriverStatusFilter('rejected');
+                    onDriverStatusFilterChange?.('rejected');
+                  }}
+                  className={`px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer ${
+                    driverStatusFilter === 'rejected'
+                      ? 'bg-[#dc2626] border-[#dc2626] text-white shadow-sm'
+                      : 'bg-[#fef2f2] border-[#dc2626] text-[#991b1b] hover:bg-rose-100'
+                  }`}
+                >
+                  {lang === 'te'
+                    ? `రిజెక్ట్ / హోల్డ్ — ${rejectedDriversCount}`
+                    : `Rejected / Hold — ${rejectedDriversCount}`}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDriverStatusFilter('all');
+                    onDriverStatusFilterChange?.('all');
+                  }}
+                  className={`px-3 py-2.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    driverStatusFilter === 'all'
+                      ? 'bg-[#1e120a] border-amber-500 text-[#FACC15]'
+                      : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {lang === 'te' ? `అందరూ (${totalDriversCount})` : `All (${totalDriversCount})`}
+                </button>
+
+                {onEnforceRechargeGate && (
+                  <button
+                    type="button"
+                    disabled={isQuotaExceeded || isEnforcingGate}
+                    onClick={async () => {
+                      setIsEnforcingGate(true);
+                      try {
+                        await onEnforceRechargeGate();
+                      } finally {
+                        setIsEnforcingGate(false);
+                      }
+                    }}
+                    className="sm:ml-auto inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-[#0d2244] text-xs font-extrabold border border-amber-600/40 shadow-sm transition cursor-pointer whitespace-nowrap"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {isEnforcingGate
+                        ? 'Enforcing...'
+                        : 'Enforce ₹399 Gate (Set Unpaid Online Drivers Offline)'}
+                    </span>
+                  </button>
                 )}
               </div>
 
-              {pendingDriversList.length === 0 ? (
-                <p className="text-xs text-amber-900/80">
-                  {lang === 'te'
-                    ? 'ప్రస్తుతం పెండింగ్ డ్రైవర్ అప్రూవల్స్ లేవు.'
-                    : 'No pending driver approvals right now.'}
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  {pendingDriversList.map((driver) => (
-                    <div
-                      key={driver.driverDocId || driver.docId || driver.uid}
-                      className="rounded-xl bg-white border border-amber-200 p-3.5 shadow-xs flex flex-col justify-between gap-3"
-                    >
-                      <div className="flex items-start gap-3 min-w-0">
-                        <DriverSelfieAvatar
-                          src={driver.selfieUrl || driver.selfiePhotoDoc}
-                          name={driver.name || 'Driver'}
-                          className="w-12 h-12 rounded-full object-cover border-2 border-amber-300 bg-amber-50 shrink-0 shadow-xs"
-                          fallbackClassName="w-12 h-12 rounded-full border-2 border-amber-200 bg-amber-100 text-amber-800 font-extrabold text-sm flex items-center justify-center shrink-0"
-                        />
-                        <div className="space-y-1 min-w-0 flex-1">
-                          <p className="text-sm font-extrabold text-slate-900 truncate">
-                            {driver.name || '-'}
-                          </p>
-                          <a
-                            href={`tel:${driver.phone}`}
-                            className="text-xs font-mono font-bold tabular-nums text-[#1D6FB8] hover:underline inline-flex items-center gap-1"
-                          >
-                            <Phone className="w-3.5 h-3.5 shrink-0" />
-                            <span>{driver.phone}</span>
-                          </a>
-                          {(() => {
-                            const allModels = [...AUTO_TROLLEY_MODELS, ...BIG_TRUCK_MODELS];
-                            const catLabel =
-                              driver.vehicleCategory === 'big_truck'
-                                ? 'Truck'
-                                : driver.vehicleCategory === 'auto_trolley'
-                                  ? 'Auto Trolley / Goods Auto'
-                                  : driver.serviceScope === 'big_truck' || driver.serviceScope === 'truck'
-                                    ? 'Truck'
-                                    : driver.serviceScope === 'auto_trolley'
-                                      ? 'Auto Trolley / Goods Auto'
-                                      : driver.specialty || '';
-                            const selectedNames =
-                              Array.isArray(driver.selectedVehicles) && driver.selectedVehicles.length > 0
-                                ? driver.selectedVehicles.map((id) => {
-                                    const m = allModels.find((item) => item.id === id);
-                                    return m ? m.labelEn : id;
-                                  })
-                                : driver.vehicleType || driver.vehicleModelLabel
-                                  ? [driver.vehicleType || driver.vehicleModelLabel || '']
-                                  : [];
-                            const vehicleSummary = [
-                              catLabel,
-                              selectedNames.filter(Boolean).join(', '),
-                              driver.truckSize ? `(${driver.truckSize})` : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' · ');
-                            if (!vehicleSummary) return null;
-                            return (
-                              <p className="text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 leading-snug inline-flex items-center gap-1 max-w-full">
-                                <Truck className="w-3 h-3 text-amber-700 shrink-0" />
-                                <span className="truncate">{vehicleSummary}</span>
-                              </p>
-                            );
-                          })()}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={isQuotaExceeded}
-                          onClick={() => onUpdatePartnerStatus(driver.uid, 'approved', '')}
-                          className="flex-1 min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-                        >
-                          <UserCheck className="w-3.5 h-3.5 shrink-0" />
-                          <span>Approve</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isQuotaExceeded}
-                          onClick={() => {
-                            setRejectTarget(driver);
-                            setRejectReason(driver.rejectionReason ?? '');
-                          }}
-                          className="min-h-[38px] px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
-                        >
-                          <XCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>Reject</span>
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  {id: 'all', labelEn: 'All Drivers', labelTe: 'అందరూ', count: totalDriversCount},
-                  {id: 'pending', labelEn: 'Pending', labelTe: 'పెండింగ్', count: pendingPartnersCount},
-                  {id: 'approved', labelEn: 'Approved', labelTe: 'అప్రూవ్డ్', count: approvedDriversCount},
-                  {
-                    id: 'rejected',
-                    labelEn: 'Rejected',
-                    labelTe: 'రిజెక్టెడ్',
-                    count: rejectedDriversCount,
-                  },
-                ] as const
-              ).map((pill) => {
-                const active = driverStatusFilter === pill.id;
-                return (
+              {/* Search Drivers (16px mobile-safe input) */}
+              <div className="relative max-w-md w-full">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={driverSearch}
+                  onChange={(e) => setDriverSearch(e.target.value)}
+                  placeholder={
+                    lang === 'te'
+                      ? 'పేరు, ఫోన్ లేదా బండి నంబర్ సెర్చ్ చేయండి...'
+                      : 'Search by name, phone, or vehicle number...'
+                  }
+                  aria-label="Search drivers"
+                  className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-9 py-2.5 text-base font-medium text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                />
+                {driverSearch && (
                   <button
-                    key={pill.id}
                     type="button"
-                    onClick={() => {
-                      setDriverStatusFilter(pill.id);
-                      onDriverStatusFilterChange?.(pill.id);
-                    }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                      active
-                        ? 'bg-[#1e120a] border-amber-500 text-[#FACC15]'
-                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                    }`}
+                    onClick={() => setDriverSearch('')}
+                    aria-label="Clear driver search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
                   >
-                    {lang === 'te' ? pill.labelTe : pill.labelEn} ({pill.count})
+                    <X className="w-4 h-4" />
                   </button>
-                );
-              })}
-              {onEnforceRechargeGate && (
-                <button
-                  type="button"
-                  disabled={isQuotaExceeded || isEnforcingGate}
-                  onClick={async () => {
-                    setIsEnforcingGate(true);
-                    try {
-                      await onEnforceRechargeGate();
-                    } finally {
-                      setIsEnforcingGate(false);
-                    }
-                  }}
-                  className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-[#0d2244] text-xs font-extrabold border border-amber-600/40 shadow-sm transition cursor-pointer whitespace-nowrap"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {isEnforcingGate
-                      ? 'Enforcing...'
-                      : 'Enforce ₹399 Gate (Set Unpaid Online Drivers Offline)'}
-                  </span>
-                </button>
-              )}
+                )}
+              </div>
             </div>
 
             {driversError && (
@@ -1980,12 +1980,12 @@ export function CareAdminView({
             )}
 
             {filteredDriversList.length === 0 ? (
-              <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center text-xs sm:text-sm text-slate-500">
-                {driverStatusFilter === 'pending'
-                  ? lang === 'te'
-                    ? 'పెండింగ్ అప్రూవల్ డ్రైవర్లు ఎవరూ లేరు.'
-                    : 'No pending driver approvals.'
-                  : t.carePartnerPendingEmpty}
+              <div className="border border-dashed border-slate-300 rounded-xl bg-slate-50 p-6 text-center text-sm font-medium text-slate-600">
+                {lang === 'te'
+                  ? 'ఈ విభాగంలో డ్రైవర్లు ఎవరూ లేరు.'
+                  : driverStatusFilter === 'pending'
+                    ? 'No pending driver approvals in this section.'
+                    : 'No drivers found in this section.'}
               </div>
             ) : driversViewMode === 'table' ? (
               <AdminDriversTable
@@ -2011,15 +2011,7 @@ export function CareAdminView({
               />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                {[...partners]
-                  .sort((a, b) => {
-                    const rank: Record<PartnerProfile['status'], number> = {
-                      pending: 0,
-                      approved: 1,
-                      rejected: 2,
-                    };
-                    return rank[a.status] - rank[b.status];
-                  })
+                {filteredDriversList
                   .map((p) => {
                     const cardTone =
                       p.status === 'pending'
@@ -2370,18 +2362,29 @@ export function CareAdminView({
                               <span>{lang === 'te' ? 'వెరిఫై / అప్‌లోడ్' : 'Verify / Upload'}</span>
                             </button>
                           )}
-                          {p.status !== 'approved' && (
+                          {normalizeDriverStatus(p) !== 'approved' && (
                             <button
                               type="button"
-                              disabled={isQuotaExceeded}
-                              onClick={() => onUpdatePartnerStatus(p.uid, 'approved', '')}
-                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                              disabled={isQuotaExceeded || busyDriverId === p.uid}
+                              onClick={() => void handleQuickDriverStatus(p.uid, 'approved')}
+                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#16a34a] hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
                             >
                               <UserCheck className="w-3.5 h-3.5" />
                               <span>Approve</span>
                             </button>
                           )}
-                          {p.status === 'approved' &&
+                          {normalizeDriverStatus(p) !== 'pending' && (
+                            <button
+                              type="button"
+                              disabled={isQuotaExceeded || busyDriverId === p.uid}
+                              onClick={() => void handleQuickDriverStatus(p.uid, 'pending')}
+                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                            >
+                              <Clock className="w-3.5 h-3.5" />
+                              <span>{lang === 'te' ? 'పెండింగ్‌కు మార్చు' : 'Move to Pending'}</span>
+                            </button>
+                          )}
+                          {normalizeDriverStatus(p) === 'approved' &&
                             onVerifyDriverRecharge &&
                             !getCaptainDutyAccess({
                               phone: p.phone,
@@ -2402,15 +2405,15 @@ export function CareAdminView({
                                 <span>Verify ₹399 Recharge</span>
                               </button>
                             )}
-                          {p.status !== 'rejected' && (
+                          {normalizeDriverStatus(p) !== 'rejected' && (
                             <button
                               type="button"
-                              disabled={isQuotaExceeded}
+                              disabled={isQuotaExceeded || busyDriverId === p.uid}
                               onClick={() => {
                                 setRejectTarget(p);
                                 setRejectReason(p.rejectionReason ?? '');
                               }}
-                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#dc2626] hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
                             >
                               <XCircle className="w-3.5 h-3.5" />
                               <span>{t.careCourierRejectBtn}</span>
