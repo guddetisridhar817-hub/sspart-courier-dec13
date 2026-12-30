@@ -33,7 +33,7 @@ export const AutoTrolleyBookingButton: React.FC<AutoTrolleyBookingButtonProps> =
         <div className="h-[72px] w-full sm:h-[82px] rounded-xl bg-gradient-to-b from-emerald-50/70 to-white border border-emerald-200/80 overflow-hidden flex items-end justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
           <img
             src="/assets/aistudio/Screenshot_20261220_161320_ChatGPT_e2d9dec5.jpg"
-            alt="S Spot Courier Auto Trolley and Truck"
+            alt="MitroSpot Auto Trolley and Truck"
             className="w-full h-full object-contain object-bottom"
           />
         </div>

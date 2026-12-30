@@ -216,7 +216,7 @@ export function HomeView({
 
   return (
     <div className="space-y-6 sm:space-y-8 w-full max-w-full min-w-0 overflow-x-clip box-border pb-24">
-      {/* 1. Green S SPOT SERVICES Hero Banner (First Page / Top) */}
+      {/* 1. Green MITROSPOT SERVICES Hero Banner (First Page / Top) */}
       <GreenHomePage
         embedded
         lang={lang}
@@ -225,11 +225,11 @@ export function HomeView({
       />
 
       {/* 2. Instant Spot & Parcel Delivery / Book Sspot Card */}
-      <section aria-label="Sspart Courier Hero Banner" className="bento-card surface-card overflow-hidden">
+      <section aria-label="MitroSpot Hero Banner" className="bento-card surface-card overflow-hidden">
         <div className="relative w-full bg-gradient-to-b from-[#dff2e2] via-[#eef8ef] to-white overflow-hidden">
           <img
             src={SCOOTERS_BANNER_IMAGE_URL}
-            alt="Sspart Courier delivery scooters with parcel boxes"
+            alt="MitroSpot delivery scooters with parcel boxes"
             referrerPolicy="no-referrer"
             className="w-full h-[185px] sm:h-[245px] md:h-[285px] object-contain object-center mx-auto block"
           />
@@ -239,7 +239,7 @@ export function HomeView({
             <BrandLogo className="w-12 h-12 sm:w-13 sm:h-13 ring-1 ring-emerald-200 shadow-xs" />
             <div className="min-w-0">
               <p className="text-sm font-medium tracking-tight text-[#0d5c2d] truncate">
-                Sspart Courier · sspartcourier.online
+                MitroSpot · mitrospot.online
               </p>
               <h2 className="text-lg font-bold tracking-tight text-[#0d2244] mt-0.5 leading-snug">
                 {lang === 'te'

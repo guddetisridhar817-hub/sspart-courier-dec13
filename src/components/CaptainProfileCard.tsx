@@ -116,7 +116,9 @@ export const CaptainProfileCard: React.FC<CaptainProfileCardProps> = ({
               alt={displayName}
               referrerPolicy="no-referrer"
               onError={() => setImgError(true)}
-              className="h-12 w-12 shrink-0 rounded-full border-2 border-emerald-400 object-cover bg-white"
+              className={`h-12 w-12 shrink-0 rounded-full border-2 border-emerald-400 ${
+                profile.photoUrl ? 'object-cover bg-white' : 'object-contain bg-[#fff200] p-0.5'
+              }`}
             />
           )}
           <div className="min-w-0">

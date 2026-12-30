@@ -32,8 +32,8 @@ export function AdminRouteGate({
       setCopied(true);
       onNotify?.(
         lang === 'te'
-          ? 'Admin లింక్ కాపీ చేయబడింది: www.sspartcourier.online/admin'
-          : 'Admin URL copied: www.sspartcourier.online/admin'
+          ? 'Admin లింక్ కాపీ చేయబడింది: www.mitrospot.online/admin'
+          : 'Admin URL copied: www.mitrospot.online/admin'
       );
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -54,7 +54,7 @@ export function AdminRouteGate({
             href={ADMIN_PORTAL_URL}
             className="truncate text-sm font-semibold text-[#0d5c2d] hover:underline min-w-0"
           >
-            sspartcourier.online/admin
+            mitrospot.online/admin
           </a>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">

@@ -58,21 +58,21 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               {logoImgError ? (
-                <div className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 rounded-full border-2 border-white bg-white shadow flex items-center justify-center text-[#0d5c2d] font-black text-lg">
-                  S
+                <div className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 rounded-full border-2 border-white bg-[#fff200] shadow flex items-center justify-center text-[#0d2244] font-black text-lg">
+                  M
                 </div>
               ) : (
                 <img
                   src={logoUrl}
-                  alt="S Spot Services"
+                  alt="MitroSpot Services"
                   referrerPolicy="no-referrer"
                   onError={() => setLogoImgError(true)}
-                  className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 rounded-full border-2 border-white object-cover shadow bg-white"
+                  className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 rounded-full border-2 border-white object-contain p-0.5 shadow bg-[#fff200]"
                 />
               )}
               <div className="min-w-0">
                 <h1 className="truncate text-[length:var(--font-hero)] sm:text-2xl font-extrabold tracking-tight text-[#0d2244] leading-tight">
-                  S SPOT SERVICES
+                  MITROSPOT SERVICES
                 </h1>
                 <span className="mt-1 inline-block rounded-full bg-[#f6c41c] px-3 py-0.5 text-sm font-bold text-[#152238] shadow-xs">
                   {lang === 'te' ? 'వేగం • భద్రత • నమ్మకం' : 'Fast • Safe • Reliable'}
@@ -172,7 +172,7 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
                   <span className="truncate">{lang === 'te' ? 'టెక్నీషియన్లు' : 'Home Technicians'}</span>
                 </button>
                 <a
-                  href="https://wa.me/919491954341?text=Hello%20S%20Spot%20Courier%2C%20I%20need%20help%20with%20a%20booking."
+                  href="https://wa.me/919491954341?text=Hello%20MitroSpot%2C%20I%20need%20help%20with%20a%20booking."
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Chat on WhatsApp"
@@ -204,7 +204,7 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
           |
         </span>
         <span className="text-[#f6c41c] font-extrabold whitespace-nowrap shrink-0">
-          sspartcourier.online
+          mitrospot.online
         </span>
       </div>
     </section>

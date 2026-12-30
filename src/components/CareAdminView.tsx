@@ -485,7 +485,7 @@ export function CareAdminView({
                   {lang === 'te' ? 'అడ్మిన్ లాగిన్' : 'Admin Login'}
                 </h1>
                 <p className="text-xs font-bold text-emerald-400 mt-0.5 break-words">
-                  Sspart Courier · sspartcourier.online
+                  MitroSpot · mitrospot.online
                 </p>
                 <p className="text-xs text-amber-100/75 mt-1 leading-relaxed">
                   {lang === 'te'
@@ -1040,7 +1040,7 @@ export function CareAdminView({
           </div>
           <a
             href={buildQuotaWhatsAppFallbackUrl(
-              `Sspart Courier Admin Quota Alert: Total ${totalDriversCount}, Pending ${pendingPartnersCount}, Approved ${approvedDriversCount}, Online ${onlineDriversCount}`
+              `MitroSpot Admin Quota Alert: Total ${totalDriversCount}, Pending ${pendingPartnersCount}, Approved ${approvedDriversCount}, Online ${onlineDriversCount}`
             )}
             target="_blank"
             rel="noopener noreferrer"
@@ -1092,7 +1092,7 @@ export function CareAdminView({
             <h1 className="text-lg sm:text-xl font-extrabold text-white truncate">
               {t.carePanelTitle}
             </h1>
-            <p className="text-xs font-bold text-[#FDE047]">Sspart Courier - sspartcourier.online</p>
+            <p className="text-xs font-bold text-[#FDE047]">MitroSpot - mitrospot.online</p>
             <p className="text-xs sm:text-sm font-medium text-emerald-300 mt-0.5 flex flex-wrap items-center gap-2">
               <span>{t.careOnlineStatus}</span>
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-sky-200">
@@ -2543,7 +2543,7 @@ export function CareAdminView({
                 </button>
                 <a
                   href={`https://wa.me/?text=${encodeURIComponent(
-                    `🛠️ S Spot Courier Technician Registration Form:\n${techRegistrationUrl}`
+                    `🛠️ MitroSpot Technician Registration Form:\n${techRegistrationUrl}`
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"

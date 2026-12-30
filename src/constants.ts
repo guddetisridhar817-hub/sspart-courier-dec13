@@ -48,7 +48,7 @@ export const PARTNER_TEST_UID = 'partner_test_9059415231';
 export const PARTNER_TEST_ID = 'SSP-9059';
 export const PARTNER_TEST_TECH_ID = 'TECH-9059';
 
-export const BRAND_LOGO_URL = '/assets/sspot_logo.png';
+export const BRAND_LOGO_URL = '/mitrospot-logo.png';
 export const HERO_BANNER_IMAGE_URL = '/assets/aistudio/file_0000000005288211afd95a4848ce352a_4e5e606f.png';
 export const SCOOTERS_BANNER_IMAGE_URL = '/assets/aistudio/1796373661989_e2b78981.png';
 export const GOODS_AUTO_TROLLEY_BANNER_URL = '/src/assets/images/goods_auto_trolley_banner_1797409440332.jpg';
@@ -59,7 +59,7 @@ export const TECH_VISIT_QR_IMAGE = '/assets/aistudio/IMG-20260106-WA0005_3__cc11
 export const UPI_ID = '73383001@ubin';
 export const UPI_MERCHANT_NAME = 'KARTY TRANSPORTATION';
 export const UPI_PAY_URL =
-  'upi://pay?pa=73383001@ubin&pn=KARTY%20TRANSPORTATION&am=199&cu=INR&tn=Sspart%20Technician%20Visiting%20Charge';
+  'upi://pay?pa=73383001@ubin&pn=KARTY%20TRANSPORTATION&am=199&cu=INR&tn=MitroSpot%20Technician%20Visiting%20Charge';
 
 export const HYDERABAD_LOCALITIES: string[] = [
   'Vanasthalipuram',

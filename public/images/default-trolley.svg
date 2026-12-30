@@ -25,5 +25,5 @@
   <circle cx="88" cy="57" r="1.8" fill="#475569"/>
   <!-- Small green badge highlight on cargo side -->
   <rect x="20" y="25" width="42" height="10" rx="2.5" fill="#065F46" fill-opacity="0.9"/>
-  <text x="41" y="32.2" text-anchor="middle" font-family="Arial, sans-serif" font-size="6.4" font-weight="700" fill="#FDE047" letter-spacing="0.4">S SPOT</text>
+  <text x="41" y="32.2" text-anchor="middle" font-family="Arial, sans-serif" font-size="5.6" font-weight="700" fill="#FDE047" letter-spacing="0.2">MITROSPOT</text>
 </svg>

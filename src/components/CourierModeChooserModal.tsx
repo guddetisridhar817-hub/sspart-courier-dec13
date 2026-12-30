@@ -123,7 +123,7 @@ export function CourierModeChooserModal({
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-blue-100 text-[#1D4ED8] text-[10px] font-bold inline-flex items-center gap-1">
                     <Package className="w-3 h-3" />
-                    {lang === 'te' ? 'S Spot' : 'Map'}
+                    {lang === 'te' ? 'MitroSpot' : 'Map'}
                   </span>
                 </div>
                 <p className="text-xs text-slate-600 mt-0.5 leading-snug">

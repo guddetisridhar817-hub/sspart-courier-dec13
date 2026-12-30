@@ -159,7 +159,7 @@ export function DraggableOnlineLogo({
         ctx.beginPath();
         ctx.arc(128, 108, 66, 0, Math.PI * 2);
         ctx.clip();
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = '#fff200';
         ctx.fillRect(62, 42, 132, 132);
         if (img) {
           ctx.drawImage(img, 62, 42, 132, 132);
@@ -181,7 +181,7 @@ export function DraggableOnlineLogo({
 
         ctx.fillStyle = '#e2e8f0';
         ctx.font = '600 15px sans-serif';
-        ctx.fillText('S Spot Courier', 128, 236);
+        ctx.fillText('MitroSpot.online', 128, 236);
       };
 
       drawCard();
@@ -284,7 +284,7 @@ export function DraggableOnlineLogo({
       ref={containerRef}
       role="button"
       tabIndex={0}
-      aria-label="S Spot Courier Live Logo"
+      aria-label="MitroSpot Live Logo"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -296,10 +296,10 @@ export function DraggableOnlineLogo({
         <span className="pointer-events-none absolute inset-0 animate-ping rounded-full bg-emerald-400/30" />
         <img
           src={logoSrc}
-          alt="S Spot Courier Live"
+          alt="MitroSpot Live"
           draggable={false}
           referrerPolicy="no-referrer"
-          className="h-full w-full rounded-full bg-white object-cover ring-2 ring-emerald-400 shadow-2xl"
+          className="h-full w-full rounded-full bg-[#fff200] object-contain p-0.5 ring-2 ring-emerald-400 shadow-2xl"
         />
         <span className="pointer-events-none absolute top-0.5 right-0.5 h-3.5 w-3.5 rounded-full bg-emerald-400 ring-2 ring-[#08131d]" />
         {pipSupported && (

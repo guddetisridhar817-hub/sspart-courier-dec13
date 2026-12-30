@@ -51,12 +51,12 @@ export function AppInfoRatesModal({isOpen, lang, onClose}: AppInfoRatesModalProp
               <div className="min-w-0">
                 <h2 className="text-base sm:text-xl font-extrabold tracking-tight text-white leading-tight truncate">
                   {lang === 'te'
-                    ? 'S Spot Courier · యాప్ సమాచారం & రేట్లు'
-                    : 'S Spot Courier - sspartcourier.online'}
+                    ? 'MitroSpot · యాప్ సమాచారం & రేట్లు'
+                    : 'MitroSpot - mitrospot.online'}
                 </h2>
                 <p className="text-[11px] sm:text-xs text-slate-300 mt-0.5 truncate">
                   {lang === 'te'
-                    ? 'sspartcourier.online · కొరియర్ రేట్లు, నిబంధనలు & సేఫ్టీ పాలసీ'
+                    ? 'mitrospot.online · కొరియర్ రేట్లు, నిబంధనలు & సేఫ్టీ పాలసీ'
                     : 'App Info & Rates · Registration, Terms & Safety Policy'}
                 </p>
               </div>

@@ -1014,7 +1014,7 @@ export function SpotBikeRideBookingPanel({
                 ride.status === 'out_for_delivery';
               const isDone = ride.status === 'delivered' || ride.status === 'completed';
               const driverName =
-                ride.acceptedByName || (lang === 'te' ? 'S Spot బైక్ డ్రైవర్' : 'S Spot Bike Driver');
+                ride.acceptedByName || (lang === 'te' ? 'MitroSpot బైక్ డ్రైవర్' : 'MitroSpot Bike Driver');
               const bikeNumber = ride.acceptedByBikeNumber || '';
               const driverPhone = ride.acceptedByPhone || '';
               const driverCode = ride.acceptedByPartnerId || '';

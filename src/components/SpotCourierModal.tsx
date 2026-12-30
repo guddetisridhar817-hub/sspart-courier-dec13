@@ -62,7 +62,7 @@ export function SpotCourierModal({
       role="dialog"
       aria-modal="true"
       aria-label={
-        lang === 'te' ? 'S Spot Courier · ఇన్‌స్టంట్ స్పాట్ డెలివరీ' : 'S Spot Courier · Instant Spot Delivery'
+        lang === 'te' ? 'MitroSpot · ఇన్‌స్టంట్ స్పాట్ డెలివరీ' : 'MitroSpot · Instant Spot Delivery'
       }
       onClick={onClose}
       className="fixed inset-0 z-[75] bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
@@ -78,15 +78,15 @@ export function SpotCourierModal({
               <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-white truncate">
                 {initialCourierMode === 'SameDayDelivery'
                   ? lang === 'te'
-                    ? 'S Spot Courier · సేమ్ డే డెలివరీ'
-                    : 'S Spot Courier · Same Day Delivery'
+                    ? 'MitroSpot · సేమ్ డే డెలివరీ'
+                    : 'MitroSpot · Same Day Delivery'
                   : lang === 'te'
-                    ? 'S Spot Courier · ఇన్‌స్టంట్ స్పాట్ డెలివరీ'
-                    : 'S Spot Courier - sspartcourier.online'}
+                    ? 'MitroSpot · ఇన్‌స్టంట్ స్పాట్ డెలివరీ'
+                    : 'MitroSpot - mitrospot.online'}
               </h2>
               <p className="text-[11px] sm:text-xs text-slate-300 mt-0.5 truncate">
                 {lang === 'te'
-                  ? `sspartcourier.online · ₹${activeRate.baseFareInr} (≤${activeRate.baseKm} కి.మీ) + ₹${activeRate.perKmInr}/అదనపు కి.మీ`
+                  ? `mitrospot.online · ₹${activeRate.baseFareInr} (≤${activeRate.baseKm} కి.మీ) + ₹${activeRate.perKmInr}/అదనపు కి.మీ`
                   : `Instant Spot Delivery · ₹${activeRate.baseFareInr} up to ${activeRate.baseKm} km + ₹${activeRate.perKmInr}/extra km`}
               </p>
             </div>
@@ -95,7 +95,7 @@ export function SpotCourierModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close S Spot Courier"
+            aria-label="Close MitroSpot"
             className="min-w-[44px] min-h-[44px] rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer tap-spring"
           >
             <X className="w-5 h-5" />

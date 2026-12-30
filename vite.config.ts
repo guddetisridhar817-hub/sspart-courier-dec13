@@ -14,6 +14,7 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         manifestFilename: 'manifest.json',
         includeAssets: [
+          'mitrospot-logo.png',
           'logo.png',
           'icon.svg',
           'apple-touch-icon.png',
@@ -27,8 +28,8 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Sspart Courier',
-          short_name: 'Sspart',
+          name: 'MitroSpot',
+          short_name: 'MitroSpot',
           description:
             'Fast same-day hyperlocal parcel delivery and custom store pickup in Vanasthalipuram & Hyderabad.',
           theme_color: '#FF6B00',

@@ -640,7 +640,7 @@ export function GoodsAutoTrolleySection({
                   alt={
                     lang === 'te'
                       ? 'ఎస్ స్పాట్ ట్రాన్స్‌పోర్ట్ సర్వీసెస్ - గూడ్స్ ఆటో ట్రాలీ'
-                      : 'S Spot Transport Services - Goods Auto Trolley'
+                      : 'MitroSpot Transport Services - Goods Auto Trolley'
                   }
                   referrerPolicy="no-referrer"
                   onError={() => setImgError(true)}
@@ -660,7 +660,7 @@ export function GoodsAutoTrolleySection({
                   <span>
                     {lang === 'te'
                       ? 'ఎస్ స్పాట్ ట్రాన్స్‌పోర్ట్ సర్వీసెస్'
-                      : 'S Spot Transport Services'}
+                      : 'MitroSpot Transport Services'}
                   </span>
                 </div>
                 <span className="text-[11px] font-bold text-slate-500">

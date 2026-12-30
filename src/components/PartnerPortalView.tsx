@@ -1490,11 +1490,11 @@ export function PartnerPortalView({
       `📍 ప్రాంతం: ${partner.area}`,
     ];
 
-    let header = '🛵 *Sspart Courier - కొత్త డెలివరీ పార్టనర్ ID*';
+    let header = '🛵 *MitroSpot - కొత్త డెలివరీ పార్టనర్ ID*';
     const extraLines: string[] = [];
 
     if (isTrolley) {
-      header = '🛺 *Sspart Courier - కొత్త ఆటో ట్రాలీ పార్టనర్ ID*';
+      header = '🛺 *MitroSpot - కొత్త ఆటో ట్రాలీ పార్టనర్ ID*';
       const modelPart = vehicleModel ? ` (${vehicleModel})` : '';
       if (cleanVehicleNo) {
         extraLines.push(`🛺 ఆటో ట్రాలీ${modelPart}: ${cleanVehicleNo}`);
@@ -1502,7 +1502,7 @@ export function PartnerPortalView({
         extraLines.push(`🛺 ఆటో ట్రాలీ: ${vehicleModel}`);
       }
     } else if (isTruck) {
-      header = '🚚 *Sspart Courier - కొత్త బిగ్ ట్రక్ పార్టనర్ ID*';
+      header = '🚚 *MitroSpot - కొత్త బిగ్ ట్రక్ పార్టనర్ ID*';
       const modelPart = vehicleModel ? ` (${vehicleModel}${truckSizeSuffix})` : truckSizeSuffix ? ` (${partner.truckSize})` : '';
       if (cleanVehicleNo) {
         extraLines.push(`🚚 బిగ్ ట్రక్${modelPart}: ${cleanVehicleNo}`);
@@ -1510,7 +1510,7 @@ export function PartnerPortalView({
         extraLines.push(`🚚 బిగ్ ట్రక్: ${vehicleModel}${truckSizeSuffix}`);
       }
     } else if (isTech) {
-      header = '🛠️ *Sspart Courier - కొత్త టెక్నీషియన్ ID*';
+      header = '🛠️ *MitroSpot - కొత్త టెక్నీషియన్ ID*';
       extraLines.push('🔧 సర్వీస్: హోమ్ టెక్నీషియన్');
       if (cleanVehicleNo && cleanVehicleNo.toUpperCase() !== 'N/A') {
         extraLines.push(`🛵 వాహనం: ${cleanVehicleNo}`);
@@ -2446,7 +2446,7 @@ export function PartnerPortalView({
             <BrandLogo className="w-12 h-12 sm:w-14 sm:h-14 ring-2 ring-white/90 shadow-lg" />
             <div className="min-w-0">
               <p className="text-xs font-bold text-sky-300 truncate">
-                Sspart Courier · sspartcourier.online
+                MitroSpot · mitrospot.online
               </p>
               <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
                 {t.partnerPortalTitle}
@@ -2943,7 +2943,7 @@ export function PartnerPortalView({
               </div>
               <a
                 href={`https://wa.me/91${CARE_PHONE}?text=${encodeURIComponent(
-                  `నమస్కారం S Spot Services! నా డ్రైవర్ రిజిస్ట్రేషన్ పూర్తయింది.\n• Name: ${newlyRegisteredPartner.name}\n• Phone: ${newlyRegisteredPartner.phone}\n• ID: ${newlyRegisteredPartner.partnerId}\nఅడ్మిన్ అప్రూవల్ కోసం సంప్రదిస్తున్నాను.`
+                  `నమస్కారం MitroSpot! నా డ్రైవర్ రిజిస్ట్రేషన్ పూర్తయింది.\n• Name: ${newlyRegisteredPartner.name}\n• Phone: ${newlyRegisteredPartner.phone}\n• ID: ${newlyRegisteredPartner.partnerId}\nఅడ్మిన్ అప్రూవల్ కోసం సంప్రదిస్తున్నాను.`
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -2979,7 +2979,7 @@ export function PartnerPortalView({
               <div className="flex flex-wrap items-center gap-2.5">
                 <a
                   href={`https://wa.me/91${CARE_PHONE}?text=${encodeURIComponent(
-                    `నమస్కారం S Spot Services! నా డ్రైవర్ రిజిస్ట్రేషన్ పూర్తయింది.\n• Name: ${partnerProfile.name}\n• Phone: ${partnerProfile.phone}\n• ID: ${partnerProfile.partnerId}\nఫిజికల్ డాక్యుమెంట్ వెరిఫికేషన్ & అప్రూవల్ కోసం సంప్రదిస్తున్నాను.`
+                    `నమస్కారం MitroSpot! నా డ్రైవర్ రిజిస్ట్రేషన్ పూర్తయింది.\n• Name: ${partnerProfile.name}\n• Phone: ${partnerProfile.phone}\n• ID: ${partnerProfile.partnerId}\nఫిజికల్ డాక్యుమెంట్ వెరిఫికేషన్ & అప్రూవల్ కోసం సంప్రదిస్తున్నాను.`
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -3086,7 +3086,7 @@ export function PartnerPortalView({
 
                 <a
                   href={`https://wa.me/91${CARE_PHONE}?text=${encodeURIComponent(
-                    `నమస్కారం S Spot Services! నా అకౌంట్ అప్రూవ్ అయింది. ₹399 Monthly Recharge సహాయం కోసం సంప్రదిస్తున్నాను.\n• Name: ${partnerProfile.name}\n• Phone: ${partnerProfile.phone}\n• ID: ${displayedPartnerId}`
+                    `నమస్కారం MitroSpot! నా అకౌంట్ అప్రూవ్ అయింది. ₹399 Monthly Recharge సహాయం కోసం సంప్రదిస్తున్నాను.\n• Name: ${partnerProfile.name}\n• Phone: ${partnerProfile.phone}\n• ID: ${displayedPartnerId}`
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -4565,8 +4565,8 @@ export function PartnerPortalView({
                   <BrandLogo className="w-14 h-14 ring-1 ring-slate-200 shadow-xs shrink-0" />
                   <div className="text-left min-w-0">
                     <p className="text-base font-extrabold text-slate-900 leading-tight">
-                      <span className="text-[#1D6FB8]">S Spot</span>{' '}
-                      <span className="text-[#EA580C]">Courier</span>
+                      <span className="text-[#1D6FB8]">MitroSpot</span>{' '}
+                      <span className="text-[#EA580C]">Services</span>
                     </p>
                     <p
                       className={`text-xs font-bold ${
@@ -4630,8 +4630,8 @@ export function PartnerPortalView({
                 const whatsappFallbackText = encodeURIComponent(
                   [
                     isQuotaErr
-                      ? 'నమస్కారం S Spot Services! నా డ్రైవర్ రిజిస్ట్రేషన్ (కోటా కారణంగా లోకల్‌గా సేవ్ అయింది) అప్రూవల్ కోసం పంపిస్తున్నాను.'
-                      : 'నమస్కారం S Spot Services! డ్రైవర్ డాక్యుమెంట్ అప్‌లోడ్‌లో సమస్య వచ్చింది.',
+                      ? 'నమస్కారం MitroSpot! నా డ్రైవర్ రిజిస్ట్రేషన్ (కోటా కారణంగా లోకల్‌గా సేవ్ అయింది) అప్రూవల్ కోసం పంపిస్తున్నాను.'
+                      : 'నమస్కారం MitroSpot! డ్రైవర్ డాక్యుమెంట్ అప్‌లోడ్‌లో సమస్య వచ్చింది.',
                     regName.trim() ? `• Name: ${regName.trim()}` : '',
                     regPhone.trim() ? `• Phone: ${regPhone.trim()}` : '',
                     regSelectedVehicles.length > 0

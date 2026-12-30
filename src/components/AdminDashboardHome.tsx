@@ -208,7 +208,7 @@ export function AdminDashboardHome({
   }, [loadRegStats]);
 
   const directRegUrl = getDriverRegistrationDirectUrl();
-  const whatsappInviteText = `🚚 *Sspart Courier - డ్రైవర్ / కెప్టెన్ రిజిస్ట్రేషన్*\n\nమాతో బైక్ డెలివరీ, పార్సెల్ కొరియర్, ఆటో ట్రాలీ లేదా బిగ్ ట్రక్ డ్రైవర్‌గా చేరి ప్రతిరోజూ ఆదాయం సంపాదించండి!\n\nకింది లింక్ పై క్లిక్ చేసి వెంటనే రిజిస్టర్ అవ్వండి:\n${directRegUrl}`;
+  const whatsappInviteText = `🚚 *MitroSpot - డ్రైవర్ / కెప్టెన్ రిజిస్ట్రేషన్*\n\nమాతో బైక్ డెలివరీ, పార్సెల్ కొరియర్, ఆటో ట్రాలీ లేదా బిగ్ ట్రక్ డ్రైవర్‌గా చేరి ప్రతిరోజూ ఆదాయం సంపాదించండి!\n\nకింది లింక్ పై క్లిక్ చేసి వెంటనే రిజిస్టర్ అవ్వండి:\n${directRegUrl}`;
   const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(whatsappInviteText)}`;
 
   const handleCopyRegLink = () => {

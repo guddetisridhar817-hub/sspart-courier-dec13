@@ -240,7 +240,7 @@ export function TechnicianRegisterView({
   };
 
   const shareWhatsappRegUrl = `https://wa.me/?text=${encodeURIComponent(
-    `🛠️ *S Spot Courier - Technician Registration Form*\n${
+    `🛠️ *MitroSpot - Technician Registration Form*\n${
       lang === 'te'
         ? 'ఆధార్ కార్డ్, డ్రైవింగ్ లైసెన్స్ & ఇంటి చిరునామాతో రిజిస్టర్ అయి హోమ్ సర్వీస్ బుకింగ్స్ పొందండి:'
         : 'Register with Aadhaar Card, Driving License & Current House Address to receive live bookings:'
@@ -249,7 +249,7 @@ export function TechnicianRegisterView({
 
   const notifyCareWhatsappUrl = createdTech
     ? `https://wa.me/91${CARE_PHONE}?text=${encodeURIComponent(
-        `🛠️ *S Spot Courier - కొత్త టెక్నీషియన్ రిజిస్ట్రేషన్*\n🆔 ID: ${createdTech.partnerId}\n👤 పేరు: ${createdTech.name}\n🔧 విభాగం: ${createdTech.specialty}\n📞 ఫోన్: ${createdTech.phone}\n📍 ప్రాంతం: ${createdTech.area}\n🏠 చిరునామా: ${createdTech.houseAddress || ''}\n📄 ఆధార్ & డ్రైవింగ్ లైసెన్స్ అప్‌లోడ్ చేయబడ్డాయి.`
+        `🛠️ *MitroSpot - కొత్త టెక్నీషియన్ రిజిస్ట్రేషన్*\n🆔 ID: ${createdTech.partnerId}\n👤 పేరు: ${createdTech.name}\n🔧 విభాగం: ${createdTech.specialty}\n📞 ఫోన్: ${createdTech.phone}\n📍 ప్రాంతం: ${createdTech.area}\n🏠 చిరునామా: ${createdTech.houseAddress || ''}\n📄 ఆధార్ & డ్రైవింగ్ లైసెన్స్ అప్‌లోడ్ చేయబడ్డాయి.`
       )}`
     : '#';
 
@@ -264,7 +264,7 @@ export function TechnicianRegisterView({
             <BrandLogo className="w-12 h-12 sm:w-14 sm:h-14 ring-2 ring-white/90 shadow-lg" />
             <div className="min-w-0">
               <p className="text-xs font-bold text-amber-300 truncate">
-                S Spot Courier · sspartcourier.online
+                MitroSpot · mitrospot.online
               </p>
               <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
                 {t.techRegisterPageTitle}

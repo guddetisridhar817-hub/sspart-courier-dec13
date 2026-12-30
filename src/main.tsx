@@ -24,11 +24,11 @@ if (typeof window !== 'undefined') {
       if (manifestLink.getAttribute('href') !== '/captain-manifest.json') {
         manifestLink.setAttribute('href', '/captain-manifest.json');
       }
-      document.title = 'Sspart Captain — sspartcourier.online';
+      document.title = 'MitroSpot Captain — mitrospot.online';
       const appleTitle = document.querySelector<HTMLMetaElement>(
         'meta[name="apple-mobile-web-app-title"]'
       );
-      if (appleTitle) appleTitle.setAttribute('content', 'Sspart Captain');
+      if (appleTitle) appleTitle.setAttribute('content', 'MitroSpot Captain');
     };
     applyCaptainManifest();
     document.addEventListener('DOMContentLoaded', applyCaptainManifest);

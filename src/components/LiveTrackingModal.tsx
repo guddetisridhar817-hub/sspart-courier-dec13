@@ -357,7 +357,7 @@ export function LiveTrackingModal({booking, lang, onClose}: LiveTrackingModalPro
   const awayKm = riderCoord
     ? haversineKm(riderCoord.lat, riderCoord.lng, pickupCoord.lat, pickupCoord.lng)
     : null;
-  const riderName = partner?.name || booking.acceptedByName || 'S Spot Rider';
+  const riderName = partner?.name || booking.acceptedByName || 'MitroSpot Rider';
   const riderCode = partner?.partnerId || booking.acceptedByPartnerId || 'SSP-RIDER';
   const bikeNumber = partner?.bikeNumber || booking.acceptedByBikeNumber || '—';
   const riderPhone = partner?.phone || booking.acceptedByPhone || '';

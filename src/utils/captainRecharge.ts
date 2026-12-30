@@ -11,8 +11,8 @@ export const CAPTAIN_MONTHLY_PLAN = {
   amountInr: 399,
   validityDays: 30,
   upiId: '9491954341@axl',
-  payeeName: 'Sspart Courier',
-  note: 'Sspart Captain 1 Month Plan',
+  payeeName: 'MitroSpot',
+  note: 'MitroSpot Captain 1 Month Plan',
 } as const;
 
 export function readExpiryMs(val?: number | string | null): number {

@@ -2199,7 +2199,7 @@ export function App() {
     if (acceptedAlert) {
       const riderName =
         acceptedAlert.acceptedByName ||
-        (acceptedAlert.type === 'courier' ? 'S Spot Rider' : 'S Spot Technician');
+        (acceptedAlert.type === 'courier' ? 'MitroSpot Rider' : 'MitroSpot Technician');
       const riderCode = acceptedAlert.acceptedByPartnerId
         ? ` (${acceptedAlert.acceptedByPartnerId})`
         : '';
@@ -4654,7 +4654,7 @@ export function App() {
           partnerId: PARTNER_TEST_ID,
           role: 'partner',
           isDualRoleTest: true,
-          name: 'S Spot Test Partner',
+          name: 'MitroSpot Test Partner',
           phone: PARTNER_TEST_PHONE,
           area: 'Vanasthalipuram',
           bikeNumber: 'TS09TEST9059',
@@ -5031,7 +5031,7 @@ export function App() {
       const effectiveBikeNumber =
         isDualTest && dispatch.bookingType === 'service' ? 'N/A' : partnerSession.bikeNumber;
 
-      const riderName = partnerSession.name || 'S Spot Rider';
+      const riderName = partnerSession.name || 'MitroSpot Rider';
       const riderPhone = partnerSession.phone || '';
       const riderBike = effectiveBikeNumber || 'N/A';
 
@@ -6171,7 +6171,7 @@ export function App() {
             </button>
             <img
               src={CELEBRATION_BANNER_URL}
-              alt="S Spot Courier Celebration Offer"
+              alt="MitroSpot Celebration Offer"
               referrerPolicy="no-referrer"
               className="w-full h-auto object-cover"
             />
@@ -6617,7 +6617,7 @@ export function App() {
           <div className="flex items-center gap-3">
             <BrandLogo className="w-8 h-8 ring-1 ring-[#f6c41c]/65" />
             <div>
-              <p className="font-bold text-white">Sspart Courier · sspartcourier.online</p>
+              <p className="font-bold text-white">MitroSpot · mitrospot.online</p>
               <p className="text-emerald-100/85">{t.cityTag}</p>
             </div>
           </div>

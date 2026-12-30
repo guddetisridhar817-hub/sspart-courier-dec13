@@ -88,12 +88,12 @@ export function MenuModal({
               <div className="min-w-0">
                 <h2 className="text-base sm:text-xl font-extrabold tracking-tight text-white leading-tight truncate">
                   {lang === 'te'
-                    ? 'S Spot Courier · అన్ని సేవలు & డెలివరీలు'
-                    : 'S Spot Courier - sspartcourier.online'}
+                    ? 'MitroSpot · అన్ని సేవలు & డెలివరీలు'
+                    : 'MitroSpot - mitrospot.online'}
                 </h2>
                 <p className="text-[11px] sm:text-xs text-slate-300 mt-0.5 truncate">
                   {lang === 'te'
-                    ? 'sspartcourier.online · ప్రతీ వస్తువు & టెక్నీషియన్ సేవ ఒకే చోట'
+                    ? 'mitrospot.online · ప్రతీ వస్తువు & టెక్నీషియన్ సేవ ఒకే చోట'
                     : 'All Services & Instant Shop Delivery across Hyderabad'}
                 </p>
               </div>

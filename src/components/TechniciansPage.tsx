@@ -37,7 +37,7 @@ export function TechniciansPage({
             <BrandLogo className="w-5 h-5 ring-2 ring-white absolute -bottom-1 -right-1 shadow-xs" />
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] font-bold text-[#1D6FB8]">S Spot Courier · sspartcourier.online</p>
+            <p className="text-[11px] font-bold text-[#1D6FB8]">MitroSpot · mitrospot.online</p>
             <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 truncate">
               {t.homeTechSectionTitle}
             </h1>

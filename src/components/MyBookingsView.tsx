@@ -454,8 +454,8 @@ export function MyBookingsView({
                       :{' '}
                       {safeLastConfirmed.acceptedByName ||
                         (safeLastConfirmed.type === 'courier'
-                          ? 'S Spot Rider'
-                          : 'S Spot Technician')}
+                          ? 'MitroSpot Rider'
+                          : 'MitroSpot Technician')}
                       {safeLastConfirmed.acceptedByPartnerId ||
                       (safeLastConfirmed.acceptedByBikeNumber &&
                         safeLastConfirmed.acceptedByBikeNumber.toUpperCase() !== 'N/A' &&
@@ -633,7 +633,7 @@ export function MyBookingsView({
                                   : lang === 'te'
                                     ? 'టెక్నీషియన్'
                                     : 'Technician'}
-                                : {booking.acceptedByName || (isCourier ? 'S Spot Rider' : 'S Spot Technician')}
+                                : {booking.acceptedByName || (isCourier ? 'MitroSpot Rider' : 'MitroSpot Technician')}
                                 {booking.acceptedByPartnerId ||
                                 (booking.acceptedByBikeNumber &&
                                   booking.acceptedByBikeNumber.toUpperCase() !== 'N/A' &&

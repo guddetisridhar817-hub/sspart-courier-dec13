@@ -1,8 +1,8 @@
 /* eslint-disable no-restricted-globals */
-// Sspart Courier — Captain Live Booking Alert Service Worker (Pre-Play Store Link Flow)
+// MitroSpot — Captain Live Booking Alert Service Worker (Pre-Play Store Link Flow)
 
 const DEFAULT_CAPTAIN_URL = 'https://www.sspartcourier.online/?role=captain&view=sarathi';
-const DEFAULT_ICON = '/pwa-192x192.png';
+const DEFAULT_ICON = '/mitrospot-logo.png';
 const URGENT_VIBRATION = [300, 120, 300, 120, 450, 120, 300];
 
 self.addEventListener('install', () => {
@@ -40,7 +40,7 @@ self.addEventListener('push', (event) => {
     payload = event.data ? event.data.json() : {};
   } catch {
     payload = {
-      title: 'Sspart Courier — కొత్త బుకింగ్!',
+      title: 'MitroSpot — కొత్త బుకింగ్!',
       body: event.data ? event.data.text() : 'New pending booking available. Tap to Accept.',
     };
   }
@@ -49,7 +49,7 @@ self.addEventListener('push', (event) => {
   const title =
     (payload.notification && payload.notification.title) ||
     notifData.title ||
-    '🚨 Sspart Courier — కొత్త బుకింగ్!';
+    '🚨 MitroSpot — కొత్త బుకింగ్!';
   const body =
     (payload.notification && payload.notification.body) ||
     notifData.body ||
@@ -83,7 +83,7 @@ self.addEventListener('message', (event) => {
     const clickUrl = buildBookingClickUrl(msg);
     event.waitUntil(
       self.registration.showNotification(
-        msg.title || '🚨 Sspart Courier — కొత్త బుకింగ్!',
+        msg.title || '🚨 MitroSpot — కొత్త బుకింగ్!',
         {
           body: msg.body || 'New pending booking received. Tap to open.',
           icon: DEFAULT_ICON,

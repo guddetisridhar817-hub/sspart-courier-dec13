@@ -37,7 +37,7 @@ export function PromoWalletCard({
               id="promo-wallet-heading"
               className="text-base font-extrabold text-[#0B1938] leading-tight truncate"
             >
-              {lang === 'te' ? 'S Spot కస్టమర్ వాలెట్' : 'S Spot Customer Wallet'}
+              {lang === 'te' ? 'MitroSpot కస్టమర్ వాలెట్' : 'MitroSpot Customer Wallet'}
             </h2>
             <p className="text-[11px] font-semibold text-slate-600 mt-0.5">
               {lang === 'te'

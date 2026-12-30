@@ -433,7 +433,7 @@ export const RechargeBillPaymentModal: React.FC<RechargeBillPaymentModalProps> =
                 {lang === 'te' ? meta.titleTe : meta.titleEn}
               </h2>
               <p className="text-xs font-medium text-emerald-100 truncate">
-                {lang === 'te' ? 'రీఛార్జ్ & బిల్ చెల్లింపులు' : 'S Spot Recharge & Bill Payments'}
+                {lang === 'te' ? 'రీఛార్జ్ & బిల్ చెల్లింపులు' : 'MitroSpot Recharge & Bill Payments'}
               </p>
             </div>
           </div>
@@ -851,7 +851,7 @@ export const RechargeBillPaymentModal: React.FC<RechargeBillPaymentModalProps> =
                     <div className="flex items-center justify-between gap-2 bg-white rounded-xl border border-emerald-200 px-3 py-2">
                       <div className="min-w-0">
                         <p className="text-xs font-semibold text-slate-500">
-                          {lang === 'te' ? 'అధికారిక S Spot UPI ID' : 'Official S Spot UPI ID'}
+                          {lang === 'te' ? 'అధికారిక MitroSpot UPI ID' : 'Official MitroSpot UPI ID'}
                         </p>
                         <p className="text-sm font-bold font-mono text-[#0d2244] truncate">
                           {CAPTAIN_MONTHLY_PLAN.upiId}

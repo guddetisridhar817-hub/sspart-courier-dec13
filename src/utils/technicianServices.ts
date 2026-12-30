@@ -70,8 +70,8 @@ export function buildTechnicianBookingWhatsAppUrl(
       ? String(params.orderId).replace(/^#?SSP-?/i, "").trim()
       : "";
   const lines: string[] = [
-    "నమస్కారం S Spot Services! నా టెక్నీషియన్ బుకింగ్ వివరాలు:",
-    "Hello S Spot Services! My technician booking details:",
+    "నమస్కారం MitroSpot! నా టెక్నీషియన్ బుకింగ్ వివరాలు:",
+    "Hello MitroSpot! My technician booking details:",
   ];
 
   if (cleanOrderId) {
@@ -115,8 +115,8 @@ export function buildTechnicianBookingWhatsAppUrl(
 export function buildTechnicianInquiryWhatsAppUrl(lang: "te" | "en"): string {
   const message =
     lang === "te"
-      ? "నమస్కారం S Spot Services! నాకు టెక్నీషియన్ సర్వీస్ బుక్ చేయాలి. దయచేసి సహాయం చేయండి."
-      : "Hello S Spot Services! I would like to book a technician service. Please assist me.";
+      ? "నమస్కారం MitroSpot! నాకు టెక్నీషియన్ సర్వీస్ బుక్ చేయాలి. దయచేసి సహాయం చేయండి."
+      : "Hello MitroSpot! I would like to book a technician service. Please assist me.";
   return `https://wa.me/${TECHNICIAN_WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
 }
 

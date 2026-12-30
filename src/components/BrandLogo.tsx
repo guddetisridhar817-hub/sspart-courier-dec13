@@ -7,7 +7,7 @@ interface BrandLogoProps {
 
 export function BrandLogo({
   className = 'w-9 h-9',
-  alt = 'Sspart Courier - sspartcourier.online',
+  alt = 'MitroSpot - mitrospot.online',
 }: BrandLogoProps) {
   return (
     <img
@@ -16,7 +16,7 @@ export function BrandLogo({
       referrerPolicy="no-referrer"
       loading="eager"
       decoding="async"
-      className={`rounded-full object-cover object-center shrink-0 select-none bg-white ${className}`}
+      className={`rounded-full object-contain object-center shrink-0 select-none bg-[#fff200] p-0.5 ${className}`}
     />
   );
 }

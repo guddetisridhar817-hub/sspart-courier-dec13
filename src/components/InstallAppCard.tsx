@@ -55,7 +55,7 @@ export function InstallAppCard({lang = 'te', onNotify}: InstallAppCardProps) {
       window.__sspartDeferredInstallPrompt = null;
       setDeferredPrompt(null);
       onNotify?.(
-        lang === 'te' ? 'S Spot Courier యాప్ ఇన్‌స్టాల్ అయింది!' : 'S Spot Courier app installed!'
+        lang === 'te' ? 'MitroSpot యాప్ ఇన్‌స్టాల్ అయింది!' : 'MitroSpot app installed!'
       );
     };
 
@@ -166,7 +166,7 @@ export function InstallAppCard({lang = 'te', onNotify}: InstallAppCardProps) {
                 <h3 id="ios-install-guide-title" className="text-base font-extrabold text-[#2B1406]">
                   {lang === 'te' ? 'iPhone / iPad లో ఇన్‌స్టాల్ చేయండి' : 'Install on iPhone / iPad'}
                 </h3>
-                <p className="text-xs text-[#6B3A1F]">Sspart Courier</p>
+                <p className="text-xs text-[#6B3A1F]">MitroSpot</p>
               </div>
             </div>
 

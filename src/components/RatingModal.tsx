@@ -77,7 +77,7 @@ export function RatingModal({
 
   const bookingOrderDisplay = booking?.id ?? booking?.orderNumber ?? '';
   const whatsappText = encodeURIComponent(
-    `⭐ *Sspart - కొత్త రేటింగ్ (Customer Rating)*\nబుకింగ్ ID: #${bookingOrderDisplay}\nసర్వీస్: ${serviceTitle}\nరేటింగ్: ${rating || 5}/5 ⭐\nట్యాగ్స్: ${selectedTags.join(', ') || 'లేవు'}\nకామెంట్: ${comment.trim() || 'లేదు'}`
+    `⭐ *MitroSpot - కొత్త రేటింగ్ (Customer Rating)*\nబుకింగ్ ID: #${bookingOrderDisplay}\nసర్వీస్: ${serviceTitle}\nరేటింగ్: ${rating || 5}/5 ⭐\nట్యాగ్స్: ${selectedTags.join(', ') || 'లేవు'}\nకామెంట్: ${comment.trim() || 'లేదు'}`
   );
 
   return (

@@ -54,7 +54,7 @@ export const ChooseCourierTypeSheet: React.FC<ChooseCourierTypeSheetProps> = ({
           <div className="flex items-center gap-3 min-w-0">
             <img
               src={brandLogoUrl}
-              alt="Sspart Courier"
+              alt="MitroSpot"
               className="w-12 h-12 rounded-full object-cover border-2 border-amber-400 shrink-0 bg-white"
             />
             <div className="min-w-0">
