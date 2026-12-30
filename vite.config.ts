@@ -15,6 +15,7 @@ export default defineConfig(() => {
         manifestFilename: 'manifest.json',
         includeAssets: [
           'mitrospot-logo.png',
+          'mitrospot-splash.jpg',
           'logo.png',
           'icon.svg',
           'apple-touch-icon.png',

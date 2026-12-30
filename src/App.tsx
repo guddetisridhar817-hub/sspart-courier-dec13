@@ -39,7 +39,7 @@ import {ProfileView} from './components/ProfileView';
 import {RatingModal} from './components/RatingModal';
 import {SpotCourierModal} from './components/SpotCourierModal';
 import {fetchActualRoadDistance} from './components/SpotCourierMapSection';
-import {FastSplashVideoPopup} from './components/SplashVideoPopup';
+import {SplashScreen} from './components/SplashScreen';
 import {TechniciansPage} from './components/TechniciansPage';
 import {
   AUTO_DELIVERY_DEFAULT_DISTANCE_KM,
@@ -6135,7 +6135,7 @@ export function App() {
       }`}
     >
       {showSplash && !isCaptainSarathiMode && (
-        <FastSplashVideoPopup onFinish={handleWelcomeVideoEnd} />
+        <SplashScreen onFinish={handleWelcomeVideoEnd} durationMs={2500} />
       )}
 
       {showCelebration && !showSplash && !showRegistrationChoice && !isCaptainSarathiMode && (
