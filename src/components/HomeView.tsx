@@ -36,6 +36,7 @@ import {GoodsAutoTrolleySection} from './GoodsAutoTrolleySection';
 import type {RateCardConfig} from '../hooks/useCourierAppConfig';
 import {InstallAppCard} from './InstallAppCard';
 import {RechargeBillPaymentsSection} from './RechargeBillPaymentsSection';
+import {RideGoPromoCard} from './RideGoPromoCard';
 import {SpotBikeRideBookingPanel, SpotBikeRideCard} from './SpotBikeRideSection';
 
 interface HomeViewProps {
@@ -497,27 +498,10 @@ export function HomeView({
               <SpotBikeRideCard lang={lang} onClick={handleOpenSpotBikeRide} />
             )}
 
-            <a
-              href="https://play.google.com/store/apps/details?id=com.ridego.passenger"
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => onNotify?.('Instant Spot Delivery & RideGo Mobility')}
-              className="group block text-left rounded-2xl bg-gradient-to-br from-[#FFFBEB] via-[#FEF9C3]/65 to-white border-2 border-[#FACC15] p-4 sm:p-5 shadow-[0_12px_28px_-10px_rgba(43,20,6,0.4)] hover:shadow-[0_18px_36px_-12px_rgba(43,20,6,0.52)] hover:-translate-y-0.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
-            >
-              <div className="w-12 h-12 bg-white border-2 border-[#FACC15] rounded-2xl flex items-center justify-center mb-3.5 shadow-2xs transition-transform duration-150 group-hover:scale-105">
-                <span className="font-bold text-xs text-[#2B1406] leading-none">
-                  Ride<span className="text-[#EA580C]">Go</span>
-                </span>
-              </div>
-              <div className="font-bold text-base text-[#2B1406] leading-snug">
-                Instant Spot Delivery
-                <br />
-                &amp; RideGo Mobility
-              </div>
-              <div className="text-sm font-medium text-[#9A3412] mt-1">
-                {lang === 'te' ? 'యాప్ ఓపెన్ చేయండి ↗' : 'Tap to open app ↗'}
-              </div>
-            </a>
+            <RideGoPromoCard
+              className="mt-0"
+              actionLabel={lang === 'te' ? 'యాప్ ఓపెన్ చేయండి' : 'Tap to open app'}
+            />
           </div>
 
           <GoodsAutoTrolleySection
