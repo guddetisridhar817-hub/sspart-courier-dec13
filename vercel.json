@@ -1,16 +1,15 @@
 {
-  "framework": "vite",
-  "buildCommand": "npm run build",
-  "outputDirectory": "dist",
-  "headers": [
+  "redirects": [
     {
-      "source": "/(index\\.html|sw\\.js|manifest\\.json)",
-      "headers": [
+      "source": "/:path*",
+      "has": [
         {
-          "key": "Cache-Control",
-          "value": "no-cache, no-store, must-revalidate"
+          "type": "host",
+          "value": "(www\\.)?sspartcourier\\.online"
         }
-      ]
+      ],
+      "destination": "https://mitrospot.online/:path*",
+      "permanent": true
     }
   ],
   "rewrites": [
