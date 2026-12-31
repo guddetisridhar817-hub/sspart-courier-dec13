@@ -1634,6 +1634,7 @@ export function PartnerPortalView({
         ? buildDirectionsUrl(riderCoords, dropTarget, [pickupTarget])
         : buildDirectionsUrl(pickupTarget, dropTarget);
     const pickupNavUrl = buildDirectionsUrl(riderCoords ?? undefined, pickupTarget);
+    const dropNavUrl = buildDirectionsUrl(riderCoords ?? undefined, dropTarget);
     const isClaimingThis =
       claimingDispatchId === dispatch.docId || claimingDispatchId === dispatch.bookingId;
     const isOtpVerified =
@@ -1886,6 +1887,49 @@ export function PartnerPortalView({
                         </span>
                       </p>
 
+                      {!isBikeRide && (
+                        <>
+                          <p className="flex items-start gap-2">
+                            <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" strokeWidth={2.3} />
+                            <span className="min-w-0 break-all">
+                              <strong>{lang === 'te' ? 'డ్రాపింగ్' : t.partnerDropLabel}:</strong>{' '}
+                              {dropLabel.startsWith('http') ? (
+                                <a
+                                  href={dropLabel}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[#1D6FB8] underline font-semibold"
+                                >
+                                  {dropLabel}
+                                </a>
+                              ) : (
+                                dropLabel
+                              )}
+                            </span>
+                          </p>
+                          <div className="grid grid-cols-2 gap-2 pt-0.5">
+                            <a
+                              href={pickupNavUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="min-h-[40px] px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm transition-colors whitespace-nowrap"
+                            >
+                              <span aria-hidden="true">📍</span>
+                              <span>{lang === 'te' ? 'పికప్' : 'Pickup'}</span>
+                            </a>
+                            <a
+                              href={dropNavUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="min-h-[40px] px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm transition-colors whitespace-nowrap"
+                            >
+                              <span aria-hidden="true">🏁</span>
+                              <span>{lang === 'te' ? 'డ్రాపింగ్' : 'Drop'}</span>
+                            </a>
+                          </div>
+                        </>
+                      )}
+
                       {isBikeRide ? (
                         <div className="rounded-2xl bg-white border border-slate-300 p-3.5 text-slate-900 shadow-xs space-y-3">
                           <div className="flex items-center justify-between gap-2">
@@ -2076,8 +2120,8 @@ export function PartnerPortalView({
                         <div className="p-3 rounded-xl bg-slate-900 text-slate-100 border border-dashed border-sky-400/50 space-y-2">
                           <p className="text-xs font-medium text-sky-200 leading-relaxed">
                             {lang === 'te'
-                              ? 'ముందు పికప్ వద్ద ఐటెం రిసీవ్ చేసుకోండి. రిసీవ్ చేసుకున్న తర్వాత కస్టమర్ OTP ఎంటర్ చేయాలి.'
-                              : 'First receive the parcel at pickup. Then enter Customer OTP to unlock the drop location.'}
+                              ? 'పికప్ వద్ద ఐటెం రిసీవ్ చేసుకున్న తర్వాత మార్క్ చేసి కస్టమర్ OTP ఎంటర్ చేయండి.'
+                              : 'After receiving the parcel at pickup, mark Item Received and enter Customer OTP.'}
                           </p>
                           <button
                             type="button"
@@ -2096,8 +2140,8 @@ export function PartnerPortalView({
                             <KeyRound className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                             <span>
                               {lang === 'te'
-                                ? 'ఐటెం రిసీవ్ అయింది — కస్టమర్ చెప్పిన OTP ఎంటర్ చేస్తేనే డ్రాపింగ్ లొకేషన్ ఓపెన్ అవుతుంది:'
-                                : 'Item Received — Enter Customer OTP to unlock the drop location:'}
+                                ? 'ఐటెం రిసీవ్ అయింది — కస్టమర్ చెప్పిన OTP ఎంటర్ చేయండి:'
+                                : 'Item Received — Enter Customer OTP:'}
                             </span>
                           </p>
                           <div className="flex flex-wrap items-center gap-2">
@@ -2183,79 +2227,95 @@ export function PartnerPortalView({
                   </span>
                 </p>
                 {!isServiceOrder && (
-                  isBikeRide ? (
-                    <p className="flex items-start gap-2 text-blue-950 font-bold">
+                  <>
+                    <p className="flex items-start gap-2 text-slate-900 font-bold">
                       <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" strokeWidth={2.3} />
                       <span>
-                        <strong>{t.partnerDropLabel}:</strong> {dropLabel}
+                        <strong>{lang === 'te' ? 'డ్రాపింగ్' : t.partnerDropLabel}:</strong> {dropLabel}
                       </span>
                     </p>
-                  ) : !isItemReceived ? (
-                    <div className="p-3 rounded-xl bg-slate-900 text-slate-100 border border-dashed border-sky-400/50 space-y-2">
-                      <p className="text-xs font-medium text-sky-200 leading-relaxed">
-                        {lang === 'te'
-                          ? 'ముందు పికప్ వద్ద ఐటెం రిసీవ్ చేసుకోండి. రిసీవ్ చేసుకున్న తర్వాత కస్టమర్ OTP ఎంటర్ చేయాలి.'
-                          : 'Receive the parcel at pickup first, then verify Customer OTP to unlock drop location.'}
-                      </p>
-                      <button
-                        type="button"
-                        disabled={isClaimingThis}
-                        onClick={() => handleMarkItemReceived(dispatch.bookingId)}
-                        className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-600 text-white text-xs sm:text-sm font-extrabold transition-colors cursor-pointer tap-spring"
+                    <div className="grid grid-cols-2 gap-2 pt-0.5">
+                      <a
+                        href={pickupNavUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[40px] px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm transition-colors whitespace-nowrap"
                       >
-                        {lang === 'te'
-                          ? 'ఐటెం రిసీవ్ చేసుకున్నాను'
-                          : 'Item Received'}
-                      </button>
+                        <span aria-hidden="true">📍</span>
+                        <span>{lang === 'te' ? 'పికప్' : 'Pickup'}</span>
+                      </a>
+                      <a
+                        href={dropNavUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[40px] px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm transition-colors whitespace-nowrap"
+                      >
+                        <span aria-hidden="true">🏁</span>
+                        <span>{lang === 'te' ? 'డ్రాపింగ్' : 'Drop'}</span>
+                      </a>
                     </div>
-                  ) : !isOtpVerified ? (
-                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 space-y-2">
-                      <p className="text-xs font-bold text-amber-950">
-                        {lang === 'te'
-                          ? 'ఐటెం రిసీవ్ అయింది — కస్టమర్ OTP ఎంటర్ చేయండి:'
-                          : 'Item Received — Enter Customer OTP:'}
-                      </p>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={6}
-                          value={enteredOtpValue}
-                          onChange={(e) => {
-                            const val = e.target.value.replace(/\D/g, '').slice(0, 6);
-                            setOtpInputs((prev) => ({...prev, [dispatch.bookingId]: val}));
-                            if (otpErrorMsg) {
-                              setOtpErrors((prev) => ({...prev, [dispatch.bookingId]: ''}));
-                            }
-                          }}
-                          placeholder={lang === 'te' ? 'కస్టమర్ OTP' : 'Customer OTP'}
-                          className="flex-1 min-w-[120px] h-10 px-3 rounded-xl bg-white border border-amber-300 font-mono text-sm font-extrabold tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                        />
-                        <button
-                          type="button"
-                          disabled={isClaimingThis}
-                          onClick={() =>
-                            void handleVerifyPickupOtp(dispatch, expectedPickupOtp)
-                          }
-                          className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:bg-slate-400 text-white text-xs font-extrabold whitespace-nowrap cursor-pointer tap-spring"
-                        >
-                          {lang === 'te' ? 'OTP కన్ఫర్మ్' : 'Confirm OTP'}
-                        </button>
-                      </div>
-                      {otpErrorMsg && (
-                        <p role="alert" className="text-xs font-bold text-rose-700">
-                          {otpErrorMsg}
-                        </p>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="flex items-start gap-2 text-emerald-900 font-bold">
-                      <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" strokeWidth={2.3} />
-                      <span>
-                        <strong>{t.partnerDropLabel}:</strong> {dropLabel}
-                      </span>
-                    </p>
-                  )
+                    {!isBikeRide && (
+                      !isItemReceived ? (
+                        <div className="p-3 rounded-xl bg-slate-900 text-slate-100 border border-dashed border-sky-400/50 space-y-2">
+                          <p className="text-xs font-medium text-sky-200 leading-relaxed">
+                            {lang === 'te'
+                              ? 'పికప్ వద్ద ఐటెం రిసీవ్ చేసుకున్న తర్వాత మార్క్ చేసి కస్టమర్ OTP ఎంటర్ చేయండి.'
+                              : 'After receiving the parcel at pickup, mark Item Received and enter Customer OTP.'}
+                          </p>
+                          <button
+                            type="button"
+                            disabled={isClaimingThis}
+                            onClick={() => handleMarkItemReceived(dispatch.bookingId)}
+                            className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-600 text-white text-xs sm:text-sm font-extrabold transition-colors cursor-pointer tap-spring"
+                          >
+                            {lang === 'te'
+                              ? 'ఐటెం రిసీవ్ చేసుకున్నాను'
+                              : 'Item Received'}
+                          </button>
+                        </div>
+                      ) : !isOtpVerified ? (
+                        <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 space-y-2">
+                          <p className="text-xs font-bold text-amber-950">
+                            {lang === 'te'
+                              ? 'ఐటెం రిసీవ్ అయింది — కస్టమర్ OTP ఎంటర్ చేయండి:'
+                              : 'Item Received — Enter Customer OTP:'}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={6}
+                              value={enteredOtpValue}
+                              onChange={(e) => {
+                                const val = e.target.value.replace(/\D/g, '').slice(0, 6);
+                                setOtpInputs((prev) => ({...prev, [dispatch.bookingId]: val}));
+                                if (otpErrorMsg) {
+                                  setOtpErrors((prev) => ({...prev, [dispatch.bookingId]: ''}));
+                                }
+                              }}
+                              placeholder={lang === 'te' ? 'కస్టమర్ OTP' : 'Customer OTP'}
+                              className="flex-1 min-w-[120px] h-10 px-3 rounded-xl bg-white border border-amber-300 font-mono text-sm font-extrabold tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                            />
+                            <button
+                              type="button"
+                              disabled={isClaimingThis}
+                              onClick={() =>
+                                void handleVerifyPickupOtp(dispatch, expectedPickupOtp)
+                              }
+                              className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:bg-slate-400 text-white text-xs font-extrabold whitespace-nowrap cursor-pointer tap-spring"
+                            >
+                              {lang === 'te' ? 'OTP కన్ఫర్మ్' : 'Confirm OTP'}
+                            </button>
+                          </div>
+                          {otpErrorMsg && (
+                            <p role="alert" className="text-xs font-bold text-rose-700">
+                              {otpErrorMsg}
+                            </p>
+                          )}
+                        </div>
+                      ) : null
+                    )}
+                  </>
                 )}
                 <p className="text-[11px] font-medium text-emerald-800">
                   {t.partnerLoadingCustomerDetails}
@@ -2271,9 +2331,9 @@ export function PartnerPortalView({
               pickupLabel={pickupLabel}
               dropLabel={dropLabel}
               riderCoord={riderCoords}
-              dropLocked={!isOtpVerified}
+              dropLocked={false}
               lang={lang}
-              mapKey={`${dispatch.orderNumber}-${isOtpVerified ? 'drop' : 'pickup'}`}
+              mapKey={`${dispatch.orderNumber}`}
             />
           )}
         </div>
@@ -2310,12 +2370,12 @@ export function PartnerPortalView({
                         : '✔ Bike Ride Accepted · Proceed to pickup & Start Ride'
                     : isOtpVerified && !isServiceOrder
                       ? lang === 'te'
-                        ? '📦 OTP వెరిఫై అయింది · డ్రాప్ లొకేషన్ ఓపెన్ అయింది'
-                        : '📦 OTP Verified · Drop Location Unlocked'
+                        ? '📦 OTP వెరిఫై అయింది · డ్రాపింగ్‌కు వెళ్ళండి'
+                        : '📦 OTP Verified · Proceed to Drop'
                       : isItemReceived && !isServiceOrder
                         ? lang === 'te'
-                          ? '🔑 ఐటెం రిసీవ్ అయింది · డ్రాప్ కోసం కస్టమర్ OTP ఎంటర్ చేయండి'
-                          : '🔑 Item Received · Enter Customer OTP to unlock Drop'
+                          ? '🔑 ఐటెం రిసీవ్ అయింది · కస్టమర్ OTP ఎంటర్ చేయండి'
+                          : '🔑 Item Received · Enter Customer OTP'
                         : isServiceOrder
                           ? lang === 'te'
                             ? '✔ మీరు ఈ సర్వీస్ బుకింగ్‌ను యాక్సెప్ట్ చేశారు · కస్టమర్ ఇంటికి వెళ్ళండి'
@@ -3155,14 +3215,14 @@ export function PartnerPortalView({
                     pickupLabel={mapOrder ? mapPickupLabel : partnerProfile.area || 'Vanasthalipuram, Hyderabad'}
                     dropLabel={mapOrder ? mapDropLabel || mapPickupLabel : partnerProfile.area || 'Vanasthalipuram, Hyderabad'}
                     riderCoord={riderCoords}
-                    dropLocked={Boolean(mapOrder && !isSvc && !mapOtpVerified)}
+                    dropLocked={false}
                     idleMode={!mapOrder}
                     fullScreenOverlay
                     embedZoom={14}
                     defaultQuery={partnerProfile.area ? `${partnerProfile.area},Hyderabad` : 'Vanasthalipuram,Hyderabad'}
                     headerTitle="Live Google Map"
                     lang={lang}
-                    mapKey={`fullscreen-map-${mapOrder ? mapOrder.orderNumber : 'idle'}-${mapOtpVerified ? 'drop' : 'pickup'}`}
+                    mapKey={`fullscreen-map-${mapOrder ? mapOrder.orderNumber : 'idle'}`}
                   />
 
                   {/* Compact floating top overlay: White Online/Offline status bar + Set Current Area */}
@@ -3953,29 +4013,16 @@ export function PartnerPortalView({
                                       )}
                                     </span>
                                   </p>
-                                  {isBikeRide ? (
-                                    <p className="flex items-start gap-2">
-                                      <MapPin
-                                        className="w-4 h-4 text-rose-600 shrink-0 mt-0.5"
-                                        strokeWidth={2.3}
-                                      />
-                                      <span>
-                                        <strong>{t.partnerDropLabel}:</strong> {order.dropLocality}
-                                      </span>
-                                    </p>
-                                  ) : (
-                                    <p className="flex items-start gap-2 text-amber-800 bg-amber-50/90 border border-amber-200 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold">
-                                      <MapPin
-                                        className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5"
-                                        strokeWidth={2.3}
-                                      />
-                                      <span>
-                                        {lang === 'te'
-                                          ? '🔒 ఐటెం రిసీవ్ చేసుకున్న తర్వాతే డ్రాప్ లొకేషన్ కనిపిస్తుంది'
-                                          : '🔒 Drop location unlocks after receiving the item'}
-                                      </span>
-                                    </p>
-                                  )}
+                                  <p className="flex items-start gap-2">
+                                    <MapPin
+                                      className="w-4 h-4 text-rose-600 shrink-0 mt-0.5"
+                                      strokeWidth={2.3}
+                                    />
+                                    <span>
+                                      <strong>{lang === 'te' ? 'డ్రాపింగ్' : t.partnerDropLabel}:</strong>{' '}
+                                      {order.dropLocality}
+                                    </span>
+                                  </p>
                                   <p className="flex items-start gap-2">
                                     <Package className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" />
                                     <span>
@@ -5596,28 +5643,17 @@ export function PartnerPortalView({
                           </span>
                         </span>
                       </p>
-                      {incomingAlertItem.order.serviceId === 'spot_bike_ride' ? (
-                        <p className="flex items-start gap-2">
-                          <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" strokeWidth={2.3} />
-                          <span>
-                            <strong className="block text-[11px] text-slate-500">
-                              {t.partnerDropLabel}
-                            </strong>
-                            <span className="font-semibold text-slate-900">
-                              {incomingAlertItem.order.dropLocality}
-                            </span>
+                      <p className="flex items-start gap-2">
+                        <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" strokeWidth={2.3} />
+                        <span className="min-w-0 break-all">
+                          <strong className="block text-[11px] text-slate-500">
+                            {lang === 'te' ? 'డ్రాపింగ్' : t.partnerDropLabel}
+                          </strong>
+                          <span className="font-semibold text-slate-900">
+                            {incomingAlertItem.order.dropLocality}
                           </span>
-                        </p>
-                      ) : (
-                        <p className="flex items-start gap-2 text-amber-800 bg-amber-50/90 border border-amber-200 rounded-xl px-2.5 py-2 text-xs font-semibold">
-                          <MapPin className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" strokeWidth={2.3} />
-                          <span>
-                            {lang === 'te'
-                              ? '🔒 ఐటెం రిసీవ్ చేసుకున్న తర్వాతే డ్రాప్ లొకేషన్ కనిపిస్తుంది'
-                              : '🔒 Drop location unlocks after item pickup'}
-                          </span>
-                        </p>
-                      )}
+                        </span>
+                      </p>
                     </>
                   )}
                   {incomingAlertItem.order.itemSummary && (
