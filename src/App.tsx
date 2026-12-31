@@ -463,6 +463,7 @@ export function App() {
   >('idle');
 
   const [showCourierModeChooser, setShowCourierModeChooser] = useState(false);
+  const [truckOpenNonce, setTruckOpenNonce] = useState(0);
   const [showInstantCourierModal, setShowInstantCourierModal] = useState(false);
   const [showSpotCourierModal, setShowSpotCourierModal] = useState(false);
   const [spotCourierInitialMode, setSpotCourierInitialMode] =
@@ -6471,6 +6472,7 @@ export function App() {
                 rateCard={rateCard}
                 onSelectService={handleSelectService}
                 onOpenCourierFlow={() => setShowCourierModeChooser(true)}
+                openTruckNonce={truckOpenNonce}
                 onOpenTechnicians={() => setView('technicians')}
                 onOpenAppInfoRates={() => setShowAppInfoRates(true)}
                 onOpenMenuModal={() => setShowMenuModal(true)}
@@ -6695,13 +6697,13 @@ export function App() {
       {!isDeliveryPortal && (
         <nav
           aria-label="Customer Navigation"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 glass-bottom-nav bg-white/95 px-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] pt-1.5 grid grid-cols-4 items-end gap-1 w-full max-w-[100vw] box-border overflow-x-clip"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 glass-bottom-nav bg-white/95 border-t border-slate-200 px-1 pb-[max(0.45rem,env(safe-area-inset-bottom))] pt-1.5 grid grid-cols-5 items-end gap-0.5 w-full max-w-[100vw] box-border overflow-x-clip"
         >
           <button
             key="home"
             type="button"
             onClick={() => setView('customer')}
-            className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
+            className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-[11px] leading-tight font-semibold cursor-pointer tap-spring ${
               view === 'customer'
                 ? 'bg-[#e6f5ea] text-[#0d5c2d]'
                 : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
@@ -6716,7 +6718,7 @@ export function App() {
             type="button"
             onClick={() => setShowCourierModeChooser(true)}
             aria-label={lang === 'te' ? 'కొరియర్ & పార్సెల్ బుకింగ్' : 'Courier & Parcel Booking'}
-            className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
+            className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-[11px] leading-tight font-semibold cursor-pointer tap-spring ${
               showCourierModeChooser || showInstantCourierModal || showSpotCourierModal
                 ? 'bg-[#e6f5ea] text-[#0d5c2d]'
                 : 'text-[#0f2447]/80 hover:bg-emerald-50 hover:text-[#0d5c2d]'
@@ -6724,7 +6726,27 @@ export function App() {
           >
             <Package className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={2.3} />
             <span className="w-full truncate text-center">
-              {lang === 'te' ? 'పార్సెల్ డెలివరీ' : 'Parcel Delivery'}
+              {lang === 'te' ? 'పార్సెల్' : 'Parcel'}
+            </span>
+          </button>
+
+          <button
+            key="truck"
+            type="button"
+            onClick={() => {
+              setView('customer');
+              setTruckOpenNonce((n) => n + 1);
+            }}
+            aria-label={lang === 'te' ? 'ట్రక్ & గూడ్స్ బుకింగ్' : 'Truck & Goods Booking'}
+            className="w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-[11px] leading-tight font-semibold text-emerald-900 hover:bg-emerald-50 cursor-pointer tap-spring"
+          >
+            <img
+              src="/images/default-trolley.svg"
+              alt="Truck"
+              className="w-7 h-4 mb-0.5 object-contain shrink-0"
+            />
+            <span className="w-full truncate text-center">
+              {lang === 'te' ? 'ట్రక్' : 'Truck'}
             </span>
           </button>
 
@@ -6732,7 +6754,7 @@ export function App() {
             key="tech"
             type="button"
             onClick={() => setView('technicians')}
-            className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
+            className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-[11px] leading-tight font-semibold cursor-pointer tap-spring ${
               view === 'technicians'
                 ? 'bg-[#e6f5ea] text-[#0d5c2d]'
                 : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
@@ -6746,7 +6768,7 @@ export function App() {
             key="orders"
             type="button"
             onClick={() => setView(loggedInPhone ? 'my-bookings' : 'login')}
-            className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-xs leading-tight font-semibold cursor-pointer tap-spring ${
+            className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-[11px] leading-tight font-semibold cursor-pointer tap-spring ${
               view === 'login' || view === 'my-bookings' || view === 'profile'
                 ? 'bg-[#e6f5ea] text-[#0d5c2d]'
                 : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'

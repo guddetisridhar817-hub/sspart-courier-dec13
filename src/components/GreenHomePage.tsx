@@ -12,7 +12,7 @@ import {
 import {BRAND_LOGO_URL} from '../constants';
 import InstantSameDayButton from './InstantSameDayButton';
 
-export type AppTab = 'home' | 'parcel' | 'tech' | 'orders';
+export type AppTab = 'home' | 'parcel' | 'truck' | 'tech' | 'orders';
 
 interface GreenHomePageProps {
   lang?: 'en' | 'te';
@@ -35,9 +35,15 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
 }) => {
   const [logoImgError, setLogoImgError] = useState(false);
 
-  const navItems: Array<{id: AppTab; label: string; icon: React.ComponentType<{className?: string; strokeWidth?: number}>}> = [
+  const navItems: Array<{
+    id: AppTab;
+    label: string;
+    icon?: React.ComponentType<{className?: string; strokeWidth?: number}>;
+    imgSrc?: string;
+  }> = [
     {id: 'home', label: lang === 'te' ? 'హోమ్' : 'Home', icon: Home},
-    {id: 'parcel', label: lang === 'te' ? 'పార్సెల్ డెలివరీ' : 'Parcel Delivery', icon: Package},
+    {id: 'parcel', label: lang === 'te' ? 'పార్సెల్' : 'Parcel', icon: Package},
+    {id: 'truck', label: lang === 'te' ? 'ట్రక్' : 'Truck', imgSrc: '/images/default-trolley.svg'},
     {id: 'tech', label: lang === 'te' ? 'టెక్' : 'Tech', icon: Wrench},
     {id: 'orders', label: lang === 'te' ? 'ఆర్డర్లు' : 'Orders', icon: ClipboardList},
   ];
@@ -218,7 +224,7 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
 
       <nav
         aria-label="Primary navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-4 items-center gap-1 border-t border-emerald-900/15 bg-white/95 backdrop-blur-md px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgba(13,92,45,0.28)]"
+        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 items-center gap-0.5 border-t border-emerald-900/15 bg-white/95 backdrop-blur-md px-1 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgba(13,92,45,0.28)]"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -228,13 +234,23 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
               key={item.id}
               type="button"
               onClick={() => onNavigate?.(item.id)}
-              className={`min-h-[48px] px-0.5 py-1 rounded-2xl flex flex-col items-center justify-center text-xs leading-tight font-semibold cursor-pointer tap-spring ${
+              className={`min-h-[48px] px-0.5 py-1 rounded-2xl flex flex-col items-center justify-center text-[11px] leading-tight font-semibold cursor-pointer tap-spring ${
                 isActive
                   ? 'bg-[#e6f5ea] text-[#0d5c2d]'
-                  : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
+                  : item.id === 'truck'
+                    ? 'text-emerald-900 hover:bg-emerald-50'
+                    : 'text-[#0f2447]/75 hover:bg-emerald-50 hover:text-[#0d5c2d]'
               }`}
             >
-              <Icon className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={isActive ? 2.5 : 2} />
+              {item.imgSrc ? (
+                <img
+                  src={item.imgSrc}
+                  alt={item.label}
+                  className="w-7 h-4 mb-0.5 object-contain shrink-0"
+                />
+              ) : Icon ? (
+                <Icon className="w-4 h-4 mb-0.5 shrink-0" strokeWidth={isActive ? 2.5 : 2} />
+              ) : null}
               <span className="w-full truncate text-center leading-tight">{item.label}</span>
             </button>
           );

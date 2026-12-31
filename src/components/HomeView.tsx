@@ -1,4 +1,4 @@
-import {useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {
   ArrowRight,
   Bike,
@@ -33,6 +33,7 @@ import {BrandLogo} from './BrandLogo';
 import {CourierCardWithOptions, type CourierMode as CourierCardMode} from './CourierCardWithOptions';
 import {GreenHomePage, type AppTab} from './GreenHomePage';
 import {GoodsAutoTrolleySection} from './GoodsAutoTrolleySection';
+import TrolleyTruckSheet, {type TrolleyTruckChoice} from './TrolleyTruckSheet';
 import type {RateCardConfig} from '../hooks/useCourierAppConfig';
 import {InstallAppCard} from './InstallAppCard';
 import {RechargeBillPaymentsSection} from './RechargeBillPaymentsSection';
@@ -51,6 +52,7 @@ interface HomeViewProps {
     routeInfo?: {courierMode?: CourierMode; notes?: string}
   ) => void;
   onOpenCourierFlow: () => void;
+  openTruckNonce?: number;
   onOpenTechnicians: () => void;
   onOpenAppInfoRates: () => void;
   onOpenMenuModal?: () => void;
@@ -106,6 +108,7 @@ export function HomeView({
   lastConfirmedBooking = null,
   onSelectService,
   onOpenCourierFlow,
+  openTruckNonce = 0,
   onOpenTechnicians,
   onOpenAppInfoRates,
   onOpenMenuModal,
@@ -127,6 +130,14 @@ export function HomeView({
   const [heroSpotBikeTriggerNonce, setHeroSpotBikeTriggerNonce] = useState(0);
   const [trolleyModalNonce, setTrolleyModalNonce] = useState(0);
   const [trolleyInitialLoadSize, setTrolleyInitialLoadSize] = useState<AutoDeliveryLoadSize>('small');
+  const [showTrolleyTruckSheet, setShowTrolleyTruckSheet] = useState(false);
+  const lastTruckNonceRef = useRef(0);
+
+  useEffect(() => {
+    if (!openTruckNonce || openTruckNonce === lastTruckNonceRef.current) return;
+    lastTruckNonceRef.current = openTruckNonce;
+    setShowTrolleyTruckSheet(true);
+  }, [openTruckNonce]);
   const courierService = SERVICES.find((s) => s.id === 'courier') ?? SERVICES[0];
   const evRentalWhatsappText =
     lang === 'te'
@@ -199,6 +210,10 @@ export function HomeView({
   const handleGreenNavigate = (tab: AppTab) => {
     if (tab === 'parcel') {
       handleAction('Courier');
+      return;
+    }
+    if (tab === 'truck') {
+      setShowTrolleyTruckSheet(true);
       return;
     }
     if (tab === 'tech') {
@@ -519,6 +534,18 @@ export function HomeView({
             onSubmitAutoDelivery={onSubmitAutoDelivery}
             onViewOrders={onOpenMyBookings}
             onNotify={onNotify}
+          />
+
+          <TrolleyTruckSheet
+            open={showTrolleyTruckSheet}
+            lang={lang}
+            onClose={() => setShowTrolleyTruckSheet(false)}
+            onSelectVehicle={(vehicle: TrolleyTruckChoice) => {
+              setShowTrolleyTruckSheet(false);
+              handleAutoTrolleyServiceSelect(
+                vehicle === 'truck' ? 'big_truck_delivery' : 'auto_delivery'
+              );
+            }}
           />
 
           <div className="bento-card p-5 sm:p-7 space-y-5">
