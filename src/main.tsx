@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import App from './App';
 import type {BeforeInstallPromptEvent} from './components/InstallAppCard';
 import {ErrorBoundary} from './components/ErrorBoundary';
+import DriverSplashGate from './components/DriverSplashGate';
 import './index.css';
 
 if (typeof window !== 'undefined') {
@@ -68,7 +69,9 @@ if (typeof window !== 'undefined') {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <App />
+      <DriverSplashGate splashSrc="/driver-splash.jpg" durationMs={1600}>
+        <App />
+      </DriverSplashGate>
     </ErrorBoundary>
   </StrictMode>
 );

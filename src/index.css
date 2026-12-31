@@ -69,6 +69,18 @@
     pointer-events: none !important;
   }
 
+  /* /admin ఓపెన్ అయినప్పుడు గ్లోబల్ చిన్న లోగో స్ప్లాష్ రాకుండా ఆపుతుంది */
+  body[data-route-admin="true"] #app-splash,
+  body[data-route-admin="true"] .app-splash,
+  body[data-route-admin="true"] .preloader,
+  body[data-route-admin="true"] .initial-loader,
+  body[data-route-admin="true"] [data-splash="true"] {
+    display: none !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+
   #root {
     width: 100%;
     min-height: 100dvh;

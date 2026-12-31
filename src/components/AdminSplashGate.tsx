@@ -14,10 +14,16 @@ export default function AdminSplashGate({
   const [showSplash, setShowSplash] = useState(true);
 
   useEffect(() => {
+    document.body.setAttribute('data-route-admin', 'true');
     const timer = window.setTimeout(() => {
       setShowSplash(false);
     }, durationMs);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      if (!window.location.pathname.startsWith('/admin')) {
+        document.body.removeAttribute('data-route-admin');
+      }
+    };
   }, [durationMs]);
 
   if (showSplash) {
