@@ -22,6 +22,7 @@ import {AppInfoRatesModal} from './components/AppInfoRatesModal';
 import {BookingModal, type BookingFormConfirmPayload} from './components/BookingModal';
 import {BrandLogo} from './components/BrandLogo';
 import {AdminRouteGate} from './components/AdminRouteGate';
+import AdminSplashGate from './components/AdminSplashGate';
 import {isCaptainDirectExitSearch} from './components/CaptainDirectControls';
 import {CareAdminView} from './components/CareAdminView';
 import {ChooseCourierTypeSheet} from './components/ChooseCourierTypeSheet';
@@ -6558,7 +6559,8 @@ export function App() {
             )}
 
             {view === 'admin' && (
-              <AdminRouteGate
+              <AdminSplashGate splashSrc="/admin-splash.jpg" durationMs={1500}>
+                <AdminRouteGate
                 lang={lang}
                 isAuthenticated={isCareAuthenticated}
                 isFirebaseVerified={isAdminFirebaseVerified}
@@ -6649,6 +6651,7 @@ export function App() {
                   />
                 </AdminOnlyPanelGate>
               </AdminRouteGate>
+              </AdminSplashGate>
             )}
           </>
         )}
