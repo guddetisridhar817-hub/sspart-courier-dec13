@@ -396,7 +396,7 @@ export function HomeView({
             }
             className="group text-left bento-card bento-card-interactive rounded-2xl p-3.5 sm:p-4 hover:border-emerald-600/50 flex flex-col justify-end gap-1.5 cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16A34A]"
           >
-            <div className="h-[72px] w-full sm:h-[82px] rounded-xl bg-gradient-to-b from-emerald-50/70 to-white border border-emerald-200/80 overflow-hidden flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+            <div className="h-[72px] w-full sm:h-[82px] rounded-xl bg-gradient-to-b from-emerald-50/70 to-white border border-emerald-200/80 overflow-hidden flex flex-col items-center justify-between shrink-0 transition-transform duration-150 group-hover:scale-105">
               {!evImgErr ? (
                 <img
                   src={EV_SCOOTER_RENTAL_IMAGE_URL}
@@ -407,13 +407,16 @@ export function HomeView({
                   }
                   referrerPolicy="no-referrer"
                   onError={() => setEvImgErr(true)}
-                  className="w-full h-full object-contain p-1"
+                  className="w-full flex-1 min-h-0 object-contain px-1 pt-1"
                 />
               ) : (
-                <div className="w-full h-full bg-orange-50 flex items-center justify-center text-[#EA580C]">
-                  <Zap className="w-7 h-7" strokeWidth={2.2} />
+                <div className="w-full flex-1 min-h-0 bg-orange-50 flex items-center justify-center text-[#EA580C]">
+                  <Zap className="w-6 h-6" strokeWidth={2.2} />
                 </div>
               )}
+              <p className="w-full shrink-0 bg-emerald-100/95 px-1.5 py-0.5 text-center text-[10px] font-bold leading-tight text-emerald-800 truncate">
+                {lang === 'te' ? 'డెలివరీ జాబ్స్ అవైలబుల్' : 'Delivery Jobs Available'}
+              </p>
             </div>
             <div className="min-w-0 flex-1 lg:flex-none">
               <p className="text-[length:var(--font-title)] font-bold text-[#2B1406] leading-snug line-clamp-2 group-hover:text-emerald-700 transition-colors">
@@ -422,7 +425,7 @@ export function HomeView({
               <p className="text-[length:var(--font-body)] font-bold text-emerald-700 mt-0.5 inline-flex items-center gap-1">
                 <MessageCircle className="w-3.5 h-3.5 text-[#16A34A] shrink-0" strokeWidth={2.4} />
                 <span className="truncate">
-                  {lang === 'te' ? 'WhatsApp · రెంట్' : 'WhatsApp · Rent'}
+                  {lang === 'te' ? 'WhatsApp · రెంట్ & జాబ్స్' : 'WhatsApp · Rent & Jobs'}
                 </span>
               </p>
             </div>
