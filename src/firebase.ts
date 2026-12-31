@@ -15,6 +15,8 @@ import {
   limit,
   onSnapshot,
   orderBy,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   query,
   runTransaction,
   serverTimestamp,
@@ -63,15 +65,28 @@ export const BOOKING_EPOCH = 3;
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
 function createDb(): Firestore {
-  const settings: FirestoreSettings = {
-    experimentalForceLongPolling: true,
+  const baseSettings: FirestoreSettings = {
+    experimentalAutoDetectLongPolling: true,
     ignoreUndefinedProperties: true,
   };
 
   try {
-    return initializeFirestore(app, settings, firebaseConfig.firestoreDatabaseId);
+    return initializeFirestore(
+      app,
+      {
+        ...baseSettings,
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
   } catch {
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    try {
+      return initializeFirestore(app, baseSettings, firebaseConfig.firestoreDatabaseId);
+    } catch {
+      return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    }
   }
 }
 
@@ -243,24 +258,17 @@ async function testConnection() {
     console.error('Please check your Firebase configuration.');
     return;
   }
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      await getDocFromServer(doc(db, 'test', 'connection'));
-      return;
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      const isTransient =
-        msg.includes('the client is offline') ||
-        msg.includes('unavailable') ||
-        msg.includes('Failed to get document');
-      if (attempt === 0 && isTransient) {
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-        continue;
-      }
-      if (isTransient) {
-        console.warn('Firestore connection check deferred (network temporarily unavailable).');
-      }
-      return;
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    const isTransient =
+      msg.includes('the client is offline') ||
+      msg.includes('unavailable') ||
+      msg.includes('Failed to get document') ||
+      msg.includes('Could not reach Cloud Firestore');
+    if (isTransient) {
+      console.warn('Firestore connection check deferred (operating in cached/offline mode until backend responds).');
     }
   }
 }

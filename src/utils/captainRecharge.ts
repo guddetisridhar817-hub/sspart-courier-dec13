@@ -1,7 +1,13 @@
 import {useEffect, useState} from 'react';
-import {doc, onSnapshot, serverTimestamp, setDoc, updateDoc} from 'firebase/firestore';
+import {doc, getDoc, serverTimestamp, setDoc, updateDoc} from 'firebase/firestore';
 import {db, OperationType, SSPART_PARTNERS_COLLECTION} from '../firebase';
 import {playDutySound, playTripSound} from './audio';
+import {
+  CACHE_KEYS,
+  readPersistentCache,
+  STATIC_CACHE_TTL_MS,
+  writePersistentCache,
+} from './firestoreCache';
 
 // ============================================================================
 // 1. CAPTAIN ₹399 MONTHLY RECHARGE & UPI (9491954341@axl)
@@ -291,32 +297,56 @@ export async function saveCourierRatesToAdmin(rates: CourierRatesDocument) {
     {...sanitized, updatedAt: serverTimestamp()},
     {merge: true}
   );
+  writePersistentCache(CACHE_KEYS.liveCourierRates(), sanitized);
   return sanitized;
 }
 
 export function useLiveCourierRates() {
-  const [rates, setRates] = useState<CourierRatesDocument>(DEFAULT_COURIER_RATES);
-  const [loading, setLoading] = useState(true);
+  const cached = readPersistentCache<CourierRatesDocument>(
+    CACHE_KEYS.liveCourierRates(),
+    STATIC_CACHE_TTL_MS
+  );
+  const [rates, setRates] = useState<CourierRatesDocument>(
+    cached?.data ? normalizeCourierRatesDocument(cached.data) : DEFAULT_COURIER_RATES
+  );
+  const [loading, setLoading] = useState(!cached);
 
   useEffect(() => {
-    const unsub = onSnapshot(
-      doc(db, RATES_DOC_PATH[0], RATES_DOC_PATH[1]),
-      (snap) => {
-        if (snap.exists()) {
-          setRates(normalizeCourierRatesDocument(snap.data() as Partial<CourierRatesDocument>));
-        }
-        setLoading(false);
-      },
-      (err) => {
+    const freshCache = readPersistentCache<CourierRatesDocument>(
+      CACHE_KEYS.liveCourierRates(),
+      STATIC_CACHE_TTL_MS
+    );
+    if (freshCache?.data) {
+      setRates(normalizeCourierRatesDocument(freshCache.data));
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    void getDoc(doc(db, RATES_DOC_PATH[0], RATES_DOC_PATH[1]))
+      .then((snap) => {
+        if (cancelled) return;
+        const normalized = snap.exists()
+          ? normalizeCourierRatesDocument(snap.data() as Partial<CourierRatesDocument>)
+          : DEFAULT_COURIER_RATES;
+        setRates(normalized);
+        writePersistentCache(CACHE_KEYS.liveCourierRates(), normalized);
+      })
+      .catch((err) => {
+        if (cancelled) return;
         console.warn('Firestore Error:', {
           operationType: OperationType.GET,
           path: `${RATES_DOC_PATH[0]}/${RATES_DOC_PATH[1]}`,
           error: err instanceof Error ? err.message : String(err),
         });
-        setLoading(false);
-      }
-    );
-    return () => unsub();
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return {rates, loading};

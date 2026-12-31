@@ -1,4 +1,5 @@
 export const DEFAULT_CACHE_TTL_MS = 3 * 60 * 1000; // 3 minutes
+export const STATIC_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours for rate cards, categories, banners
 export const FIRESTORE_PAGE_LIMIT = 20;
 
 export interface CacheEnvelope<T> {
@@ -25,6 +26,8 @@ export const CACHE_PREFIX = {
   partnerLiveMine: 'sspart_cache_partner_live_mine_',
   appConfig: 'sspart_cache_app_config',
   rateCard: 'sspart_cache_rate_card',
+  liveCourierRates: 'sspart_cache_live_courier_rates',
+  staticCatalog: 'sspart_cache_static_catalog',
   trackingPartner: 'sspart_cache_tracking_partner_',
 } as const;
 
@@ -45,6 +48,8 @@ export const CACHE_KEYS = {
   partnerLiveMine: (uid: string) => `${CACHE_PREFIX.partnerLiveMine}${uid || 'anon'}`,
   appConfig: () => CACHE_PREFIX.appConfig,
   rateCard: () => CACHE_PREFIX.rateCard,
+  liveCourierRates: () => CACHE_PREFIX.liveCourierRates,
+  staticCatalog: () => CACHE_PREFIX.staticCatalog,
   trackingPartner: (key: string) => `${CACHE_PREFIX.trackingPartner}${key}`,
 } as const;
 
@@ -94,6 +99,82 @@ function getStorage(): Storage | null {
   } catch {
     return null;
   }
+}
+
+function getPersistentStorage(): Storage | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function readPersistentCache<T>(
+  key: string,
+  ttlMs: number = STATIC_CACHE_TTL_MS
+): CacheEnvelope<T> | null {
+  const memHit = memoryCache.get(key);
+  if (memHit && Date.now() - memHit.savedAt <= ttlMs) {
+    return memHit as CacheEnvelope<T>;
+  }
+
+  const storage = getPersistentStorage();
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CacheEnvelope<T>> | null;
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      parsed.key !== key ||
+      typeof parsed.savedAt !== 'number' ||
+      !Number.isFinite(parsed.savedAt) ||
+      !('data' in parsed)
+    ) {
+      return null;
+    }
+    if (Date.now() - parsed.savedAt > ttlMs) {
+      return null;
+    }
+    const envelope: CacheEnvelope<T> = {
+      key: parsed.key,
+      data: parsed.data as T,
+      savedAt: parsed.savedAt,
+    };
+    memoryCache.set(key, envelope);
+    return envelope;
+  } catch {
+    return null;
+  }
+}
+
+export function writePersistentCache<T>(
+  key: string,
+  data: T,
+  savedAt: number = Date.now()
+): number {
+  const envelope: CacheEnvelope<T> = {key, data, savedAt};
+  memoryCache.set(key, envelope);
+
+  const storage = getPersistentStorage();
+  if (!storage) return savedAt;
+  try {
+    storage.setItem(key, JSON.stringify(envelope));
+  } catch {
+    try {
+      const compactEnvelope: CacheEnvelope<unknown> = {
+        key,
+        data: stripLargeDataUrls(data),
+        savedAt,
+      };
+      storage.setItem(key, JSON.stringify(compactEnvelope));
+    } catch {
+      // Ignore storage errors if browser storage is full/disabled
+    }
+  }
+  return savedAt;
 }
 
 export function readCache<T>(

@@ -119,6 +119,11 @@ import {
   writeBatch,
 } from './firebase';
 import {useCourierAppConfig} from './hooks/useCourierAppConfig';
+import {
+  clearCachedCustomerProfile,
+  getCachedCustomerProfile,
+  saveCachedCustomerProfile,
+} from './customerAuth';
 import {buildUpdatedBottomNav, type NavSlotItem} from './utils/bottomNav';
 import {translations} from './i18n';
 import type {
@@ -631,19 +636,23 @@ export function App() {
     return () => window.clearTimeout(hideTimer);
   }, [showSplash, showRegistrationChoice, showPartnerPortalChooser, isDeliveryPortal, view]);
 
+  // Do not read/write Firestore on app_open: logged-in profiles stay cached in localStorage
   useEffect(() => {
     if (isDeliveryPortal) return;
-    void syncCustomerDirectory({
-      docId: clientId,
-      name: userProfile.name,
-      phone: loggedInPhone || userProfile.phone,
-      email: userProfile.email,
-      location: userProfile.defaultLocality || 'Hyderabad',
-      pickupAddress: savedAddresses[0]?.fullAddress || userProfile.defaultLocality || 'Hyderabad',
-      source: 'app_open',
-    });
+    const cached = getCachedCustomerProfile();
+    if (!cached) return;
+    if (!loggedInPhone) {
+      setLoggedInPhone(cached.phone);
+    }
+    if (!userProfile.phone && cached.phone) {
+      setUserProfile((prev) => ({
+        ...prev,
+        name: prev.name || cached.name,
+        phone: cached.phone,
+      }));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clientId]);
+  }, [isDeliveryPortal]);
 
   const [adminDriverStatusFilter, setAdminDriverStatusFilter] =
     useState<DriverStatusFilter>('all');
@@ -2571,39 +2580,51 @@ export function App() {
       phone: cleanPhone,
     };
     setUserProfile(updatedProfile);
-
-    void syncCustomerDirectory({
-      docId: clientId,
+    saveCachedCustomerProfile({
+      id: cleanPhone,
       name: updatedProfile.name,
       phone: cleanPhone,
-      email: updatedProfile.email,
-      location: updatedProfile.defaultLocality || 'Hyderabad',
-      pickupAddress: savedAddresses[0]?.fullAddress || updatedProfile.defaultLocality || 'Hyderabad',
-      source: 'login',
-    })?.catch((syncErr) => {
-      console.error('Post-login customer directory sync failed:', syncErr);
+      role: 'customer',
+      customerId: `CUS-${cleanPhone.slice(-6)}`,
     });
+    try {
+      localStorage.setItem(STORAGE_KEYS.profile, JSON.stringify(updatedProfile));
+    } catch {
+      // Ignore storage errors
+    }
 
-    void grantWelcomeBonusOnce(clientId, deviceId)
-      .then((res) => {
-        try {
-          localStorage.setItem(STORAGE_KEYS.welcomePromoChecked, '1');
-        } catch {
-          // Ignore storage errors
-        }
-        setPromoAlreadyClaimed(true);
-        if (res.granted) {
-          setPromoBalance((prev) => prev + (res.credited ?? 100));
-          showToast(
-            lang === 'te'
-              ? '₹100 వెల్‌కమ్ ప్రోమో బోనస్ మీ వాలెట్‌లో క్రెడిట్ అయింది (సర్వీస్ బుకింగ్స్ మాత్రమే).'
-              : '₹100 Welcome Promo Bonus credited to your wallet (service bookings only).'
-          );
-        }
-      })
-      .catch(() => {
-        // Non-blocking: login succeeds even if promo grant hits offline/quota
-      });
+    // registerOrSignInCustomer already reads/writes doc(db, 'customers', cleanPhone) directly;
+    // skip duplicate syncCustomerDirectory write to avoid quota usage and duplicate cust_* docs.
+    const alreadyCheckedWelcome = (() => {
+      try {
+        return localStorage.getItem(STORAGE_KEYS.welcomePromoChecked) === '1';
+      } catch {
+        return false;
+      }
+    })();
+
+    if (!alreadyCheckedWelcome) {
+      void grantWelcomeBonusOnce(clientId, deviceId)
+        .then((res) => {
+          try {
+            localStorage.setItem(STORAGE_KEYS.welcomePromoChecked, '1');
+          } catch {
+            // Ignore storage errors
+          }
+          setPromoAlreadyClaimed(true);
+          if (res.granted) {
+            setPromoBalance((prev) => prev + (res.credited ?? 100));
+            showToast(
+              lang === 'te'
+                ? '₹100 వెల్‌కమ్ ప్రోమో బోనస్ మీ వాలెట్‌లో క్రెడిట్ అయింది (సర్వీస్ బుకింగ్స్ మాత్రమే).'
+                : '₹100 Welcome Promo Bonus credited to your wallet (service bookings only).'
+            );
+          }
+        })
+        .catch(() => {
+          // Non-blocking: login succeeds even if promo grant hits offline/quota
+        });
+    }
 
     playSoundEffect('login');
     showToast(t.welcomeAppToast);
@@ -2628,6 +2649,7 @@ export function App() {
       setIsCareAuthenticated(false);
       if (view === 'admin') setView('customer');
     }
+    clearCachedCustomerProfile();
     try {
       localStorage.removeItem(STORAGE_KEYS.authPhone);
       localStorage.removeItem(STORAGE_KEYS.customerLogin);
@@ -3869,15 +3891,26 @@ export function App() {
 
   const handleSaveProfile = (nextProfile: UserProfile) => {
     setUserProfile(nextProfile);
-    void syncCustomerDirectory({
-      docId: clientId,
-      name: nextProfile.name,
-      phone: loggedInPhone || nextProfile.phone,
-      email: nextProfile.email,
-      location: nextProfile.defaultLocality || 'Hyderabad',
-      pickupAddress: savedAddresses[0]?.fullAddress || nextProfile.defaultLocality || 'Hyderabad',
-      source: 'profile',
-    });
+    const activePhone = (loggedInPhone || nextProfile.phone || '').replace(/\D/g, '').slice(-10);
+    if (activePhone.length === 10) {
+      saveCachedCustomerProfile({
+        id: activePhone,
+        name: nextProfile.name,
+        phone: activePhone,
+        role: 'customer',
+        customerId: `CUS-${activePhone.slice(-6)}`,
+      });
+    } else {
+      void syncCustomerDirectory({
+        docId: clientId,
+        name: nextProfile.name,
+        phone: loggedInPhone || nextProfile.phone,
+        email: nextProfile.email,
+        location: nextProfile.defaultLocality || 'Hyderabad',
+        pickupAddress: savedAddresses[0]?.fullAddress || nextProfile.defaultLocality || 'Hyderabad',
+        source: 'profile',
+      });
+    }
     showToast(t.profileSavedToast);
   };
 

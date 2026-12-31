@@ -8,7 +8,12 @@ import {
   RATE_CARD_DOC_ID,
   SETTINGS_COLLECTION,
 } from '../firebase';
-import {CACHE_KEYS, readCache, writeCache} from '../utils/firestoreCache';
+import {
+  CACHE_KEYS,
+  readPersistentCache,
+  STATIC_CACHE_TTL_MS,
+  writePersistentCache,
+} from '../utils/firestoreCache';
 
 export interface RateTier {
   baseFare: number;
@@ -63,8 +68,14 @@ function sanitizeRateTier(tier: Partial<RateTier> | undefined, fallback: RateTie
 }
 
 export function useCourierAppConfig() {
-  const cachedAppConfig = readCache<{spotBikeRideEnabled: boolean}>(CACHE_KEYS.appConfig());
-  const cachedRates = readCache<RateCardConfig>(CACHE_KEYS.rateCard());
+  const cachedAppConfig = readPersistentCache<{spotBikeRideEnabled: boolean}>(
+    CACHE_KEYS.appConfig(),
+    STATIC_CACHE_TTL_MS
+  );
+  const cachedRates = readPersistentCache<RateCardConfig>(
+    CACHE_KEYS.rateCard(),
+    STATIC_CACHE_TTL_MS
+  );
 
   const [spotBikeRideEnabled, setSpotBikeRideEnabled] = useState<boolean>(
     Boolean(cachedAppConfig?.data?.spotBikeRideEnabled)
@@ -89,9 +100,14 @@ export function useCourierAppConfig() {
     if (isLoadingRef.current) return;
 
     const appCache = !forceRefresh
-      ? readCache<{spotBikeRideEnabled: boolean}>(CACHE_KEYS.appConfig())
+      ? readPersistentCache<{spotBikeRideEnabled: boolean}>(
+          CACHE_KEYS.appConfig(),
+          STATIC_CACHE_TTL_MS
+        )
       : null;
-    const rateCache = !forceRefresh ? readCache<RateCardConfig>(CACHE_KEYS.rateCard()) : null;
+    const rateCache = !forceRefresh
+      ? readPersistentCache<RateCardConfig>(CACHE_KEYS.rateCard(), STATIC_CACHE_TTL_MS)
+      : null;
 
     if (!forceRefresh && appCache && rateCache) {
       setSpotBikeRideEnabled(Boolean(appCache.data?.spotBikeRideEnabled));
@@ -117,7 +133,7 @@ export function useCourierAppConfig() {
       if (configSnap) {
         const nextEnabled = Boolean(configSnap.data()?.spotBikeRideEnabled);
         setSpotBikeRideEnabled(nextEnabled);
-        writeCache(CACHE_KEYS.appConfig(), {spotBikeRideEnabled: nextEnabled});
+        writePersistentCache(CACHE_KEYS.appConfig(), {spotBikeRideEnabled: nextEnabled});
       }
 
       if (rateSnap) {
@@ -134,7 +150,7 @@ export function useCourierAppConfig() {
             }
           : DEFAULT_RATE_CARD;
         setRateCard(nextRates);
-        writeCache(CACHE_KEYS.rateCard(), nextRates);
+        writePersistentCache(CACHE_KEYS.rateCard(), nextRates);
       }
 
       fetchedRef.current = true;
@@ -167,7 +183,7 @@ export function useCourierAppConfig() {
       {merge: true}
     );
     setSpotBikeRideEnabled(val);
-    writeCache(CACHE_KEYS.appConfig(), {spotBikeRideEnabled: val});
+    writePersistentCache(CACHE_KEYS.appConfig(), {spotBikeRideEnabled: val});
   }, []);
 
   const saveRateCard = useCallback(async (nextRates: RateCardConfig) => {
@@ -186,7 +202,7 @@ export function useCourierAppConfig() {
       {merge: true}
     );
     setRateCard(sanitized);
-    writeCache(CACHE_KEYS.rateCard(), sanitized);
+    writePersistentCache(CACHE_KEYS.rateCard(), sanitized);
   }, []);
 
   return {
