@@ -5646,41 +5646,62 @@ export function PartnerPortalView({
         typeof document !== 'undefined' &&
         createPortal(
           (() => {
-            const alertOrder = incomingAlertItem.order;
-            const pickupLat =
-              typeof alertOrder.pickupCoords?.lat === 'number'
-                ? alertOrder.pickupCoords.lat
-                : alertOrder.pickupLat;
-            const pickupLng =
-              typeof alertOrder.pickupCoords?.lng === 'number'
-                ? alertOrder.pickupCoords.lng
-                : alertOrder.pickupLng;
-            const dropLat =
-              typeof alertOrder.dropCoords?.lat === 'number'
-                ? alertOrder.dropCoords.lat
-                : alertOrder.dropLat;
-            const dropLng =
-              typeof alertOrder.dropCoords?.lng === 'number'
-                ? alertOrder.dropCoords.lng
-                : alertOrder.dropLng;
+            const alertOrder = incomingAlertItem.order as typeof incomingAlertItem.order & {
+              pickupDistanceKm?: number | string | null;
+              driverToPickupKm?: number | string | null;
+              pickupKm?: number | string | null;
+              tripDistanceKm?: number | string | null;
+              dropKm?: number | string | null;
+            };
+            const pickupLabel =
+              alertOrder.bookingType === 'service'
+                ? alertOrder.address || alertOrder.pickupLocality
+                : alertOrder.pickupLocality;
+            const dropLabel =
+              alertOrder.bookingType === 'service'
+                ? alertOrder.timeSlot || 'ASAP'
+                : alertOrder.dropLocality;
+            const resolvedPickup =
+              alertOrder.pickupCoords ??
+              (typeof alertOrder.pickupLat === 'number' && typeof alertOrder.pickupLng === 'number'
+                ? {lat: alertOrder.pickupLat, lng: alertOrder.pickupLng}
+                : tryResolveLocalityCoord(pickupLabel));
+            const resolvedDrop =
+              alertOrder.dropCoords ??
+              (typeof alertOrder.dropLat === 'number' && typeof alertOrder.dropLng === 'number'
+                ? {lat: alertOrder.dropLat, lng: alertOrder.dropLng}
+                : alertOrder.bookingType === 'service'
+                  ? null
+                  : tryResolveLocalityCoord(dropLabel));
             const driverLat = liveRiderLat ?? captainLatProp;
             const driverLng = liveRiderLng ?? captainLngProp;
-            const {pickupToDriverKm, pickupToDropKm} = getBookingDistances(
-              {
-                pickupDistanceKm: incomingAlertItem.awayKm,
-                tripDistanceKm: alertOrder.distanceKm,
-                pickupLat,
-                pickupLng,
-                dropLat,
-                dropLng,
-              },
+            const driverLoc =
               typeof driverLat === 'number' && typeof driverLng === 'number'
                 ? {lat: driverLat, lng: driverLng}
-                : null
+                : null;
+            const {pickupToDriverKm, pickupToDropKm} = getBookingDistances(
+              {
+                pickupDistanceKm: incomingAlertItem.awayKm ?? alertOrder.pickupDistanceKm,
+                driverToPickupKm: alertOrder.driverToPickupKm,
+                pickupKm: alertOrder.pickupKm,
+                tripDistanceKm: alertOrder.tripDistanceKm,
+                dropKm: alertOrder.dropKm,
+                distanceKm: alertOrder.distanceKm,
+                pickupCoords: resolvedPickup,
+                dropCoords: resolvedDrop,
+                pickupLat: alertOrder.pickupLat,
+                pickupLng: alertOrder.pickupLng,
+                dropLat: alertOrder.dropLat,
+                dropLng: alertOrder.dropLng,
+                pickup: alertOrder.pickup,
+                drop: alertOrder.drop,
+              },
+              driverLoc
             );
 
             return (
               <SarathiBookingCenterModal
+                driverLocation={driverLoc}
                 booking={{
                   id: alertOrder.bookingId || alertOrder.docId,
                   serviceType:
@@ -5694,16 +5715,24 @@ export function PartnerPortalView({
                           : 'Spot Bike Ride'
                         : alertOrder.courierMode || 'SPOTDELIVERY',
                   fare: alertOrder.estimatedAmount,
-                  pickupAddress:
-                    alertOrder.bookingType === 'service'
-                      ? alertOrder.address || alertOrder.pickupLocality
-                      : alertOrder.pickupLocality,
-                  dropAddress:
-                    alertOrder.bookingType === 'service'
-                      ? alertOrder.timeSlot || 'ASAP'
-                      : alertOrder.dropLocality,
-                  pickupToDriverKm,
-                  pickupToDropKm,
+                  pickupAddress: pickupLabel,
+                  dropAddress: dropLabel,
+                  pickupDistanceKm: incomingAlertItem.awayKm ?? alertOrder.pickupDistanceKm,
+                  driverToPickupKm: alertOrder.driverToPickupKm,
+                  pickupKm: alertOrder.pickupKm,
+                  tripDistanceKm: alertOrder.tripDistanceKm,
+                  dropKm: alertOrder.dropKm,
+                  distanceKm: alertOrder.distanceKm,
+                  pickupCoords: resolvedPickup,
+                  dropCoords: resolvedDrop,
+                  pickupLat: alertOrder.pickupLat,
+                  pickupLng: alertOrder.pickupLng,
+                  dropLat: alertOrder.dropLat,
+                  dropLng: alertOrder.dropLng,
+                  pickup: alertOrder.pickup,
+                  drop: alertOrder.drop,
+                  pickupToDriverKm: pickupToDriverKm !== '--' ? pickupToDriverKm : null,
+                  pickupToDropKm: pickupToDropKm !== '--' ? pickupToDropKm : null,
                 }}
                 isAccepting={
                   claimingDispatchId === alertOrder.docId ||

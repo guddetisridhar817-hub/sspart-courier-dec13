@@ -1,5 +1,12 @@
-import React from 'react';
-import {getBookingDistances, type GeoPoint} from '../utils/bookingDistances';
+import React, {useEffect, useState} from 'react';
+import {
+  getBookingDistances,
+  readStoredDriverGps,
+  saveStoredDriverGps,
+  toKm,
+  type CoordLike,
+  type GeoPoint,
+} from '../utils/bookingDistances';
 
 export interface SarathiCenterBooking {
   id?: string;
@@ -19,6 +26,10 @@ export interface SarathiCenterBooking {
   pickupLng?: number | string | null;
   dropLat?: number | string | null;
   dropLng?: number | string | null;
+  pickupCoords?: CoordLike | null;
+  dropCoords?: CoordLike | null;
+  pickup?: CoordLike | string | null;
+  drop?: CoordLike | string | null;
 }
 
 interface SarathiBookingCenterModalProps {
@@ -29,6 +40,14 @@ interface SarathiBookingCenterModalProps {
   isAccepting?: boolean;
 }
 
+function normalizeKmDisplay(value: unknown, fallbackValue?: unknown): string {
+  const fromPrimary = toKm(value);
+  if (fromPrimary) return `${fromPrimary} km`;
+  const fromFallback = toKm(fallbackValue);
+  if (fromFallback) return `${fromFallback} km`;
+  return 'Calc...';
+}
+
 export default function SarathiBookingCenterModal({
   booking,
   driverLocation = null,
@@ -36,24 +55,79 @@ export default function SarathiBookingCenterModal({
   onSkip,
   isAccepting = false,
 }: SarathiBookingCenterModalProps) {
+  const [fallbackGps, setFallbackGps] = useState<{lat: number; lng: number} | null>(() =>
+    readStoredDriverGps()
+  );
+
+  useEffect(() => {
+    if (!booking) return;
+
+    if (driverLocation) {
+      const lat = Number(driverLocation.lat);
+      const lng = Number(driverLocation.lng);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)) {
+        saveStoredDriverGps(lat, lng);
+        setFallbackGps({lat, lng});
+        return;
+      }
+    }
+
+    const stored = readStoredDriverGps();
+    if (stored) {
+      setFallbackGps(stored);
+    }
+
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return;
+    let cancelled = false;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (cancelled) return;
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        if (Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)) {
+          saveStoredDriverGps(lat, lng);
+          setFallbackGps({lat, lng});
+        }
+      },
+      () => {
+        // Keep stored mitro_last_gps or Calc... fallback silently
+      },
+      {enableHighAccuracy: true, timeout: 6000, maximumAge: 60000}
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [booking?.id, driverLocation?.lat, driverLocation?.lng]);
+
   if (!booking) return null;
 
-  const computed = getBookingDistances(booking, driverLocation);
-  const pickupKm =
-    booking.pickupToDriverKm != null && String(booking.pickupToDriverKm).trim() !== ''
-      ? String(booking.pickupToDriverKm)
-      : computed.pickupToDriverKm;
-  const dropKm =
-    booking.pickupToDropKm != null && String(booking.pickupToDropKm).trim() !== ''
-      ? String(booking.pickupToDropKm)
-      : computed.pickupToDropKm;
+  const effectiveDriverLocation: GeoPoint | null =
+    driverLocation &&
+    Number.isFinite(Number(driverLocation.lat)) &&
+    Number.isFinite(Number(driverLocation.lng)) &&
+    !(Number(driverLocation.lat) === 0 && Number(driverLocation.lng) === 0)
+      ? driverLocation
+      : fallbackGps;
+
+  const computed = getBookingDistances(booking, effectiveDriverLocation);
+
+  const pickupDistanceText = normalizeKmDisplay(
+    computed.pickupToDriverKm !== '--' ? computed.pickupToDriverKm : booking.pickupToDriverKm,
+    booking.pickupKm ?? booking.pickupDistanceKm ?? booking.driverToPickupKm
+  );
+
+  const dropDistanceText = normalizeKmDisplay(
+    computed.pickupToDropKm !== '--' ? computed.pickupToDropKm : booking.pickupToDropKm,
+    booking.distanceKm ?? booking.tripDistanceKm ?? booking.dropKm
+  );
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Incoming Booking"
-      className="fixed inset-0 z-[130] flex items-center justify-center bg-black/55 px-3 py-6"
+      className="fixed inset-0 z-[1050] flex items-center justify-center bg-black/55 px-3 py-6"
     >
       <div className="w-full max-w-md rounded-2xl border-2 border-black bg-white p-4 text-black shadow-2xl">
         {/* Header: Service + Big Fare */}
@@ -66,23 +140,23 @@ export default function SarathiBookingCenterModal({
           </span>
         </div>
 
-        {/* Distances: Driver -> Pickup & Pickup -> Drop */}
-        <div className="mt-2.5 grid grid-cols-2 gap-2">
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-center">
-            <div className="text-[11px] font-black uppercase tracking-wide text-emerald-800">
-              To Pickup
-            </div>
-            <div className="text-lg font-black leading-tight text-black tabular-nums">
-              {pickupKm === '--' ? '--' : `${pickupKm} km`}
-            </div>
+        {/* Always-visible Driver->Pickup & Pickup->Drop Distances */}
+        <div className="mt-2.5 space-y-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-black text-emerald-900">
+              మీ నుండి Pickup:
+            </span>
+            <span className="text-base font-black text-black tabular-nums">
+              {pickupDistanceText}
+            </span>
           </div>
-          <div className="rounded-xl border border-gray-200 bg-gray-100 px-3 py-2 text-center">
-            <div className="text-[11px] font-black uppercase tracking-wide text-gray-700">
-              Trip Distance
-            </div>
-            <div className="text-lg font-black leading-tight text-black tabular-nums">
-              {dropKm === '--' ? '--' : `${dropKm} km`}
-            </div>
+          <div className="flex items-center justify-between gap-2 border-t border-emerald-200/80 pt-1.5">
+            <span className="text-sm font-black text-gray-800">
+              Pickup → Drop:
+            </span>
+            <span className="text-base font-black text-black tabular-nums">
+              {dropDistanceText}
+            </span>
           </div>
         </div>
 
