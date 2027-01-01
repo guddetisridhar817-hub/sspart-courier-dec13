@@ -183,6 +183,8 @@ export interface PartnerProfile {
   name: string;
   email?: string;
   phone: string;
+  mobile?: string;
+  whatsappNumber?: string;
   area: string;
   bikeNumber: string;
   serviceScope?: string;
@@ -220,6 +222,9 @@ export interface PartnerProfile {
   rejectionReason?: string;
   passwordHash: string;
   status: 'pending' | 'approved' | 'rejected';
+  approvalStatus?: 'pending' | 'approved' | 'rejected' | string;
+  approved?: boolean;
+  verified?: boolean;
   kycStatus?: 'pending_offline' | 'verified' | 'rejected' | string;
   kycMode?: 'offline' | 'online' | string;
   isApproved?: boolean;
@@ -257,10 +262,16 @@ export interface ServiceCaptain {
   captainId: string;
   name: string;
   phone: string;
+  mobile?: string;
+  whatsappNumber?: string;
   address?: string;
   serviceType: ServiceCaptainType;
   vehicleNo: string;
   status: 'pending' | 'approved' | 'rejected';
+  approvalStatus?: 'pending' | 'approved' | 'rejected' | string;
+  isApproved?: boolean;
+  approved?: boolean;
+  verified?: boolean;
   isOnline: boolean;
   lat?: number;
   lng?: number;

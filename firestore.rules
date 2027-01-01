@@ -213,13 +213,14 @@ service cloud.firestore {
             isAdmin() &&
             request.resource.data.passwordHash == resource.data.passwordHash &&
             request.resource.data.status in ['pending', 'approved', 'rejected'] &&
+            (!('approvalStatus' in request.resource.data) || request.resource.data.approvalStatus in ['pending', 'approved', 'rejected']) &&
             (!('isApproved' in request.resource.data) || request.resource.data.isApproved is bool) &&
             (!('isOnline' in request.resource.data) || request.resource.data.isOnline is bool) &&
             (!('subscriptionActive' in request.resource.data) || request.resource.data.subscriptionActive is bool) &&
             (!('rechargeStatus' in request.resource.data) || request.resource.data.rechargeStatus in ['pending_recharge', 'active', 'expired']) &&
             (!('approvedAt' in request.resource.data) || request.resource.data.approvedAt == request.time) &&
             (!('rejectionReason' in request.resource.data) || (request.resource.data.rejectionReason is string && request.resource.data.rejectionReason.size() <= 400)) &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isApproved', 'isOnline', 'subscriptionActive', 'rechargeStatus', 'approvedAt', 'rejectionReason', 'updatedAt'])
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'approvalStatus', 'isApproved', 'isOnline', 'subscriptionActive', 'rechargeStatus', 'approvedAt', 'rejectionReason', 'updatedAt'])
           ) ||
           (
             request.resource.data.passwordHash == resource.data.passwordHash &&
@@ -432,7 +433,9 @@ service cloud.firestore {
           (
             request.resource.data.passwordHash == resource.data.passwordHash &&
             request.resource.data.status in ['pending', 'approved', 'rejected'] &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isOnline', 'updatedAt'])
+            (!('approvalStatus' in request.resource.data) || request.resource.data.approvalStatus in ['pending', 'approved', 'rejected']) &&
+            (!('isApproved' in request.resource.data) || request.resource.data.isApproved is bool) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'approvalStatus', 'isApproved', 'isOnline', 'updatedAt'])
           ) ||
           (
             request.resource.data.passwordHash == resource.data.passwordHash &&
@@ -528,7 +531,9 @@ service cloud.firestore {
             request.resource.data.phone == resource.data.phone &&
             request.resource.data.serviceType == resource.data.serviceType &&
             request.resource.data.status in ['pending', 'approved', 'rejected'] &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isOnline', 'updatedAt'])
+            (!('approvalStatus' in request.resource.data) || request.resource.data.approvalStatus in ['pending', 'approved', 'rejected']) &&
+            (!('isApproved' in request.resource.data) || request.resource.data.isApproved is bool) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'approvalStatus', 'isApproved', 'isOnline', 'updatedAt'])
           ) ||
           (
             request.resource.data.phone == resource.data.phone &&

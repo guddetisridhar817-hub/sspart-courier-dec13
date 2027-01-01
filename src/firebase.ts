@@ -1867,6 +1867,25 @@ export function mapBookingDoc(snap?: DocumentSnapshot | null): Booking | null {
   };
 }
 
+function normalizePhone10(val: unknown): string {
+  return String(val ?? '')
+    .replace(/\D/g, '')
+    .slice(-10);
+}
+
+export function isDriverApprovedData(d: Record<string, unknown>): boolean {
+  const statusLower = String(d.status ?? '').trim().toLowerCase();
+  const approvalStatusLower = String(d.approvalStatus ?? '').trim().toLowerCase();
+  return (
+    statusLower === 'approved' ||
+    statusLower === 'active' ||
+    approvalStatusLower === 'approved' ||
+    d.isApproved === true ||
+    d.approved === true ||
+    d.verified === true
+  );
+}
+
 export function mapPartnerDoc(
   snap?: DocumentSnapshot | null,
   defaultRole: 'partner' | 'technician' = 'partner'
@@ -1881,11 +1900,24 @@ export function mapPartnerDoc(
   const lastLocationAt =
     readTimestampMs(d.lastLocationAt) ??
     (typeof d.lastLocationAt === 'number' ? d.lastLocationAt : undefined);
-  const rawStatus = typeof d.status === 'string' ? d.status : 'pending';
-  const status: 'pending' | 'approved' | 'rejected' =
-    rawStatus === 'approved' || rawStatus === 'rejected' ? rawStatus : 'pending';
+  const rawStatus = String(d.status ?? '').trim().toLowerCase();
+  const rawApprovalStatus = String(d.approvalStatus ?? '').trim().toLowerCase();
+  const unifiedApproved = isDriverApprovedData(d);
+  const status: 'pending' | 'approved' | 'rejected' = unifiedApproved
+    ? 'approved'
+    : rawStatus === 'rejected' || rawApprovalStatus === 'rejected'
+      ? 'rejected'
+      : 'pending';
   const role: 'partner' | 'technician' =
     d.role === 'technician' || defaultRole === 'technician' ? 'technician' : 'partner';
+  const rawPhone = typeof d.phone === 'string' ? d.phone : '';
+  const rawMobile = typeof d.mobile === 'string' ? d.mobile : undefined;
+  const rawWhatsapp = typeof d.whatsappNumber === 'string' ? d.whatsappNumber : undefined;
+  const bestPhone =
+    normalizePhone10(rawPhone) ||
+    normalizePhone10(rawMobile) ||
+    normalizePhone10(rawWhatsapp) ||
+    rawPhone;
 
   const mapped: PartnerProfile = {
     docId: snapId,
@@ -1894,7 +1926,9 @@ export function mapPartnerDoc(
     role,
     name: typeof d.name === 'string' ? d.name : '',
     email: typeof d.email === 'string' ? d.email : undefined,
-    phone: typeof d.phone === 'string' ? d.phone : '',
+    phone: bestPhone,
+    mobile: rawMobile,
+    whatsappNumber: rawWhatsapp,
     area: typeof d.area === 'string' ? d.area : '',
     bikeNumber: typeof d.bikeNumber === 'string' ? d.bikeNumber : '',
     serviceScope: typeof d.serviceScope === 'string' ? d.serviceScope : undefined,
@@ -1982,9 +2016,12 @@ export function mapPartnerDoc(
     rejectionReason: typeof d.rejectionReason === 'string' ? d.rejectionReason : undefined,
     passwordHash: typeof d.passwordHash === 'string' ? d.passwordHash : '',
     status,
+    approvalStatus: typeof d.approvalStatus === 'string' ? d.approvalStatus : status,
+    approved: typeof d.approved === 'boolean' ? d.approved : undefined,
+    verified: typeof d.verified === 'boolean' ? d.verified : undefined,
     kycStatus: typeof d.kycStatus === 'string' ? d.kycStatus : undefined,
     kycMode: typeof d.kycMode === 'string' ? d.kycMode : undefined,
-    isApproved: typeof d.isApproved === 'boolean' ? d.isApproved : status === 'approved',
+    isApproved: unifiedApproved,
     isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : undefined,
     approvedAtMs: readTimestampMs(d.approvedAt) ?? undefined,
     subscriptionActive:
@@ -2022,26 +2059,45 @@ export function mapServiceCaptainDoc(snap?: DocumentSnapshot | null): ServiceCap
   const lastLocationAt =
     readTimestampMs(d.lastLocationAt) ??
     (typeof d.lastLocationAt === 'number' ? d.lastLocationAt : undefined);
-  const rawStatus = typeof d.status === 'string' ? d.status : 'pending';
-  const status: ServiceCaptain['status'] =
-    rawStatus === 'approved' || rawStatus === 'rejected' ? rawStatus : 'pending';
+  const rawStatus = String(d.status ?? '').trim().toLowerCase();
+  const rawApprovalStatus = String(d.approvalStatus ?? '').trim().toLowerCase();
+  const unifiedApproved = isDriverApprovedData(d);
+  const status: ServiceCaptain['status'] = unifiedApproved
+    ? 'approved'
+    : rawStatus === 'rejected' || rawApprovalStatus === 'rejected'
+      ? 'rejected'
+      : 'pending';
   const rawServiceType = typeof d.serviceType === 'string' ? d.serviceType : '';
   const serviceType: ServiceCaptainType = SERVICE_CAPTAIN_TYPES.includes(
     rawServiceType as ServiceCaptainType
   )
     ? (rawServiceType as ServiceCaptainType)
     : (resolveCaptainType(rawServiceType).labelEn as ServiceCaptainType);
+  const rawPhone = typeof d.phone === 'string' ? d.phone : '';
+  const rawMobile = typeof d.mobile === 'string' ? d.mobile : undefined;
+  const rawWhatsapp = typeof d.whatsappNumber === 'string' ? d.whatsappNumber : undefined;
+  const bestPhone =
+    normalizePhone10(rawPhone) ||
+    normalizePhone10(rawMobile) ||
+    normalizePhone10(rawWhatsapp) ||
+    rawPhone;
 
   return {
     docId: snapId,
     uid: typeof d.uid === 'string' ? d.uid : snapId,
     captainId: typeof d.captainId === 'string' ? d.captainId : '',
     name: typeof d.name === 'string' ? d.name : '',
-    phone: typeof d.phone === 'string' ? d.phone : '',
+    phone: bestPhone,
+    mobile: rawMobile,
+    whatsappNumber: rawWhatsapp,
     address: typeof d.address === 'string' ? d.address : undefined,
     serviceType,
     vehicleNo: typeof d.vehicleNo === 'string' ? d.vehicleNo : '',
     status,
+    approvalStatus: typeof d.approvalStatus === 'string' ? d.approvalStatus : status,
+    isApproved: unifiedApproved,
+    approved: typeof d.approved === 'boolean' ? d.approved : undefined,
+    verified: typeof d.verified === 'boolean' ? d.verified : undefined,
     isOnline: Boolean(d.isOnline),
     lat: typeof d.lat === 'number' ? d.lat : undefined,
     lng: typeof d.lng === 'number' ? d.lng : undefined,

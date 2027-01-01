@@ -4704,24 +4704,19 @@ export function PartnerPortalView({
                         htmlFor="tech-login-id"
                         className="block break-words text-sm leading-snug font-bold text-slate-700 mb-1.5"
                       >
-                        {lang === 'te'
-                          ? 'ఫోన్ నంబర్ లేదా TECH ID'
-                          : 'Phone Number or TECH ID'}
+                        {lang === 'te' ? 'మొబైల్ నంబర్' : 'Mobile Number'}
                       </label>
                       <input
                         id="tech-login-id"
-                        type="text"
+                        type="tel"
+                        inputMode="numeric"
                         required
                         value={techLoginIdOrPhone}
                         onChange={(e) => {
                           setTechLoginIdOrPhone(e.target.value);
                           if (techAuthError) setTechAuthError('');
                         }}
-                        placeholder={
-                          lang === 'te'
-                            ? 'ఉదా: 9491954341 లేదా TECH-1234'
-                            : 'e.g. 9491954341 or TECH-1234'
-                        }
+                        placeholder={lang === 'te' ? 'ఉదా: 9876543210' : 'e.g. 9876543210'}
                         className="w-full min-w-0 max-w-full h-12 px-3.5 rounded-xl box-border bg-white border border-slate-300 text-[16px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
                       />
                     </div>
@@ -5102,7 +5097,8 @@ export function PartnerPortalView({
                       </label>
                       <input
                         id="partner-login-id"
-                        type="text"
+                        type="tel"
+                        inputMode="numeric"
                         required
                         value={loginIdOrPhone}
                         onChange={(e) => {

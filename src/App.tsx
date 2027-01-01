@@ -4540,8 +4540,13 @@ export function App() {
         };
       }
 
+      const normPhone10 = (val?: unknown) =>
+        String(val ?? '')
+          .replace(/\D/g, '')
+          .slice(-10);
+
       const matchesCaptain = (c: ServiceCaptain) =>
-        c.phone === cleanPhone &&
+        [c.phone, c.mobile, c.whatsappNumber].some((v) => normPhone10(v) === cleanPhone) &&
         c.vehicleNo.trim().toUpperCase().replace(/[\s-]+/g, '') === cleanVehicle;
 
       let matched = serviceCaptains.find(matchesCaptain);
@@ -4569,11 +4574,21 @@ export function App() {
         };
       }
 
-      if (matched.status !== 'approved') {
+      const capStatusLower = String(matched.status ?? '').trim().toLowerCase();
+      const capApprovalLower = String(matched.approvalStatus ?? '').trim().toLowerCase();
+      const capIsApproved =
+        capStatusLower === 'approved' ||
+        capStatusLower === 'active' ||
+        capApprovalLower === 'approved' ||
+        matched.isApproved === true ||
+        matched.approved === true ||
+        matched.verified === true;
+
+      if (!capIsApproved) {
         return {
           ok: false,
           error:
-            matched.status === 'rejected'
+            capStatusLower === 'rejected' || capApprovalLower === 'rejected'
               ? lang === 'te'
                 ? `మీ సర్వీస్ కెప్టెన్ రిజిస్ట్రేషన్ తిరస్కరించబడింది. సహాయం కోసం ${CARE_PHONE} కి కాల్ చేయండి.`
                 : `Your Service Captain registration was rejected. Call ${CARE_PHONE} for support.`
@@ -4688,12 +4703,8 @@ export function App() {
         return {ok: true, partner: devSession};
       }
 
-      if (
-        digits === PARTNER_TEST_PHONE ||
-        upperId === PARTNER_TEST_ID ||
-        upperId === PARTNER_TEST_TECH_ID
-      ) {
-        if (password !== PARTNER_TEST_PASSWORD) {
+      if (digits === PARTNER_TEST_PHONE) {
+        if (password.trim() !== PARTNER_TEST_PASSWORD) {
           return {ok: false, error: t.partnerInvalidCredentialsError};
         }
         const testSession: PartnerProfile = {
@@ -4710,6 +4721,7 @@ export function App() {
           houseAddress: 'Hyderabad Testing Hub',
           passwordHash: '',
           status: 'approved',
+          isApproved: true,
           isOnline: true,
           createdAtMs: Date.now(),
           updatedAtMs: Date.now(),
@@ -4729,8 +4741,24 @@ export function App() {
         return {ok: true, partner: testSession};
       }
 
+      if (digits.length !== 10) {
+        return {
+          ok: false,
+          error:
+            lang === 'te'
+              ? 'దయచేసి సరైన 10 అంకెల మొబైల్ నంబర్ నమోదు చేయండి.'
+              : 'Please enter a valid 10-digit mobile number.',
+        };
+      }
+
+      const normPhone10 = (val?: unknown) =>
+        String(val ?? '')
+          .replace(/\D/g, '')
+          .slice(-10);
+
+      // Partner ID lookup తొలగించి కేవలం phone / mobile / whatsappNumber చివరి 10 అంకెలతో match
       const matchEntry = (p: PartnerProfile) =>
-        (digits.length === 10 && p.phone === digits) || p.partnerId.toUpperCase() === upperId;
+        [p.phone, p.mobile, p.whatsappNumber].some((v) => normPhone10(v) === digits);
 
       let matched: PartnerProfile | undefined =
         loginRole === 'technician'
@@ -4771,38 +4799,47 @@ export function App() {
         return {ok: false, error: t.partnerNotFoundError};
       }
 
+      const cleanPwd = password.trim();
       const hasStoredPassword = Boolean(
         matched.passwordHash && matched.passwordHash.trim().length > 0
       );
       if (hasStoredPassword) {
-        if (!password.trim()) {
+        if (!cleanPwd) {
           return {ok: false, error: t.partnerInvalidCredentialsError};
         }
-        const okPwd = await verifyPartnerPassword(password.trim(), matched.passwordHash);
+        const okPwd = await verifyPartnerPassword(cleanPwd, matched.passwordHash);
         if (!okPwd) {
           return {ok: false, error: t.partnerInvalidCredentialsError};
         }
       }
 
-      if (
-        matched.status === 'pending' ||
-        (matched.status !== 'rejected' && matched.isApproved === false)
-      ) {
-        return {
-          ok: false,
-          error:
-            'మీ అకౌంట్ అడ్మిన్ అప్రూవల్ కోసం వేచి ఉంది (WhatsApp: 9491954341)',
-        };
-      }
+      // Unified Approval Check (ఏ ఒక్క ఫ్లాగ్ ఉన్నా Approved గానే పరిగణించు)
+      const matchedStatusLower = String(matched.status ?? '').trim().toLowerCase();
+      const matchedApprovalLower = String(matched.approvalStatus ?? '').trim().toLowerCase();
+      const isApprovedUnified =
+        matchedStatusLower === 'approved' ||
+        matchedStatusLower === 'active' ||
+        matchedApprovalLower === 'approved' ||
+        matched.isApproved === true ||
+        matched.approved === true ||
+        matched.verified === true;
 
-      if (matched.status === 'rejected') {
-        const reason = matched.rejectionReason?.trim() || (lang === 'te' ? 'డాక్యుమెంట్లు స్పష్టంగా లేవు.' : 'Documents unclear.');
+      if (!isApprovedUnified) {
+        if (matchedStatusLower === 'rejected' || matchedApprovalLower === 'rejected') {
+          const reason =
+            matched.rejectionReason?.trim() ||
+            (lang === 'te' ? 'డాక్యుమెంట్లు స్పష్టంగా లేవు.' : 'Documents unclear.');
+          return {
+            ok: false,
+            error:
+              lang === 'te'
+                ? `మీ అప్లికేషన్ రిజెక్ట్ చేయబడింది. కారణం: ${reason}`
+                : `Your application was rejected. Reason: ${reason}`,
+          };
+        }
         return {
           ok: false,
-          error:
-            lang === 'te'
-              ? `మీ అప్లికేషన్ రిజెక్ట్ చేయబడింది. కారణం: ${reason}`
-              : `Your application was rejected. Reason: ${reason}`,
+          error: 'మీ అకౌంట్ అడ్మిన్ అప్రూవల్ కోసం వేచి ఉంది (WhatsApp: 9491954341)',
         };
       }
 
@@ -5409,6 +5446,7 @@ export function App() {
         if (driverRef) {
           tx.update(driverRef, {
             status: status === 'approved' ? 'approved' : status === 'rejected' ? 'rejected' : titleStatus,
+            approvalStatus: status,
             isApproved: isApprovedNext,
             isOnline: willBeOnline,
             ...(status === 'approved'
@@ -5424,6 +5462,7 @@ export function App() {
         if (partnerRef) {
           tx.update(partnerRef, {
             status,
+            approvalStatus: status,
             isApproved: isApprovedNext,
             isOnline: willBeOnline,
             ...(status === 'approved'
@@ -5980,6 +6019,8 @@ export function App() {
       try {
         await updateDoc(doc(db, SSPART_TECHNICIANS_COLLECTION, target.docId), {
           status,
+          approvalStatus: status,
+          isApproved: status === 'approved',
           updatedAt: serverTimestamp(),
         });
       } catch (err) {
@@ -6135,6 +6176,8 @@ export function App() {
       try {
         await updateDoc(doc(db, SERVICE_CAPTAINS_COLLECTION, docId), {
           status,
+          approvalStatus: status,
+          isApproved: status === 'approved',
           updatedAt: serverTimestamp(),
         });
       } catch (err) {
