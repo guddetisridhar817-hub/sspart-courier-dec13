@@ -135,8 +135,8 @@ interface CareAdminViewProps {
   ) => Promise<void> | void;
   onEditPartner?: (uid: string, updates: DriverEditPayload) => Promise<void> | void;
   onDeletePartner?: (uid: string) => Promise<void> | void;
-  onUpdateTechnicianStatus: (uid: string, status: 'approved' | 'rejected') => void;
-  onUpdateServiceCaptainStatus?: (uid: string, status: 'approved' | 'rejected') => void;
+  onUpdateTechnicianStatus: (uid: string, status: 'pending' | 'approved' | 'rejected') => void;
+  onUpdateServiceCaptainStatus?: (uid: string, status: 'pending' | 'approved' | 'rejected') => void;
   onAdminUploadCaptainDoc?: (captainId: string, docKey: DocKey, file: File) => Promise<void> | void;
   onOpenTechRegister?: () => void;
   onCopyPhone: (phone: string) => void;
@@ -751,25 +751,47 @@ export function CareAdminView({
   };
 
   const mergedDriversList = useMemo(() => {
+    const normPhone = (val: unknown): string =>
+      String(val ?? '')
+        .replace(/\D/g, '')
+        .slice(-10);
+
+    type EnrichedDriver = PartnerProfile & {
+      _source?: 'driver' | 'partner' | 'captain' | 'technician';
+    };
+
     const partnerByDocId = new Map<string, PartnerProfile>();
     const partnerByPhone = new Map<string, PartnerProfile>();
     for (const p of Array.isArray(partners) ? partners : []) {
       if (!p || typeof p !== 'object') continue;
       if (p.docId) partnerByDocId.set(p.docId, p);
-      if (p.phone) partnerByPhone.set(p.phone, p);
+      const p10 = normPhone(p.phone || p.mobile || p.whatsappNumber);
+      if (p10) partnerByPhone.set(p10, p);
     }
+
     const seenPhones = new Set<string>();
     const seenDocIds = new Set<string>();
-    const merged: PartnerProfile[] = [];
+    const seenUids = new Set<string>();
+    const merged: EnrichedDriver[] = [];
+
+    const track = (rec: PartnerProfile) => {
+      const p10 = normPhone(rec.phone || rec.mobile || rec.whatsappNumber);
+      if (p10) seenPhones.add(p10);
+      if (rec.docId) seenDocIds.add(rec.docId);
+      if (rec.uid) seenUids.add(rec.uid);
+    };
+
     for (const d of Array.isArray(drivers) ? drivers : []) {
       if (!d || typeof d !== 'object') continue;
+      const d10 = normPhone(d.phone || d.mobile || d.whatsappNumber);
       const match =
         (d.docId && partnerByDocId.get(d.docId)) ||
-        (d.phone && partnerByPhone.get(d.phone)) ||
+        (d10 && partnerByPhone.get(d10)) ||
         undefined;
-      const combined: PartnerProfile = match
+      const combined: EnrichedDriver = match
         ? {
             ...d,
+            _source: 'partner',
             isOnline: match.isOnline ?? d.isOnline,
             subscriptionActive: match.subscriptionActive ?? d.subscriptionActive,
             subscriptionExpiresAt: match.subscriptionExpiresAt ?? d.subscriptionExpiresAt,
@@ -788,7 +810,8 @@ export function CareAdminView({
             lat: match.lat ?? d.lat,
             lng: match.lng ?? d.lng,
             lastLocationAt: match.lastLocationAt ?? d.lastLocationAt,
-            selfiePhotoDoc: d.selfiePhotoDoc || match.selfiePhotoDoc || d.selfieUrl || match.selfieUrl,
+            selfiePhotoDoc:
+              d.selfiePhotoDoc || match.selfiePhotoDoc || d.selfieUrl || match.selfieUrl,
             selfieUrl: d.selfieUrl || match.selfieUrl || d.selfiePhotoDoc || match.selfiePhotoDoc,
             aadhaarDoc: d.aadhaarDoc || match.aadhaarDoc,
             aadhaarBackDoc: d.aadhaarBackDoc || match.aadhaarBackDoc,
@@ -798,20 +821,74 @@ export function CareAdminView({
             insuranceDoc: d.insuranceDoc || match.insuranceDoc,
             fitnessDoc: d.fitnessDoc || match.fitnessDoc,
             vehiclePhotoDoc: d.vehiclePhotoDoc || match.vehiclePhotoDoc,
+            createdAtMs: Math.max(d.createdAtMs || 0, match.createdAtMs || 0) || d.createdAtMs,
           }
-        : d;
-      if (combined.phone) seenPhones.add(combined.phone);
-      if (combined.docId) seenDocIds.add(combined.docId);
+        : {...d, _source: 'driver'};
+      track(combined);
       merged.push(combined);
     }
+
     for (const p of Array.isArray(partners) ? partners : []) {
       if (!p || typeof p !== 'object') continue;
+      const p10 = normPhone(p.phone || p.mobile || p.whatsappNumber);
       if (p.docId && seenDocIds.has(p.docId)) continue;
-      if (p.phone && seenPhones.has(p.phone)) continue;
-      merged.push(p);
+      if (p.uid && seenUids.has(p.uid)) continue;
+      if (p10 && seenPhones.has(p10)) continue;
+      track(p);
+      merged.push({...p, _source: 'partner'});
     }
+
+    for (const cap of Array.isArray(serviceCaptains) ? serviceCaptains : []) {
+      if (!cap || typeof cap !== 'object') continue;
+      const c10 = normPhone(cap.phone || cap.mobile || cap.whatsappNumber);
+      if (cap.docId && seenDocIds.has(cap.docId)) continue;
+      if (cap.uid && seenUids.has(cap.uid)) continue;
+      if (c10 && seenPhones.has(c10)) continue;
+      const mappedCap: EnrichedDriver = {
+        docId: cap.docId,
+        uid: cap.uid,
+        partnerId: cap.captainId,
+        role: cap.serviceType === 'Technician Captain' ? 'technician' : 'partner',
+        name: cap.name,
+        phone: c10 || cap.phone,
+        area: cap.address || 'Hyderabad',
+        bikeNumber: cap.vehicleNo || '',
+        vehicleType: cap.serviceType,
+        vehicleCategory: cap.serviceType,
+        passwordHash: '',
+        status: cap.status,
+        approvalStatus: cap.approvalStatus,
+        isApproved: cap.isApproved,
+        approved: cap.approved,
+        verified: cap.verified,
+        isOnline: cap.isOnline,
+        lat: cap.lat,
+        lng: cap.lng,
+        lastLocationAt: cap.lastLocationAt,
+        createdAtMs: cap.createdAtMs,
+        updatedAtMs: cap.updatedAtMs,
+        _source: 'captain',
+      };
+      track(mappedCap);
+      merged.push(mappedCap);
+    }
+
+    for (const tech of Array.isArray(technicians) ? technicians : []) {
+      if (!tech || typeof tech !== 'object') continue;
+      const t10 = normPhone(tech.phone || tech.mobile || tech.whatsappNumber);
+      if (tech.docId && seenDocIds.has(tech.docId)) continue;
+      if (tech.uid && seenUids.has(tech.uid)) continue;
+      if (t10 && seenPhones.has(t10)) continue;
+      track(tech);
+      merged.push({
+        ...tech,
+        vehicleType: tech.vehicleType || tech.specialty || 'Technician',
+        _source: 'technician',
+      });
+    }
+
     return merged.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-  }, [drivers, partners]);
+  }, [drivers, partners, serviceCaptains, technicians]);
 
   const normalizeDriverStatus = (d: PartnerProfile): 'pending' | 'approved' | 'rejected' => {
     const raw = String(d.status ?? '').toLowerCase();
@@ -1998,14 +2075,23 @@ export function CareAdminView({
 
             {driversViewMode === 'directory' ? (
               <AdminDriversList
+                isRefreshing={isRefreshing}
+                onRefresh={onRefreshData ? () => onRefreshData('drivers') : undefined}
                 drivers={mergedDriversList.map((d) => ({
                   id: d.docId || d.uid,
                   uid: d.uid,
                   docId: d.docId,
+                  partnerId: d.partnerId || d.driverId,
                   name: d.name,
                   phone: d.phone,
+                  area: d.area,
+                  registerDate: d.registerDate,
+                  createdAtMs: d.createdAtMs,
                   status: normalizeDriverStatus(d),
                   isApproved: d.isApproved,
+                  isOnline: d.isOnline,
+                  rechargeStatus: d.rechargeStatus,
+                  source: d._source,
                   vehicleNumber: d.bikeNumber,
                   bikeNumber: d.bikeNumber,
                   vehicleType: d.vehicleType,
@@ -2021,23 +2107,46 @@ export function CareAdminView({
                 }))}
                 onApprove={(driver) => {
                   const targetId = driver.uid || driver.docId || driver.id;
-                  if (targetId) void handleQuickDriverStatus(targetId, 'approved');
+                  if (!targetId) return;
+                  if (driver.source === 'captain') {
+                    onUpdateServiceCaptainStatus?.(driver.docId || targetId, 'approved');
+                  } else if (driver.source === 'technician') {
+                    onUpdateTechnicianStatus(targetId, 'approved');
+                  } else {
+                    void handleQuickDriverStatus(targetId, 'approved');
+                  }
                 }}
                 onReject={(driver) => {
                   const targetId = driver.uid || driver.docId || driver.id;
+                  if (!targetId) return;
+                  if (driver.source === 'captain') {
+                    onUpdateServiceCaptainStatus?.(driver.docId || targetId, 'rejected');
+                    return;
+                  }
+                  if (driver.source === 'technician') {
+                    onUpdateTechnicianStatus(targetId, 'rejected');
+                    return;
+                  }
                   const found = mergedDriversList.find(
                     (d) => d.uid === targetId || d.docId === targetId
                   );
                   if (found) {
                     setRejectTarget(found);
                     setRejectReason(found.rejectionReason || '');
-                  } else if (targetId) {
+                  } else {
                     void handleQuickDriverStatus(targetId, 'rejected');
                   }
                 }}
                 onResetPending={(driver) => {
                   const targetId = driver.uid || driver.docId || driver.id;
-                  if (targetId) void handleQuickDriverStatus(targetId, 'pending');
+                  if (!targetId) return;
+                  if (driver.source === 'captain') {
+                    onUpdateServiceCaptainStatus?.(driver.docId || targetId, 'pending');
+                  } else if (driver.source === 'technician') {
+                    onUpdateTechnicianStatus(targetId, 'pending');
+                  } else {
+                    void handleQuickDriverStatus(targetId, 'pending');
+                  }
                 }}
               />
             ) : filteredDriversList.length === 0 ? (

@@ -4,11 +4,18 @@ export interface AdminDriverRecord {
   id?: string;
   uid?: string;
   docId?: string;
+  partnerId?: string;
   name?: string;
   phone?: string;
   mobile?: string;
+  area?: string;
+  registerDate?: string;
+  createdAtMs?: number;
   status?: string;
   isApproved?: boolean;
+  isOnline?: boolean;
+  rechargeStatus?: string;
+  source?: 'driver' | 'partner' | 'captain' | 'technician';
   vehicleNumber?: string;
   rcNumber?: string;
   vehicleNo?: string;
@@ -33,23 +40,25 @@ export interface AdminDriverRecord {
 
 interface AdminDriversListProps {
   drivers?: AdminDriverRecord[];
+  isRefreshing?: boolean;
+  onRefresh?: () => void | Promise<void>;
   onApprove?: (driver: AdminDriverRecord) => void | Promise<void>;
   onReject?: (driver: AdminDriverRecord) => void | Promise<void>;
   onResetPending?: (driver: AdminDriverRecord) => void | Promise<void>;
 }
 
-const TABS = ['pending', 'approved', 'rejected'] as const;
+const TABS = ['all', 'pending', 'approved', 'rejected'] as const;
 type DriverTab = (typeof TABS)[number];
 
 const normalize = (val: unknown = '') =>
   String(val)
     .toLowerCase()
-    .replace(/[^a-z0-9]/g, ''); // TS09UA1234 లేదా ts 09 ua 1234 రెండింటినీ మ్యాచ్ చేస్తుంది
+    .replace(/[^a-z0-9]/g, '');
 
-function resolveDriverStatus(d: AdminDriverRecord): DriverTab {
-  const raw = String(d.status || '').toLowerCase();
+function resolveDriverStatus(d: AdminDriverRecord): Exclude<DriverTab, 'all'> {
+  const raw = String(d.status || '').trim().toLowerCase();
   if (raw === 'rejected') return 'rejected';
-  if (raw === 'approved' || d.isApproved === true) return 'approved';
+  if (raw === 'approved' || raw === 'active' || d.isApproved === true) return 'approved';
   return 'pending';
 }
 
@@ -57,49 +66,100 @@ function getVehicleNo(d: AdminDriverRecord): string {
   return d.vehicleNumber || d.rcNumber || d.vehicleNo || d.bikeNumber || '';
 }
 
+function formatRegisteredDate(d: AdminDriverRecord): string {
+  if (d.registerDate && d.registerDate.trim()) return d.registerDate.trim();
+  if (typeof d.createdAtMs === 'number' && Number.isFinite(d.createdAtMs) && d.createdAtMs > 0) {
+    try {
+      return new Date(d.createdAtMs).toLocaleString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch {
+      return '-';
+    }
+  }
+  return '-';
+}
+
+function getSourceLabel(source?: AdminDriverRecord['source']): string {
+  if (source === 'captain') return 'Service Captain';
+  if (source === 'technician') return 'Technician';
+  if (source === 'partner') return 'Sarathi / Partner';
+  return 'Driver';
+}
+
 export default function AdminDriversList({
   drivers = [],
+  isRefreshing = false,
+  onRefresh,
   onApprove,
   onReject,
   onResetPending,
 }: AdminDriversListProps) {
-  const [activeTab, setActiveTab] = useState<DriverTab>('pending');
+  const [activeTab, setActiveTab] = useState<DriverTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
   const cleanQuery = normalize(searchQuery);
 
+  const sortedDrivers = useMemo(
+    () => [...drivers].sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0)),
+    [drivers]
+  );
+
   const filteredDrivers = useMemo(() => {
-    return drivers.filter((d) => {
+    return sortedDrivers.filter((d) => {
       const status = resolveDriverStatus(d);
-      // సెర్చ్ టైప్ చేస్తుంటే అన్ని ట్యాబ్‌లలో (Pending/Approved/Rejected) వెతికి చూపిస్తుంది
-      const matchesTab = cleanQuery ? true : status === activeTab;
+      const matchesTab = cleanQuery || activeTab === 'all' ? true : status === activeTab;
       if (!matchesTab) return false;
       if (!cleanQuery) return true;
 
-      const phoneMatch = normalize(d.phone || d.mobile || '').includes(cleanQuery);
-      const vehicleMatch = normalize(getVehicleNo(d)).includes(cleanQuery);
-      const nameMatch = normalize(d.name || '').includes(cleanQuery);
-      return phoneMatch || vehicleMatch || nameMatch;
+      return (
+        normalize(d.phone || d.mobile || '').includes(cleanQuery) ||
+        normalize(getVehicleNo(d)).includes(cleanQuery) ||
+        normalize(d.name || '').includes(cleanQuery) ||
+        normalize(d.partnerId || '').includes(cleanQuery) ||
+        normalize(d.area || '').includes(cleanQuery)
+      );
     });
-  }, [drivers, activeTab, cleanQuery]);
+  }, [sortedDrivers, activeTab, cleanQuery]);
 
   return (
     <div className="bg-white text-black min-h-[60vh] p-4 border border-gray-300 rounded-xl">
-      {/* Header + Clear Search Box */}
+      {/* Header + Refresh + Clear Search Box */}
       <div className="flex flex-col gap-3 pb-4 border-b border-gray-300">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-lg font-bold text-black">
-            Drivers Directory (Pending / Approved / Rejected)
-          </h2>
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="px-3 py-1 text-xs font-bold bg-white text-black border border-black rounded-md cursor-pointer"
-            >
-              Clear Search
-            </button>
-          )}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold text-black">
+              All Registered Drivers ({sortedDrivers.length})
+            </h2>
+            <p className="text-xs text-gray-700">
+              ఆప్ ప్రారంభం నుండి ఇప్పటివరకు రిజిస్టర్ అయిన ప్రతి డ్రైవర్ (కొత్తవి ముందుగా)
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {onRefresh && (
+              <button
+                type="button"
+                disabled={isRefreshing}
+                onClick={() => void onRefresh()}
+                className="px-3 py-1.5 text-xs font-bold bg-black text-white rounded-md cursor-pointer disabled:opacity-50"
+              >
+                {isRefreshing ? 'Refreshing...' : 'Refresh All'}
+              </button>
+            )}
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="px-3 py-1.5 text-xs font-bold bg-white text-black border border-black rounded-md cursor-pointer"
+              >
+                Clear Search
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="relative flex items-center">
@@ -107,28 +167,32 @@ export default function AdminDriversList({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Phone number లేదా Vehicle number (e.g. TS09..., 94919...) ఎంటర్ చేయండి"
+            placeholder="Name, Phone, ID, Area లేదా Vehicle number ఎంటర్ చేయండి"
             className="w-full bg-white text-black placeholder-gray-600 border-2 border-black rounded-lg px-3.5 py-2.5 text-sm font-medium focus:outline-none"
           />
         </div>
       </div>
 
-      {/* Tabs (Search ఖాళీగా ఉన్నప్పుడు ఫిల్టర్ అవుతాయి) */}
+      {/* Tabs */}
       <div className="flex flex-wrap gap-2 my-4">
         {TABS.map((tab) => {
-          const count = drivers.filter((d) => resolveDriverStatus(d) === tab).length;
+          const count =
+            tab === 'all'
+              ? sortedDrivers.length
+              : sortedDrivers.filter((d) => resolveDriverStatus(d) === tab).length;
           const isActive = !cleanQuery && activeTab === tab;
           return (
             <button
               key={tab}
               type="button"
+              data-active={isActive ? 'true' : 'false'}
               onClick={() => {
                 setSearchQuery('');
                 setActiveTab(tab);
               }}
               className={`px-4 py-2 rounded-lg text-sm font-bold capitalize border cursor-pointer ${
                 isActive
-                  ? 'bg-black text-white border-black'
+                  ? 'active-tab bg-black text-white border-black'
                   : 'bg-white text-black border-gray-400'
               }`}
             >
@@ -154,32 +218,56 @@ export default function AdminDriversList({
         <div className="space-y-3">
           {filteredDrivers.map((driver, index) => {
             const status = resolveDriverStatus(driver);
-            const cardKey = driver.id || driver.uid || driver.docId || `${driver.phone || 'drv'}-${index}`;
+            const cardKey =
+              driver.id || driver.uid || driver.docId || `${driver.phone || 'drv'}-${index}`;
+            const phoneDisplay = driver.phone || driver.mobile || '-';
             const vehicleNo = getVehicleNo(driver) || '-';
             const aadhaarDisplay = driver.aadhaar || (driver.aadhaarDoc ? 'Uploaded' : '-');
             const licenseDisplay = driver.licenseNumber || (driver.licenseDoc ? 'Uploaded' : '-');
             const rcStatus = driver.rcStatus || driver.vehicleDocsStatus?.rc || '-';
             const permitStatus = driver.permitStatus || driver.vehicleDocsStatus?.permit || '-';
-            const insuranceStatus = driver.insuranceStatus || driver.vehicleDocsStatus?.insurance || '-';
+            const insuranceStatus =
+              driver.insuranceStatus || driver.vehicleDocsStatus?.insurance || '-';
             const fitnessStatus = driver.fitnessStatus || driver.vehicleDocsStatus?.fitness || '-';
+            const registeredAt = formatRegisteredDate(driver);
 
             return (
               <div
                 key={cardKey}
                 className="bg-white text-black border border-gray-400 rounded-lg p-4 space-y-2"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-2">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-gray-200 pb-2">
                   <div>
                     <div className="text-base font-bold text-black">
-                      {driver.name || 'Driver'}
+                      {driver.name || 'Driver'}{' '}
+                      {driver.partnerId ? (
+                        <span className="text-xs font-semibold text-gray-700">
+                          ({driver.partnerId})
+                        </span>
+                      ) : null}
                     </div>
                     <div className="text-sm font-semibold text-black">
-                      Phone: {driver.phone || driver.mobile || '-'}
+                      Phone:{' '}
+                      {phoneDisplay !== '-' ? (
+                        <a href={`tel:${phoneDisplay}`} className="underline text-black">
+                          {phoneDisplay}
+                        </a>
+                      ) : (
+                        '-'
+                      )}
+                    </div>
+                    <div className="text-xs text-gray-700 mt-0.5">
+                      Registered: {registeredAt} • {getSourceLabel(driver.source)}
                     </div>
                   </div>
-                  <span className="px-2.5 py-1 text-xs font-bold uppercase bg-white text-black border border-black rounded">
-                    {status}
-                  </span>
+                  <div className="flex flex-col items-end gap-1">
+                    <span className="px-2.5 py-1 text-xs font-bold uppercase bg-white text-black border border-black rounded">
+                      {status}
+                    </span>
+                    <span className="text-[11px] font-semibold text-gray-700">
+                      {driver.isOnline ? 'ONLINE' : 'OFFLINE'}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-sm text-black">
@@ -187,7 +275,14 @@ export default function AdminDriversList({
                     <strong>Vehicle No:</strong> {vehicleNo}
                   </div>
                   <div>
-                    <strong>Vehicle Type:</strong> {driver.vehicleType || driver.vehicleCategory || '-'}
+                    <strong>Vehicle Type:</strong>{' '}
+                    {driver.vehicleType || driver.vehicleCategory || '-'}
+                  </div>
+                  <div>
+                    <strong>Area / Zone:</strong> {driver.area || '-'}
+                  </div>
+                  <div>
+                    <strong>Recharge:</strong> {driver.rechargeStatus || '-'}
                   </div>
                   <div>
                     <strong>Aadhaar:</strong> {aadhaarDisplay}

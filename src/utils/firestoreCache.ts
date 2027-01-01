@@ -1,6 +1,7 @@
 export const DEFAULT_CACHE_TTL_MS = 3 * 60 * 1000; // 3 minutes
 export const STATIC_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours for rate cards, categories, banners
 export const FIRESTORE_PAGE_LIMIT = 20;
+export const ADMIN_DRIVERS_FETCH_LIMIT = 500;
 
 export interface CacheEnvelope<T> {
   key: string;

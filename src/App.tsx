@@ -179,6 +179,7 @@ import {
   unlockAudioContext,
 } from './utils/audio';
 import {
+  ADMIN_DRIVERS_FETCH_LIMIT,
   CACHE_KEYS,
   CACHE_PREFIX,
   clearCache,
@@ -858,19 +859,37 @@ export function App() {
 
       inFlightFetchesRef.current.add(cacheKey);
       try {
-        const statuses =
-          statusFilter === 'all'
-            ? VALID_PARTNER_STATUSES
-            : getDriverStatusQueryValues(statusFilter);
-        const qPartners = query(
-          collection(db, SSPART_PARTNERS_COLLECTION),
-          where('status', 'in', statuses),
-          limit(FIRESTORE_PAGE_LIMIT)
-        );
-        const snap = await getDocs(qPartners);
+        let snap;
+        try {
+          const qPartners =
+            statusFilter === 'all'
+              ? query(
+                  collection(db, SSPART_PARTNERS_COLLECTION),
+                  limit(ADMIN_DRIVERS_FETCH_LIMIT)
+                )
+              : query(
+                  collection(db, SSPART_PARTNERS_COLLECTION),
+                  where('status', 'in', getDriverStatusQueryValues(statusFilter)),
+                  limit(ADMIN_DRIVERS_FETCH_LIMIT)
+                );
+          snap = await getDocs(qPartners);
+        } catch {
+          const statuses =
+            statusFilter === 'all'
+              ? VALID_PARTNER_STATUSES
+              : getDriverStatusQueryValues(statusFilter);
+          snap = await getDocs(
+            query(
+              collection(db, SSPART_PARTNERS_COLLECTION),
+              where('status', 'in', statuses),
+              limit(ADMIN_DRIVERS_FETCH_LIMIT)
+            )
+          );
+        }
         const list = snap.docs
           .map((d) => mapPartnerDoc(d, 'partner'))
-          .filter((p): p is PartnerProfile => Boolean(p));
+          .filter((p): p is PartnerProfile => Boolean(p))
+          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
         setPartners(list);
         const savedAt = writeCache(cacheKey, list);
         setLastAdminUpdatedMs(savedAt);
@@ -905,19 +924,37 @@ export function App() {
 
       inFlightFetchesRef.current.add(cacheKey);
       try {
-        const statuses =
-          statusFilter === 'all'
-            ? VALID_PARTNER_STATUSES
-            : getDriverStatusQueryValues(statusFilter);
-        const qTechs = query(
-          collection(db, SSPART_TECHNICIANS_COLLECTION),
-          where('status', 'in', statuses),
-          limit(FIRESTORE_PAGE_LIMIT)
-        );
-        const snap = await getDocs(qTechs);
+        let snap;
+        try {
+          const qTechs =
+            statusFilter === 'all'
+              ? query(
+                  collection(db, SSPART_TECHNICIANS_COLLECTION),
+                  limit(ADMIN_DRIVERS_FETCH_LIMIT)
+                )
+              : query(
+                  collection(db, SSPART_TECHNICIANS_COLLECTION),
+                  where('status', 'in', getDriverStatusQueryValues(statusFilter)),
+                  limit(ADMIN_DRIVERS_FETCH_LIMIT)
+                );
+          snap = await getDocs(qTechs);
+        } catch {
+          const statuses =
+            statusFilter === 'all'
+              ? VALID_PARTNER_STATUSES
+              : getDriverStatusQueryValues(statusFilter);
+          snap = await getDocs(
+            query(
+              collection(db, SSPART_TECHNICIANS_COLLECTION),
+              where('status', 'in', statuses),
+              limit(ADMIN_DRIVERS_FETCH_LIMIT)
+            )
+          );
+        }
         const list = snap.docs
           .map((d) => mapPartnerDoc(d, 'technician'))
-          .filter((p): p is PartnerProfile => Boolean(p));
+          .filter((p): p is PartnerProfile => Boolean(p))
+          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
         setTechnicians(list);
         writeCache(cacheKey, list);
         fetchedKeysRef.current.add(cacheKey);
@@ -947,19 +984,37 @@ export function App() {
 
       inFlightFetchesRef.current.add(cacheKey);
       try {
-        const statuses =
-          statusFilter === 'all'
-            ? VALID_PARTNER_STATUSES
-            : getDriverStatusQueryValues(statusFilter);
-        const qCaptains = query(
-          collection(db, SERVICE_CAPTAINS_COLLECTION),
-          where('status', 'in', statuses),
-          limit(FIRESTORE_PAGE_LIMIT)
-        );
-        const snap = await getDocs(qCaptains);
+        let snap;
+        try {
+          const qCaptains =
+            statusFilter === 'all'
+              ? query(
+                  collection(db, SERVICE_CAPTAINS_COLLECTION),
+                  limit(ADMIN_DRIVERS_FETCH_LIMIT)
+                )
+              : query(
+                  collection(db, SERVICE_CAPTAINS_COLLECTION),
+                  where('status', 'in', getDriverStatusQueryValues(statusFilter)),
+                  limit(ADMIN_DRIVERS_FETCH_LIMIT)
+                );
+          snap = await getDocs(qCaptains);
+        } catch {
+          const statuses =
+            statusFilter === 'all'
+              ? VALID_PARTNER_STATUSES
+              : getDriverStatusQueryValues(statusFilter);
+          snap = await getDocs(
+            query(
+              collection(db, SERVICE_CAPTAINS_COLLECTION),
+              where('status', 'in', statuses),
+              limit(ADMIN_DRIVERS_FETCH_LIMIT)
+            )
+          );
+        }
         const list = snap.docs
           .map((d) => mapServiceCaptainDoc(d))
-          .filter((c): c is ServiceCaptain => Boolean(c));
+          .filter((c): c is ServiceCaptain => Boolean(c))
+          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
         setServiceCaptains(list);
         writeCache(cacheKey, list);
         fetchedKeysRef.current.add(cacheKey);
@@ -992,17 +1047,14 @@ export function App() {
       inFlightFetchesRef.current.add(cacheKey);
       try {
         setDriversError(null);
+        // Query without orderBy('createdAt') when loading 'all' so legacy driver docs missing createdAt are never excluded
         const qDrivers =
           statusFilter === 'all'
-            ? query(
-                collection(db, DRIVERS_COLLECTION),
-                orderBy('createdAt', 'desc'),
-                limit(FIRESTORE_PAGE_LIMIT)
-              )
+            ? query(collection(db, DRIVERS_COLLECTION), limit(ADMIN_DRIVERS_FETCH_LIMIT))
             : query(
                 collection(db, DRIVERS_COLLECTION),
                 where('status', 'in', getDriverStatusQueryValues(statusFilter)),
-                limit(FIRESTORE_PAGE_LIMIT)
+                limit(ADMIN_DRIVERS_FETCH_LIMIT)
               );
         const snap = await getDocs(qDrivers);
         const list = snap.docs
@@ -1390,10 +1442,10 @@ export function App() {
         }
         if (scope === 'all' || scope === 'drivers') {
           tasks.push(fetchDriversSummary(true));
-          tasks.push(fetchDrivers(true, adminDriverStatusFilter));
-          tasks.push(fetchPartners(true, adminDriverStatusFilter));
-          tasks.push(fetchTechnicians(true, adminDriverStatusFilter));
-          tasks.push(fetchServiceCaptains(true, adminDriverStatusFilter));
+          tasks.push(fetchDrivers(true, 'all'));
+          tasks.push(fetchPartners(true, 'all'));
+          tasks.push(fetchTechnicians(true, 'all'));
+          tasks.push(fetchServiceCaptains(true, 'all'));
         }
         if (scope === 'all' || scope === 'customers') {
           tasks.push(fetchCustomers(true));
@@ -1838,13 +1890,13 @@ export function App() {
       setDriversError(null);
       return;
     }
-    void fetchDriversSummary(false);
+    void fetchDriversSummary(true);
     void fetchBookings(false, adminBookingStatusFilter);
     void fetchLegacyBookings(false, adminBookingStatusFilter);
-    void fetchDrivers(false, adminDriverStatusFilter);
-    void fetchPartners(false, adminDriverStatusFilter);
-    void fetchTechnicians(false, adminDriverStatusFilter);
-    void fetchServiceCaptains(false, adminDriverStatusFilter);
+    void fetchDrivers(true, 'all');
+    void fetchPartners(true, 'all');
+    void fetchTechnicians(true, 'all');
+    void fetchServiceCaptains(true, 'all');
     void fetchCustomers(false);
   }, [
     isCareAuthenticated,
@@ -4104,6 +4156,8 @@ export function App() {
         };
 
         setPartners((prev) => [created, ...prev.filter((p) => p.uid !== created.uid)]);
+        clearCachePrefix(CACHE_PREFIX.partners);
+        clearCachePrefix(CACHE_PREFIX.drivers);
         setDrivers((prev) => [created, ...prev.filter((p) => p.driverDocId !== driverId)]);
         setPartnerSession(created);
         try {
@@ -4290,6 +4344,8 @@ export function App() {
       };
 
       setPartners((prev) => [created, ...prev.filter((p) => p.uid !== created.uid)]);
+      clearCachePrefix(CACHE_PREFIX.partners);
+      clearCachePrefix(CACHE_PREFIX.drivers);
       setDrivers((prev) => [created, ...prev.filter((p) => p.driverDocId !== driverId)]);
       setPartnerSession(created);
       try {
@@ -4452,6 +4508,7 @@ export function App() {
         updatedAtMs: Date.now(),
       };
       setTechnicians((prev) => [created, ...prev.filter((item) => item.uid !== created.uid)]);
+      clearCachePrefix(CACHE_PREFIX.technicians);
       markUserRegistered('technician');
       playSoundEffect('success');
       showToast(t.techRegistrationPendingToast);
@@ -4525,6 +4582,7 @@ export function App() {
         updatedAtMs: Date.now(),
       };
       setServiceCaptains((prev) => [created, ...prev.filter((item) => item.uid !== created.uid)]);
+      clearCachePrefix(CACHE_PREFIX.captains);
       markUserRegistered('captain');
       playSoundEffect('success');
       showToast(
@@ -6075,7 +6133,10 @@ export function App() {
     showToast(lang === 'te' ? 'డ్రైవర్ రికార్డు డిలీట్ అయ్యింది.' : 'Driver deleted.');
   };
 
-  const handleUpdateTechnicianStatus = async (uid: string, status: 'approved' | 'rejected') => {
+  const handleUpdateTechnicianStatus = async (
+    uid: string,
+    status: 'pending' | 'approved' | 'rejected'
+  ) => {
     const target = technicians.find(
       (tech) => Boolean(tech && typeof tech === 'object') && (tech?.uid === uid || tech?.docId === uid)
     );
@@ -6236,7 +6297,7 @@ export function App() {
 
   const handleUpdateServiceCaptainStatus = async (
     uidOrDocId: string,
-    status: 'approved' | 'rejected'
+    status: 'pending' | 'approved' | 'rejected'
   ) => {
     const target = serviceCaptains.find(
       (c) =>
