@@ -127,6 +127,12 @@ import {
   saveCachedCustomerProfile,
 } from './customerAuth';
 import {buildUpdatedBottomNav, type NavSlotItem} from './utils/bottomNav';
+import {
+  approveDriverAndActivateBooking,
+  hardDeleteDriverByPhone,
+  isPhoneAlreadyActiveDriver,
+  normalizePhone10,
+} from './utils/driverAdminOps';
 import {translations} from './i18n';
 import type {
   Booking,
@@ -3976,17 +3982,14 @@ export function App() {
   }): Promise<{ok: boolean; partner?: PartnerProfile; error?: string}> => {
     setIsSubmittingPartner(true);
     try {
-      const cleanPhone = payload.phone.replace(/\D/g, '').slice(-10);
-      if (partners.some((p) => p.phone === cleanPhone)) {
-        return {ok: false, error: t.partnerDuplicatePhoneError};
-      }
-      const qExisting = query(
-        collection(db, SSPART_PARTNERS_COLLECTION),
-        where('status', 'in', VALID_PARTNER_STATUSES),
-        limit(FIRESTORE_PAGE_LIMIT)
+      const cleanPhone = normalizePhone10(payload.phone);
+      const hasLocalActivePartner = partners.some(
+        (p) =>
+          normalizePhone10(p.phone) === cleanPhone &&
+          p.status !== 'rejected' &&
+          (p as PartnerProfile & {deleted?: boolean}).deleted !== true
       );
-      const snapExisting = await getDocs(qExisting);
-      if (snapExisting.docs.some((d) => d.data().phone === cleanPhone)) {
+      if (hasLocalActivePartner || (await isPhoneAlreadyActiveDriver(db, cleanPhone))) {
         return {ok: false, error: t.partnerDuplicatePhoneError};
       }
 
@@ -4357,8 +4360,14 @@ export function App() {
   }): Promise<{ok: boolean; technician?: PartnerProfile; error?: string}> => {
     setIsSubmittingPartner(true);
     try {
-      const cleanPhone = payload.phone.replace(/\D/g, '').slice(-10);
-      if (technicians.some((tech) => tech.phone === cleanPhone)) {
+      const cleanPhone = normalizePhone10(payload.phone);
+      const hasLocalActiveTech = technicians.some(
+        (tech) =>
+          normalizePhone10(tech.phone) === cleanPhone &&
+          tech.status !== 'rejected' &&
+          (tech as PartnerProfile & {deleted?: boolean}).deleted !== true
+      );
+      if (hasLocalActiveTech) {
         return {ok: false, error: t.partnerDuplicatePhoneError};
       }
       const qExisting = query(
@@ -4367,7 +4376,18 @@ export function App() {
         limit(FIRESTORE_PAGE_LIMIT)
       );
       const snapExisting = await getDocs(qExisting);
-      if (snapExisting.docs.some((d) => d.data().phone === cleanPhone)) {
+      if (
+        snapExisting.docs.some((d) => {
+          const data = d.data() ?? {};
+          const s = String(data.status ?? data.approvalStatus ?? '').trim().toLowerCase();
+          return (
+            normalizePhone10(data.phone) === cleanPhone &&
+            data.deleted !== true &&
+            s !== 'deleted' &&
+            s !== 'rejected'
+          );
+        })
+      ) {
         return {ok: false, error: t.partnerDuplicatePhoneError};
       }
 
@@ -4453,7 +4473,7 @@ export function App() {
   }): Promise<{ok: boolean; captain?: ServiceCaptain; error?: string}> => {
     setIsSubmittingPartner(true);
     try {
-      const cleanPhone = payload.phone.replace(/\D/g, '').slice(-10);
+      const cleanPhone = normalizePhone10(payload.phone);
       if (cleanPhone.length !== 10) {
         return {
           ok: false,
@@ -4465,7 +4485,7 @@ export function App() {
       }
 
       const existing = serviceCaptains.find(
-        (c) => c.phone === cleanPhone && c.status !== 'rejected'
+        (c) => normalizePhone10(c.phone) === cleanPhone && c.status !== 'rejected'
       );
       if (existing) {
         return {
@@ -5401,8 +5421,8 @@ export function App() {
     });
     const hasExistingActiveRecharge =
       existingAccess.reason === 'ACTIVE' || existingAccess.reason === 'DEV_TEST_BYPASS';
-    // Approving a driver MUST NOT force them online before ₹399 recharge is complete.
-    const willBeOnline = status === 'approved' && hasExistingActiveRecharge ? wasOnline : false;
+    // Unified approval activates driver flags and booking eligibility immediately
+    const willBeOnline = status === 'approved' ? true : false;
     const isApprovedNext = status === 'approved';
     const nextRechargeStatus =
       status === 'approved'
@@ -5443,12 +5463,20 @@ export function App() {
           }
         }
 
+        const approvalPhone10 = normalizePhone10(partnerTarget?.phone ?? driverTarget?.phone ?? '');
         if (driverRef) {
           tx.update(driverRef, {
             status: status === 'approved' ? 'approved' : status === 'rejected' ? 'rejected' : titleStatus,
             approvalStatus: status,
             isApproved: isApprovedNext,
+            approved: isApprovedNext,
+            verified: isApprovedNext,
+            deleted: false,
             isOnline: willBeOnline,
+            dutyStatus: willBeOnline ? 'ONLINE' : 'OFFLINE',
+            canReceiveBookings: isApprovedNext,
+            bookingEligible: isApprovedNext,
+            ...(approvalPhone10.length === 10 ? {phone10: approvalPhone10} : {}),
             ...(status === 'approved'
               ? {
                   approvedAt: serverTimestamp(),
@@ -5464,7 +5492,14 @@ export function App() {
             status,
             approvalStatus: status,
             isApproved: isApprovedNext,
+            approved: isApprovedNext,
+            verified: isApprovedNext,
+            deleted: false,
             isOnline: willBeOnline,
+            dutyStatus: willBeOnline ? 'ONLINE' : 'OFFLINE',
+            canReceiveBookings: isApprovedNext,
+            bookingEligible: isApprovedNext,
+            ...(approvalPhone10.length === 10 ? {phone10: approvalPhone10} : {}),
             ...(status === 'approved'
               ? {
                   approvedAt: serverTimestamp(),
@@ -5512,6 +5547,18 @@ export function App() {
           updatedAt: serverTimestamp(),
         });
       });
+
+      if (status === 'approved') {
+        const targetIdForMirror = driverDocId || partnerDocId || uid;
+        void approveDriverAndActivateBooking(db, targetIdForMirror, {
+          name: partnerTarget?.name ?? driverTarget?.name ?? '',
+          phone: partnerTarget?.phone ?? driverTarget?.phone ?? '',
+          selfieUrl: partnerTarget?.selfieUrl ?? driverTarget?.selfieUrl ?? '',
+          vehiclePhotoUrl:
+            partnerTarget?.vehiclePhotoDoc ?? driverTarget?.vehiclePhotoDoc ?? '',
+          partnerDocId: partnerDocId || null,
+        });
+      }
 
       setIsQuotaExceeded(false);
     } catch (err) {
@@ -5982,24 +6029,49 @@ export function App() {
 
   const handleDeletePartner = async (uid: string) => {
     const {driverTarget, partnerTarget} = findDriverOrPartner(uid);
-    if (!driverTarget && !partnerTarget) return;
-    const partnerDocId = partnerTarget?.docId || driverTarget?.docId;
-    const driverDocId = driverTarget?.driverDocId || partnerTarget?.driverDocId;
+    const techTarget = technicians.find((tech) => tech?.uid === uid || tech?.docId === uid);
+    const capTarget = serviceCaptains.find((c) => c?.uid === uid || c?.docId === uid);
+    if (!driverTarget && !partnerTarget && !techTarget && !capTarget) return;
 
-    if (driverDocId) {
-      await deleteDoc(doc(db, DRIVERS_COLLECTION, driverDocId));
-    }
-    if (partnerDocId) {
-      await deleteDoc(doc(db, SSPART_PARTNERS_COLLECTION, partnerDocId));
-    }
-    const filterDrivers = (prev: PartnerProfile[]) =>
-      prev.filter((d) => d.driverDocId !== driverDocId && d.uid !== uid);
-    const filterPartners = (prev: PartnerProfile[]) =>
-      prev.filter((p) => p?.uid !== uid && p?.docId !== partnerDocId);
+    const partnerDocId = partnerTarget?.docId || driverTarget?.docId || null;
+    const driverDocId = driverTarget?.driverDocId || partnerTarget?.driverDocId || null;
+    const rawPhone =
+      partnerTarget?.phone ||
+      driverTarget?.phone ||
+      techTarget?.phone ||
+      capTarget?.phone ||
+      '';
+    const phone10 = normalizePhone10(rawPhone);
+
+    await hardDeleteDriverByPhone(db, rawPhone, driverDocId || partnerDocId, [
+      partnerDocId,
+      driverDocId,
+      techTarget?.docId,
+      capTarget?.docId,
+      uid,
+    ]);
+
+    const matchesDeleted = (item: {uid?: string; docId?: string; driverDocId?: string; phone?: string}) => {
+      if (item.uid === uid) return true;
+      if (driverDocId && item.driverDocId === driverDocId) return true;
+      if (partnerDocId && item.docId === partnerDocId) return true;
+      if (phone10.length === 10 && normalizePhone10(item.phone) === phone10) return true;
+      return false;
+    };
+
+    const filterDrivers = (prev: PartnerProfile[]) => prev.filter((d) => !matchesDeleted(d));
+    const filterPartners = (prev: PartnerProfile[]) => prev.filter((p) => !matchesDeleted(p));
+    const filterTechs = (prev: PartnerProfile[]) => prev.filter((tItem) => !matchesDeleted(tItem));
+    const filterCaptains = (prev: ServiceCaptain[]) => prev.filter((c) => !matchesDeleted(c));
+
     setDrivers(filterDrivers);
     setPartners(filterPartners);
+    setTechnicians(filterTechs);
+    setServiceCaptains(filterCaptains);
     updateCachePrefix<PartnerProfile[]>(CACHE_PREFIX.drivers, filterDrivers);
     updateCachePrefix<PartnerProfile[]>(CACHE_PREFIX.partners, filterPartners);
+    updateCachePrefix<PartnerProfile[]>(CACHE_PREFIX.technicians, filterTechs);
+    updateCachePrefix<ServiceCaptain[]>(CACHE_PREFIX.captains, filterCaptains);
     showToast(lang === 'te' ? 'డ్రైవర్ రికార్డు డిలీట్ అయ్యింది.' : 'Driver deleted.');
   };
 
@@ -6007,10 +6079,11 @@ export function App() {
     const target = technicians.find(
       (tech) => Boolean(tech && typeof tech === 'object') && (tech?.uid === uid || tech?.docId === uid)
     );
+    const isApprovedNext = status === 'approved';
     const patchTechs = (prev: PartnerProfile[]) =>
       prev.map((tech) =>
         tech && typeof tech === 'object' && (tech?.uid === uid || tech?.docId === uid)
-          ? {...tech, status}
+          ? {...tech, status, approvalStatus: status, isApproved: isApprovedNext, isOnline: isApprovedNext}
           : tech
       );
     setTechnicians(patchTechs);
@@ -6020,7 +6093,14 @@ export function App() {
         await updateDoc(doc(db, SSPART_TECHNICIANS_COLLECTION, target.docId), {
           status,
           approvalStatus: status,
-          isApproved: status === 'approved',
+          isApproved: isApprovedNext,
+          approved: isApprovedNext,
+          verified: isApprovedNext,
+          deleted: false,
+          isOnline: isApprovedNext,
+          dutyStatus: isApprovedNext ? 'ONLINE' : 'OFFLINE',
+          canReceiveBookings: isApprovedNext,
+          bookingEligible: isApprovedNext,
           updatedAt: serverTimestamp(),
         });
       } catch (err) {
@@ -6163,10 +6243,11 @@ export function App() {
         Boolean(c && typeof c === 'object') &&
         (c.docId === uidOrDocId || c.uid === uidOrDocId)
     );
+    const isApprovedNext = status === 'approved';
     const patchCaptains = (prev: ServiceCaptain[]) =>
       prev.map((c) =>
         c && typeof c === 'object' && (c.docId === uidOrDocId || c.uid === uidOrDocId)
-          ? {...c, status}
+          ? {...c, status, approvalStatus: status, isApproved: isApprovedNext, isOnline: isApprovedNext}
           : c
       );
     setServiceCaptains(patchCaptains);
@@ -6177,7 +6258,14 @@ export function App() {
         await updateDoc(doc(db, SERVICE_CAPTAINS_COLLECTION, docId), {
           status,
           approvalStatus: status,
-          isApproved: status === 'approved',
+          isApproved: isApprovedNext,
+          approved: isApprovedNext,
+          verified: isApprovedNext,
+          deleted: false,
+          isOnline: isApprovedNext,
+          dutyStatus: isApprovedNext ? 'ONLINE' : 'OFFLINE',
+          canReceiveBookings: isApprovedNext,
+          bookingEligible: isApprovedNext,
           updatedAt: serverTimestamp(),
         });
       } catch (err) {

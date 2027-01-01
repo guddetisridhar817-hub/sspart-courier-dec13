@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {
+  extractCoord,
   getBookingDistances,
   readStoredDriverGps,
   saveStoredDriverGps,
@@ -7,6 +8,7 @@ import {
   type CoordLike,
   type GeoPoint,
 } from '../utils/bookingDistances';
+import {tryResolveLocalityCoord} from '../constants';
 
 export interface SarathiCenterBooking {
   id?: string;
@@ -110,7 +112,28 @@ export default function SarathiBookingCenterModal({
       ? driverLocation
       : fallbackGps;
 
-  const computed = getBookingDistances(booking, effectiveDriverLocation);
+  const resolvedPickupCoord =
+    extractCoord(booking.pickupCoords, booking.pickupLat, booking.pickupLng) ??
+    extractCoord(booking.pickup) ??
+    tryResolveLocalityCoord(booking.pickupAddress);
+
+  const resolvedDropCoord =
+    extractCoord(booking.dropCoords, booking.dropLat, booking.dropLng) ??
+    extractCoord(booking.drop) ??
+    tryResolveLocalityCoord(booking.dropAddress);
+
+  const computed = getBookingDistances(
+    {
+      ...booking,
+      pickupCoords: resolvedPickupCoord ?? booking.pickupCoords,
+      dropCoords: resolvedDropCoord ?? booking.dropCoords,
+      pickupLat: resolvedPickupCoord?.lat ?? booking.pickupLat,
+      pickupLng: resolvedPickupCoord?.lng ?? booking.pickupLng,
+      dropLat: resolvedDropCoord?.lat ?? booking.dropLat,
+      dropLng: resolvedDropCoord?.lng ?? booking.dropLng,
+    },
+    effectiveDriverLocation
+  );
 
   const pickupDistanceText = normalizeKmDisplay(
     computed.pickupToDriverKm !== '--' ? computed.pickupToDriverKm : booking.pickupToDriverKm,

@@ -127,7 +127,7 @@ service cloud.firestore {
 
     match /sspart_partners/{userId} {
       allow get: if isValidId(userId);
-      allow list: if resource.data.status in ['pending', 'approved', 'rejected'];
+      allow list: if isAdmin() || resource.data.status in ['pending', 'approved', 'rejected'];
       allow create: if isValidId(userId) &&
         request.resource.data.partnerId is string &&
         request.resource.data.partnerId.matches('^SSP-[0-9]{4}$') &&
@@ -215,12 +215,19 @@ service cloud.firestore {
             request.resource.data.status in ['pending', 'approved', 'rejected'] &&
             (!('approvalStatus' in request.resource.data) || request.resource.data.approvalStatus in ['pending', 'approved', 'rejected']) &&
             (!('isApproved' in request.resource.data) || request.resource.data.isApproved is bool) &&
+            (!('approved' in request.resource.data) || request.resource.data.approved is bool) &&
+            (!('verified' in request.resource.data) || request.resource.data.verified is bool) &&
+            (!('deleted' in request.resource.data) || request.resource.data.deleted is bool) &&
             (!('isOnline' in request.resource.data) || request.resource.data.isOnline is bool) &&
+            (!('dutyStatus' in request.resource.data) || request.resource.data.dutyStatus in ['ONLINE', 'OFFLINE']) &&
+            (!('canReceiveBookings' in request.resource.data) || request.resource.data.canReceiveBookings is bool) &&
+            (!('bookingEligible' in request.resource.data) || request.resource.data.bookingEligible is bool) &&
+            (!('phone10' in request.resource.data) || (request.resource.data.phone10 is string && request.resource.data.phone10.size() == 10)) &&
             (!('subscriptionActive' in request.resource.data) || request.resource.data.subscriptionActive is bool) &&
             (!('rechargeStatus' in request.resource.data) || request.resource.data.rechargeStatus in ['pending_recharge', 'active', 'expired']) &&
             (!('approvedAt' in request.resource.data) || request.resource.data.approvedAt == request.time) &&
             (!('rejectionReason' in request.resource.data) || (request.resource.data.rejectionReason is string && request.resource.data.rejectionReason.size() <= 400)) &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'approvalStatus', 'isApproved', 'isOnline', 'subscriptionActive', 'rechargeStatus', 'approvedAt', 'rejectionReason', 'updatedAt'])
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'approvalStatus', 'isApproved', 'approved', 'verified', 'deleted', 'isOnline', 'dutyStatus', 'canReceiveBookings', 'bookingEligible', 'phone10', 'subscriptionActive', 'rechargeStatus', 'approvedAt', 'rejectionReason', 'updatedAt'])
           ) ||
           (
             request.resource.data.passwordHash == resource.data.passwordHash &&
@@ -397,7 +404,7 @@ service cloud.firestore {
 
     match /sspart_technicians/{techId} {
       allow get: if isValidId(techId);
-      allow list: if resource.data.status in ['pending', 'approved', 'rejected'];
+      allow list: if isAdmin() || resource.data.status in ['pending', 'approved', 'rejected'];
       allow create: if isValidId(techId) &&
         request.resource.data.partnerId is string &&
         request.resource.data.partnerId.matches('^TECH-[0-9]{4}$') &&
@@ -435,7 +442,13 @@ service cloud.firestore {
             request.resource.data.status in ['pending', 'approved', 'rejected'] &&
             (!('approvalStatus' in request.resource.data) || request.resource.data.approvalStatus in ['pending', 'approved', 'rejected']) &&
             (!('isApproved' in request.resource.data) || request.resource.data.isApproved is bool) &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'approvalStatus', 'isApproved', 'isOnline', 'updatedAt'])
+            (!('approved' in request.resource.data) || request.resource.data.approved is bool) &&
+            (!('verified' in request.resource.data) || request.resource.data.verified is bool) &&
+            (!('deleted' in request.resource.data) || request.resource.data.deleted is bool) &&
+            (!('dutyStatus' in request.resource.data) || request.resource.data.dutyStatus in ['ONLINE', 'OFFLINE']) &&
+            (!('canReceiveBookings' in request.resource.data) || request.resource.data.canReceiveBookings is bool) &&
+            (!('bookingEligible' in request.resource.data) || request.resource.data.bookingEligible is bool) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'approvalStatus', 'isApproved', 'approved', 'verified', 'deleted', 'isOnline', 'dutyStatus', 'canReceiveBookings', 'bookingEligible', 'updatedAt'])
           ) ||
           (
             request.resource.data.passwordHash == resource.data.passwordHash &&
@@ -485,7 +498,7 @@ service cloud.firestore {
 
     match /service_captains/{captainId} {
       allow get: if isValidId(captainId);
-      allow list: if resource.data.status in ['pending', 'approved', 'rejected'];
+      allow list: if isAdmin() || resource.data.status in ['pending', 'approved', 'rejected'];
       allow create: if isValidId(captainId) &&
         request.resource.data.keys().hasAll([
           'uid', 'captainId', 'name', 'phone', 'serviceType', 'vehicleNo',
@@ -533,7 +546,13 @@ service cloud.firestore {
             request.resource.data.status in ['pending', 'approved', 'rejected'] &&
             (!('approvalStatus' in request.resource.data) || request.resource.data.approvalStatus in ['pending', 'approved', 'rejected']) &&
             (!('isApproved' in request.resource.data) || request.resource.data.isApproved is bool) &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'approvalStatus', 'isApproved', 'isOnline', 'updatedAt'])
+            (!('approved' in request.resource.data) || request.resource.data.approved is bool) &&
+            (!('verified' in request.resource.data) || request.resource.data.verified is bool) &&
+            (!('deleted' in request.resource.data) || request.resource.data.deleted is bool) &&
+            (!('dutyStatus' in request.resource.data) || request.resource.data.dutyStatus in ['ONLINE', 'OFFLINE']) &&
+            (!('canReceiveBookings' in request.resource.data) || request.resource.data.canReceiveBookings is bool) &&
+            (!('bookingEligible' in request.resource.data) || request.resource.data.bookingEligible is bool) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'approvalStatus', 'isApproved', 'approved', 'verified', 'deleted', 'isOnline', 'dutyStatus', 'canReceiveBookings', 'bookingEligible', 'updatedAt'])
           ) ||
           (
             request.resource.data.phone == resource.data.phone &&
@@ -1055,6 +1074,18 @@ service cloud.firestore {
           ) == -request.resource.data.amount;
         allow update, delete: if false;
       }
+    }
+
+    match /captains/{captainId} {
+      allow get, list, create, update, delete: if isAdmin() && isValidId(captainId);
+    }
+
+    match /driverApplications/{appId} {
+      allow get, list, delete: if isAdmin() && isValidId(appId);
+    }
+
+    match /pendingDrivers/{docId} {
+      allow get, list, delete: if isAdmin() && isValidId(docId);
     }
   }
 }
