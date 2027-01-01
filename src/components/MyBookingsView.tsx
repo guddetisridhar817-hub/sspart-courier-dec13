@@ -281,7 +281,9 @@ export function MyBookingsView({
             >
               <Trash2 className="w-3.5 h-3.5 shrink-0" />
               <span>
-                {lang === 'te' ? 'టెస్ట్ బుకింగ్స్ క్లియర్' : 'Clear Test Bookings'}
+                {lang === 'te'
+                  ? 'టెస్ట్ బుకింగ్స్ అన్నీ క్లియర్'
+                  : 'Clear All Test Bookings'}
                 {testBookingsCount > 0 ? ` (${testBookingsCount})` : ''}
               </span>
             </button>
@@ -967,12 +969,14 @@ export function MyBookingsView({
               </div>
               <div className="min-w-0">
                 <h2 id="clear-test-orders-title" className="text-base font-extrabold text-slate-900">
-                  {lang === 'te' ? 'టెస్ట్ బుకింగ్స్ క్లియర్ చేయాలా?' : 'Clear Test Bookings?'}
+                  {lang === 'te'
+                    ? '94919 54341 టెస్ట్ బుకింగ్స్ అన్నీ క్లియర్ చేయాలా?'
+                    : 'Clear All 94919 54341 Test Bookings?'}
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed">
                   {lang === 'te'
-                    ? `${testBookingsCount} టెస్ట్ బుకింగ్‌లు క్లియర్ చేయబడతాయి. అసలు కస్టమర్/ప్రొడక్షన్ ఆర్డర్లు సురక్షితంగా ఉంటాయి.`
-                    : `${testBookingsCount} test booking(s) will be cleared from this list. Real production orders will remain untouched.`}
+                    ? `${testBookingsCount} టెస్ట్ బుకింగ్‌లు కస్టమర్ & డ్రైవర్ రెండు సైడ్ల నుండి క్లియర్ చేయబడతాయి. అసలు ఆర్డర్లు సురక్షితంగా ఉంటాయి.`
+                    : `${testBookingsCount} test booking(s) will be cleared from both Customer and Driver sides. Real production orders remain untouched.`}
                 </p>
               </div>
             </div>

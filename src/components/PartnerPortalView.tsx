@@ -2969,6 +2969,28 @@ export function PartnerPortalView({
                   <Wrench className="w-3.5 h-3.5" />
                   <span>Technician Portal</span>
                 </button>
+                {onClearTestBookings && (
+                  <button
+                    type="button"
+                    disabled={isClearingTestBookings}
+                    onClick={() => {
+                      if (partnerTestCount === 0) {
+                        void onClearTestBookings();
+                        return;
+                      }
+                      setConfirmClearTestOpen(true);
+                    }}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {lang === 'te'
+                        ? 'టెస్ట్ బుకింగ్స్ అన్నీ క్లియర్'
+                        : 'Clear All Test Bookings'}
+                      {partnerTestCount > 0 ? ` (${partnerTestCount})` : ''}
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -3872,7 +3894,9 @@ export function PartnerPortalView({
                   >
                     <Trash2 className="w-3.5 h-3.5 shrink-0" />
                     <span>
-                      {lang === 'te' ? 'టెస్ట్ బుకింగ్స్ క్లియర్' : 'Clear Test Bookings'}
+                      {lang === 'te'
+                        ? 'టెస్ట్ బుకింగ్స్ అన్నీ క్లియర్'
+                        : 'Clear All Test Bookings'}
                       {partnerTestCount > 0 ? ` (${partnerTestCount})` : ''}
                     </span>
                   </button>
@@ -3898,12 +3922,14 @@ export function PartnerPortalView({
                       </div>
                       <div className="min-w-0">
                         <h2 id="partner-clear-test-title" className="text-base font-extrabold text-slate-900">
-                          {lang === 'te' ? 'టెస్ట్ బుకింగ్స్ క్లియర్ చేయాలా?' : 'Clear Test Bookings?'}
+                          {lang === 'te'
+                            ? '94919 54341 టెస్ట్ బుకింగ్స్ అన్నీ క్లియర్ చేయాలా?'
+                            : 'Clear All 94919 54341 Test Bookings?'}
                         </h2>
                         <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed">
                           {lang === 'te'
-                            ? `${partnerTestCount} టెస్ట్ బుకింగ్‌లు పార్టనర్ జాబితా నుండి క్లియర్ చేయబడతాయి. అసలు ప్రొడక్షన్ ఆర్డర్లు సురక్షితంగా ఉంటాయి.`
-                            : `${partnerTestCount} test booking(s) will be cleared from the partner portal. Real production orders remain untouched.`}
+                            ? `${partnerTestCount} టెస్ట్ బుకింగ్‌లు కస్టమర్ & డ్రైవర్ రెండు సైడ్ల నుండి క్లియర్ చేయబడతాయి. అసలు ప్రొడక్షన్ ఆర్డర్లు సురక్షితంగా ఉంటాయి.`
+                            : `${partnerTestCount} test booking(s) will be cleared from both Customer and Driver sides. Real production orders remain untouched.`}
                         </p>
                       </div>
                     </div>
@@ -3921,7 +3947,27 @@ export function PartnerPortalView({
                         type="button"
                         disabled={isClearingTestBookings}
                         onClick={() => {
+                          const testIdsToDismiss: string[] = [];
+                          for (const item of [
+                            ...safeAvailableDispatches,
+                            ...safeMyDispatches,
+                            ...safeAcceptedBookings,
+                          ]) {
+                            if (isTestBookingRecord(item)) {
+                              if (item.docId) testIdsToDismiss.push(item.docId);
+                              if (item.bookingId) testIdsToDismiss.push(item.bookingId);
+                            }
+                          }
                           void Promise.resolve(onClearTestBookings()).finally(() => {
+                            if (testIdsToDismiss.length > 0) {
+                              setCancelledIds((prev) => {
+                                const next = new Set(prev);
+                                testIdsToDismiss.forEach((id) => next.add(id));
+                                return next;
+                              });
+                            }
+                            setActiveBooking(null);
+                            setSuppressAutoTripOpen(true);
                             setConfirmClearTestOpen(false);
                           });
                         }}
@@ -3932,8 +3978,8 @@ export function PartnerPortalView({
                             ? 'క్లియర్ అవుతోంది...'
                             : 'Clearing...'
                           : lang === 'te'
-                            ? 'టెస్ట్ బుకింగ్స్ క్లియర్'
-                            : 'Clear Test Bookings'}
+                            ? 'అన్నీ క్లియర్ చేయండి'
+                            : 'Clear All'}
                       </button>
                     </div>
                   </div>

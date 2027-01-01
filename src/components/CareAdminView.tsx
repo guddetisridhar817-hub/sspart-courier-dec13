@@ -1672,6 +1672,11 @@ export function CareAdminView({
             onOpenZones={() => selectAdminTab('zones')}
           />
           <SpotBikeRideToggle currentUserPhone={CARE_PHONE} onNotify={onNotify} />
+          <AdminTestBookingsPurgeCard
+            lang={lang}
+            onNotify={onNotify}
+            onPurgeComplete={onRefreshData}
+          />
         </div>
       )}
 
@@ -1730,11 +1735,6 @@ export function CareAdminView({
             onBack={handleAdminStepBack}
           />
           <AdminCourierRatesPanel onNotify={onNotify} />
-          <AdminTestBookingsPurgeCard
-            lang={lang}
-            onNotify={onNotify}
-            onPurgeComplete={onRefreshData}
-          />
         </div>
       )}
 

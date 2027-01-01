@@ -3726,7 +3726,7 @@ export function App() {
   const [isClearingTestBookings, setIsClearingTestBookings] = useState(false);
 
   const handleClearTestBookings = useCallback(
-    async (scope: 'partner' | 'orders') => {
+    async (scope: 'partner' | 'orders' | 'all' = 'all') => {
       const candidates: Array<Booking | CourierDispatch> =
         scope === 'orders'
           ? [
@@ -3735,7 +3735,22 @@ export function App() {
                 ? [lastConfirmedBooking]
                 : []),
             ]
-          : [...availableDispatches, ...myPartnerDispatches, ...myPartnerBookings];
+          : scope === 'partner'
+            ? [...availableDispatches, ...myPartnerDispatches, ...myPartnerBookings]
+            : [
+                ...myBookings,
+                ...(lastConfirmedBooking && isTestBookingRecord(lastConfirmedBooking)
+                  ? [lastConfirmedBooking]
+                  : []),
+                ...bookings,
+                ...legacyBookings,
+                ...dispatches,
+                ...livePendingBookingsDispatches,
+                ...liveMyLegacyDispatches,
+                ...availableDispatches,
+                ...myPartnerDispatches,
+                ...myPartnerBookings,
+              ];
 
       const testItems = candidates.filter(
         (item) => isTestBookingRecord(item) && !isBookingCleared(item, clearedTestKeysSet)
@@ -3836,7 +3851,10 @@ export function App() {
             if (
               target.status === 'pending' ||
               target.status === 'available' ||
-              target.status === 'searching_rider'
+              target.status === 'searching_rider' ||
+              target.status === 'accepted' ||
+              target.status === 'picked_up' ||
+              target.status === 'out_for_delivery'
             ) {
               await commitLifecycleUpdate(
                 target.bookingId || target.docId || '',
@@ -3844,6 +3862,9 @@ export function App() {
                 target.orderNumber,
                 {
                   status: 'cancelled',
+                  cancelledBy: scope === 'orders' ? 'customer' : 'rider',
+                  cancellationReason: 'Cleared test booking (9491954341)',
+                  cancelledAt: serverTimestamp(),
                   updatedAt: serverTimestamp(),
                   updatedAtMs: Date.now(),
                 }
@@ -3856,8 +3877,8 @@ export function App() {
         const clearedCount = uniqueTargets.size || testItems.length;
         showToast(
           lang === 'te'
-            ? `${clearedCount} టెస్ట్ బుకింగ్‌లు క్లియర్ చేయబడ్డాయి. అసలు ఆర్డర్లు సురక్షితంగా ఉన్నాయి.`
-            : `Cleared ${clearedCount} test booking(s). Real production orders are untouched.`
+            ? `${clearedCount} టెస్ట్ బుకింగ్‌లు (కస్టమర్ & డ్రైవర్) క్లియర్ చేయబడ్డాయి. అసలు ఆర్డర్లు సురక్షితంగా ఉన్నాయి.`
+            : `Cleared ${clearedCount} test booking(s) across Customer & Driver sides. Real orders are untouched.`
         );
       } catch (err) {
         console.warn('Clear test bookings warning:', err);
@@ -3868,6 +3889,11 @@ export function App() {
     [
       myBookings,
       lastConfirmedBooking,
+      bookings,
+      legacyBookings,
+      dispatches,
+      livePendingBookingsDispatches,
+      liveMyLegacyDispatches,
       availableDispatches,
       myPartnerDispatches,
       myPartnerBookings,
@@ -6443,7 +6469,7 @@ export function App() {
             authTabRequest={partnerAuthTabRequest}
             testPortalRole={testPortalRole}
             onChangeTestPortalRole={setTestPortalRole}
-            onClearTestBookings={() => handleClearTestBookings('partner')}
+            onClearTestBookings={() => handleClearTestBookings('all')}
             isClearingTestBookings={isClearingTestBookings}
             onRegisterServiceCaptain={handleRegisterServiceCaptain}
             onLoginServiceCaptain={handleLoginServiceCaptain}
@@ -6499,7 +6525,7 @@ export function App() {
                 onTrackBooking={(b) => setTrackingBooking(b)}
                 onRebook={(svc) => handleSelectService(svc)}
                 onExploreServices={() => setView('customer')}
-                onClearTestBookings={() => handleClearTestBookings('orders')}
+                onClearTestBookings={() => handleClearTestBookings('all')}
                 isClearingTestBookings={isClearingTestBookings}
                 onRefresh={handleRefreshCustomerBookings}
                 isRefreshing={isRefreshingBookings}

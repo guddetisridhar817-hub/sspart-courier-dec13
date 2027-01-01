@@ -33,9 +33,27 @@ export function isTestBookingRecord(item: TestCandidate): boolean {
     return true;
   }
 
-  const custPhone = last10(item.phone || item.customerPhone);
-  const partnerPhone = last10(item.acceptedByPhone);
-  if ((custPhone && TEST_PHONES.has(custPhone)) || (partnerPhone && TEST_PHONES.has(partnerPhone))) {
+  const extra = item as Record<string, unknown>;
+  if (extra.isTestBooking === true) {
+    return true;
+  }
+
+  const candidatePhones = [
+    item.phone,
+    item.customerPhone,
+    item.acceptedByPhone,
+    typeof extra.captainPhone === 'string' ? extra.captainPhone : undefined,
+    typeof extra.driverPhone === 'string' ? extra.driverPhone : undefined,
+    typeof extra.riderPhone === 'string' ? extra.riderPhone : undefined,
+    typeof extra.partnerPhone === 'string' ? extra.partnerPhone : undefined,
+    typeof extra.senderPhone === 'string' ? extra.senderPhone : undefined,
+    typeof extra.receiverPhone === 'string' ? extra.receiverPhone : undefined,
+    typeof extra.testPhone === 'string' ? extra.testPhone : undefined,
+  ];
+  if (candidatePhones.some((p) => {
+    const clean = last10(p);
+    return Boolean(clean && TEST_PHONES.has(clean));
+  })) {
     return true;
   }
 
