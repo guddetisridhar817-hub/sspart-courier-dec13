@@ -58,6 +58,7 @@ import {translations} from '../i18n';
 import {getCaptainDutyAccess} from '../utils/captainRecharge';
 import {db, updateOwnCaptainProfile} from '../firebase';
 import {cancelSarathiBooking, pickNextActiveBooking} from '../utils/cancelSarathiBooking';
+import {getBookingDistances} from '../utils/bookingDistances';
 import {CaptainRechargeModal} from './CaptainRechargeModal';
 import {CaptainProfileCard, type CaptainProfileData} from './CaptainProfileCard';
 import type {
@@ -5644,40 +5645,79 @@ export function PartnerPortalView({
       {incomingAlertItem &&
         typeof document !== 'undefined' &&
         createPortal(
-          <SarathiBookingCenterModal
-            booking={{
-              id: incomingAlertItem.order.bookingId || incomingAlertItem.order.docId,
-              serviceType:
-                incomingAlertItem.order.bookingType === 'service'
-                  ? lang === 'te'
-                    ? incomingAlertItem.order.serviceTe || incomingAlertItem.order.serviceEn
-                    : incomingAlertItem.order.serviceEn || incomingAlertItem.order.serviceTe
-                  : incomingAlertItem.order.serviceId === 'spot_bike_ride'
-                    ? lang === 'te'
-                      ? 'స్పాట్ బైక్ రైడ్'
-                      : 'Spot Bike Ride'
-                    : incomingAlertItem.order.courierMode || 'SPOTDELIVERY',
-              fare: incomingAlertItem.order.estimatedAmount,
-              pickupAddress:
-                incomingAlertItem.order.bookingType === 'service'
-                  ? incomingAlertItem.order.address || incomingAlertItem.order.pickupLocality
-                  : incomingAlertItem.order.pickupLocality,
-              dropAddress:
-                incomingAlertItem.order.bookingType === 'service'
-                  ? incomingAlertItem.order.timeSlot || 'ASAP'
-                  : incomingAlertItem.order.dropLocality,
-            }}
-            isAccepting={
-              claimingDispatchId === incomingAlertItem.order.docId ||
-              claimingDispatchId === incomingAlertItem.order.bookingId
-            }
-            onSkip={() => handleDeclineIncoming(incomingAlertItem.order.bookingId)}
-            onAccept={() => {
-              if (incomingAlertItem?.order) {
-                void handleAcceptOrder(incomingAlertItem.order);
-              }
-            }}
-          />,
+          (() => {
+            const alertOrder = incomingAlertItem.order;
+            const pickupLat =
+              typeof alertOrder.pickupCoords?.lat === 'number'
+                ? alertOrder.pickupCoords.lat
+                : alertOrder.pickupLat;
+            const pickupLng =
+              typeof alertOrder.pickupCoords?.lng === 'number'
+                ? alertOrder.pickupCoords.lng
+                : alertOrder.pickupLng;
+            const dropLat =
+              typeof alertOrder.dropCoords?.lat === 'number'
+                ? alertOrder.dropCoords.lat
+                : alertOrder.dropLat;
+            const dropLng =
+              typeof alertOrder.dropCoords?.lng === 'number'
+                ? alertOrder.dropCoords.lng
+                : alertOrder.dropLng;
+            const driverLat = liveRiderLat ?? captainLatProp;
+            const driverLng = liveRiderLng ?? captainLngProp;
+            const {pickupToDriverKm, pickupToDropKm} = getBookingDistances(
+              {
+                pickupDistanceKm: incomingAlertItem.awayKm,
+                tripDistanceKm: alertOrder.distanceKm,
+                pickupLat,
+                pickupLng,
+                dropLat,
+                dropLng,
+              },
+              typeof driverLat === 'number' && typeof driverLng === 'number'
+                ? {lat: driverLat, lng: driverLng}
+                : null
+            );
+
+            return (
+              <SarathiBookingCenterModal
+                booking={{
+                  id: alertOrder.bookingId || alertOrder.docId,
+                  serviceType:
+                    alertOrder.bookingType === 'service'
+                      ? lang === 'te'
+                        ? alertOrder.serviceTe || alertOrder.serviceEn
+                        : alertOrder.serviceEn || alertOrder.serviceTe
+                      : alertOrder.serviceId === 'spot_bike_ride'
+                        ? lang === 'te'
+                          ? 'స్పాట్ బైక్ రైడ్'
+                          : 'Spot Bike Ride'
+                        : alertOrder.courierMode || 'SPOTDELIVERY',
+                  fare: alertOrder.estimatedAmount,
+                  pickupAddress:
+                    alertOrder.bookingType === 'service'
+                      ? alertOrder.address || alertOrder.pickupLocality
+                      : alertOrder.pickupLocality,
+                  dropAddress:
+                    alertOrder.bookingType === 'service'
+                      ? alertOrder.timeSlot || 'ASAP'
+                      : alertOrder.dropLocality,
+                  pickupToDriverKm,
+                  pickupToDropKm,
+                }}
+                isAccepting={
+                  claimingDispatchId === alertOrder.docId ||
+                  claimingDispatchId === alertOrder.bookingId
+                }
+                onSkip={() => handleDeclineIncoming(alertOrder.bookingId)}
+                onAccept={() => {
+                  if (incomingAlertItem?.order) {
+                    void handleAcceptOrder(incomingAlertItem.order);
+                  }
+                }}
+              />
+            );
+          })(),
           document.body
         )}
 

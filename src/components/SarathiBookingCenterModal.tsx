@@ -1,4 +1,5 @@
 import React from 'react';
+import {getBookingDistances, type GeoPoint} from '../utils/bookingDistances';
 
 export interface SarathiCenterBooking {
   id?: string;
@@ -6,10 +7,23 @@ export interface SarathiCenterBooking {
   fare?: number | string | null;
   pickupAddress?: string;
   dropAddress?: string;
+  pickupToDriverKm?: string | number | null;
+  pickupToDropKm?: string | number | null;
+  pickupDistanceKm?: string | number | null;
+  driverToPickupKm?: string | number | null;
+  pickupKm?: string | number | null;
+  tripDistanceKm?: string | number | null;
+  dropKm?: string | number | null;
+  distanceKm?: string | number | null;
+  pickupLat?: number | string | null;
+  pickupLng?: number | string | null;
+  dropLat?: number | string | null;
+  dropLng?: number | string | null;
 }
 
 interface SarathiBookingCenterModalProps {
   booking: SarathiCenterBooking | null;
+  driverLocation?: GeoPoint | null;
   onAccept?: (booking: SarathiCenterBooking) => void;
   onSkip?: (booking: SarathiCenterBooking) => void;
   isAccepting?: boolean;
@@ -17,11 +31,22 @@ interface SarathiBookingCenterModalProps {
 
 export default function SarathiBookingCenterModal({
   booking,
+  driverLocation = null,
   onAccept,
   onSkip,
   isAccepting = false,
 }: SarathiBookingCenterModalProps) {
   if (!booking) return null;
+
+  const computed = getBookingDistances(booking, driverLocation);
+  const pickupKm =
+    booking.pickupToDriverKm != null && String(booking.pickupToDriverKm).trim() !== ''
+      ? String(booking.pickupToDriverKm)
+      : computed.pickupToDriverKm;
+  const dropKm =
+    booking.pickupToDropKm != null && String(booking.pickupToDropKm).trim() !== ''
+      ? String(booking.pickupToDropKm)
+      : computed.pickupToDropKm;
 
   return (
     <div
@@ -39,6 +64,26 @@ export default function SarathiBookingCenterModal({
           <span className="text-3xl font-black leading-none text-emerald-900 shrink-0 tabular-nums">
             ₹{booking.fare ?? '--'}
           </span>
+        </div>
+
+        {/* Distances: Driver -> Pickup & Pickup -> Drop */}
+        <div className="mt-2.5 grid grid-cols-2 gap-2">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-center">
+            <div className="text-[11px] font-black uppercase tracking-wide text-emerald-800">
+              To Pickup
+            </div>
+            <div className="text-lg font-black leading-tight text-black tabular-nums">
+              {pickupKm === '--' ? '--' : `${pickupKm} km`}
+            </div>
+          </div>
+          <div className="rounded-xl border border-gray-200 bg-gray-100 px-3 py-2 text-center">
+            <div className="text-[11px] font-black uppercase tracking-wide text-gray-700">
+              Trip Distance
+            </div>
+            <div className="text-lg font-black leading-tight text-black tabular-nums">
+              {dropKm === '--' ? '--' : `${dropKm} km`}
+            </div>
+          </div>
         </div>
 
         {/* Pickup & Drop */}
