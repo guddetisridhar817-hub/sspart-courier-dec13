@@ -55,7 +55,8 @@ import {
 } from '../constants';
 import {translations} from '../i18n';
 import {getCaptainDutyAccess} from '../utils/captainRecharge';
-import {updateOwnCaptainProfile} from '../firebase';
+import {db, updateOwnCaptainProfile} from '../firebase';
+import {cancelSarathiBooking} from '../utils/cancelSarathiBooking';
 import {CaptainRechargeModal} from './CaptainRechargeModal';
 import {CaptainProfileCard, type CaptainProfileData} from './CaptainProfileCard';
 import type {
@@ -567,9 +568,15 @@ export function PartnerPortalView({
     return keys.size;
   }, [safeAvailableDispatches, safeMyDispatches, safeAcceptedBookings]);
 
+  const [locallyDismissedBookingIds, setLocallyDismissedBookingIds] = useState<string[]>([]);
   const activeAcceptedDispatches = useMemo(
-    () => safeMyDispatches.filter((d) => isAssignedActive(d.status)),
-    [safeMyDispatches]
+    () =>
+      safeMyDispatches.filter(
+        (d) =>
+          isAssignedActive(d.status) &&
+          !locallyDismissedBookingIds.includes(d.bookingId || d.docId || '')
+      ),
+    [safeMyDispatches, locallyDismissedBookingIds]
   );
   const activeCount = activeAcceptedDispatches.length;
   const completedCount = useMemo(
@@ -3361,12 +3368,32 @@ export function PartnerPortalView({
                         void onCompleteDispatch(activeAcceptedDispatches[0]);
                       }}
                       onCancelBooking={(_b, reason) => {
-                        if (onCancelDispatch) {
-                          void onCancelDispatch(activeAcceptedDispatches[0], {
-                            cancelledBy: 'rider',
-                            reason,
-                          });
-                        }
+                        const target = activeAcceptedDispatches[0];
+                        const targetId = target.bookingId || target.docId || '';
+                        void cancelSarathiBooking({
+                          db,
+                          booking: {
+                            id: targetId,
+                            collectionName: 'sspart_courier_dispatch',
+                          },
+                          driverId: partnerProfile?.driverDocId || partnerProfile?.uid || null,
+                          reason,
+                          clearActiveBooking: () => {
+                            if (targetId) {
+                              setLocallyDismissedBookingIds((prev) =>
+                                prev.includes(targetId) ? prev : [...prev, targetId]
+                              );
+                            }
+                          },
+                          onToast: onNotify,
+                          cancelFn: onCancelDispatch
+                            ? () =>
+                                onCancelDispatch(target, {
+                                  cancelledBy: 'rider',
+                                  reason,
+                                })
+                            : undefined,
+                        });
                       }}
                     />
                   )}
