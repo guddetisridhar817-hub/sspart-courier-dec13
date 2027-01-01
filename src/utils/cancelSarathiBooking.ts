@@ -73,3 +73,44 @@ export async function cancelSarathiBooking({
     onToast?.('Cancelled locally; syncing reason...');
   }
 }
+
+export const BLOCKED_STATUSES = new Set([
+  'cancelled',
+  'completed',
+  'rejected',
+  'expired',
+]);
+
+export interface ActiveBookingCandidate {
+  id?: string;
+  bookingId?: string;
+  docId?: string;
+  status?: string;
+}
+
+export function pickNextActiveBooking<T extends ActiveBookingCandidate>(
+  bookings: T[] = [],
+  dismissedIds: Set<string> = new Set()
+): T | null {
+  const activeList = bookings.filter((b) => {
+    const key = b?.id || b?.bookingId || b?.docId || '';
+    if (!key) return false;
+    if (dismissedIds.has(key)) return false;
+    const status = String(b?.status || '').toLowerCase();
+    return !BLOCKED_STATUSES.has(status);
+  });
+
+  // Only show a booking genuinely accepted / in progress by the driver
+  return (
+    activeList.find((b) => {
+      const status = String(b?.status || '').toLowerCase();
+      return (
+        status === 'accepted' ||
+        status === 'in_trip' ||
+        status === 'picked_up' ||
+        status === 'out_for_delivery'
+      );
+    }) || null
+  );
+}
+

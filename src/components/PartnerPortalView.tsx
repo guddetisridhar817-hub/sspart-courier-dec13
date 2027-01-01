@@ -56,7 +56,7 @@ import {
 import {translations} from '../i18n';
 import {getCaptainDutyAccess} from '../utils/captainRecharge';
 import {db, updateOwnCaptainProfile} from '../firebase';
-import {cancelSarathiBooking} from '../utils/cancelSarathiBooking';
+import {cancelSarathiBooking, pickNextActiveBooking} from '../utils/cancelSarathiBooking';
 import {CaptainRechargeModal} from './CaptainRechargeModal';
 import {CaptainProfileCard, type CaptainProfileData} from './CaptainProfileCard';
 import type {
@@ -568,16 +568,35 @@ export function PartnerPortalView({
     return keys.size;
   }, [safeAvailableDispatches, safeMyDispatches, safeAcceptedBookings]);
 
-  const [locallyDismissedBookingIds, setLocallyDismissedBookingIds] = useState<string[]>([]);
+  const [cancelledIds, setCancelledIds] = useState<Set<string>>(() => new Set());
+  const [activeBooking, setActiveBooking] = useState<CourierDispatch | null>(null);
+
+  const onCancelSuccess = (bookingId: string) => {
+    if (!bookingId) return;
+    setCancelledIds((prev) => {
+      const next = new Set(prev);
+      next.add(bookingId);
+      return next;
+    });
+    setActiveBooking((curr) => {
+      const currId = curr?.bookingId || curr?.docId || '';
+      return currId === bookingId ? null : curr;
+    });
+  };
+
   const activeAcceptedDispatches = useMemo(
     () =>
-      safeMyDispatches.filter(
-        (d) =>
-          isAssignedActive(d.status) &&
-          !locallyDismissedBookingIds.includes(d.bookingId || d.docId || '')
-      ),
-    [safeMyDispatches, locallyDismissedBookingIds]
+      safeMyDispatches.filter((d) => {
+        const key = d.bookingId || d.docId || '';
+        return isAssignedActive(d.status) && !cancelledIds.has(key);
+      }),
+    [safeMyDispatches, cancelledIds]
   );
+
+  useEffect(() => {
+    setActiveBooking(pickNextActiveBooking(activeAcceptedDispatches, cancelledIds));
+  }, [activeAcceptedDispatches, cancelledIds]);
+
   const activeCount = activeAcceptedDispatches.length;
   const completedCount = useMemo(
     () => safeMyDispatches.filter((d) => isDeliveredDone(d.status)).length,
@@ -3322,20 +3341,16 @@ export function PartnerPortalView({
                     </div>
                   )}
 
-                  {activeAcceptedDispatches.length > 0 && !isSvc && (
+                  {activeBooking && !isSvc && (
                     <SarathiSinglePageTripFlow
                       booking={{
-                        id: activeAcceptedDispatches[0].bookingId,
+                        id: activeBooking.bookingId || activeBooking.docId || '',
                         pickupAddress: mapPickupLabel || 'Pickup Location',
                         dropAddress: mapDropLabel || mapPickupLabel || 'Drop Location',
                         customerPhone:
-                          matchedMapBooking?.phone ||
-                          activeAcceptedDispatches[0].customerPhone ||
-                          '',
+                          matchedMapBooking?.phone || activeBooking.customerPhone || '',
                         otp:
-                          matchedMapBooking?.pickupOtp ||
-                          activeAcceptedDispatches[0].pickupOtp ||
-                          '',
+                          matchedMapBooking?.pickupOtp || activeBooking.pickupOtp || '',
                         initialStage: mapOtpVerified ? 'DROP' : 'PICKUP',
                       }}
                       onNotifyReached={() => {
@@ -3346,7 +3361,7 @@ export function PartnerPortalView({
                         );
                       }}
                       onVerifyOtp={(enteredOtp) => {
-                        const target = activeAcceptedDispatches[0];
+                        const target = activeBooking;
                         const expectedOtp = String(
                           matchedMapBooking?.pickupOtp || target.pickupOtp || ''
                         ).trim();
@@ -3365,10 +3380,14 @@ export function PartnerPortalView({
                         return false;
                       }}
                       onCompleteDrop={() => {
-                        void onCompleteDispatch(activeAcceptedDispatches[0]);
+                        const target = activeBooking;
+                        const targetId = target.bookingId || target.docId || '';
+                        void onCompleteDispatch(target).finally(() => {
+                          if (targetId) onCancelSuccess(targetId);
+                        });
                       }}
                       onCancelBooking={(_b, reason) => {
-                        const target = activeAcceptedDispatches[0];
+                        const target = activeBooking;
                         const targetId = target.bookingId || target.docId || '';
                         void cancelSarathiBooking({
                           db,
@@ -3378,13 +3397,7 @@ export function PartnerPortalView({
                           },
                           driverId: partnerProfile?.driverDocId || partnerProfile?.uid || null,
                           reason,
-                          clearActiveBooking: () => {
-                            if (targetId) {
-                              setLocallyDismissedBookingIds((prev) =>
-                                prev.includes(targetId) ? prev : [...prev, targetId]
-                              );
-                            }
-                          },
+                          clearActiveBooking: () => onCancelSuccess(targetId),
                           onToast: onNotify,
                           cancelFn: onCancelDispatch
                             ? () =>
