@@ -120,6 +120,7 @@ import {
   writeBatch,
 } from './firebase';
 import {useCourierAppConfig} from './hooks/useCourierAppConfig';
+import {useAutoDriverLocation} from './hooks/useAutoDriverLocation';
 import {
   clearCachedCustomerProfile,
   getCachedCustomerProfile,
@@ -1855,17 +1856,57 @@ export function App() {
     fetchCustomers,
   ]);
 
+  const isPartnerTechActive =
+    partnerSessionRole === 'technician' ||
+    (partnerSessionIdCode ?? '').toUpperCase().startsWith('TECH-');
+  const isPartnerCaptainSession =
+    Boolean(partnerSessionUid?.startsWith('cap_')) ||
+    (partnerSessionIdCode ?? '').toUpperCase().startsWith('CAP-');
+  const activePartnerCollection = isPartnerCaptainSession
+    ? SERVICE_CAPTAINS_COLLECTION
+    : isPartnerTechActive
+      ? SSPART_TECHNICIANS_COLLECTION
+      : SSPART_PARTNERS_COLLECTION;
+  const shouldAutoTrackDriverGps = Boolean(
+    isDeliveryPortal &&
+      partnerSessionDocId &&
+      partnerSessionStatus === 'approved' &&
+      partnerSessionIsOnline === true &&
+      (isPartnerTechActive || getCaptainDutyAccess(partnerSessionRef.current ?? undefined).canGoOnline)
+  );
+
+  useAutoDriverLocation(
+    db,
+    partnerSessionDocId,
+    shouldAutoTrackDriverGps,
+    {
+      collectionName: activePartnerCollection,
+      minWriteIntervalMs: 10000,
+      canWrite: () => {
+        const current = partnerSessionRef.current;
+        const currentIsTech =
+          current?.role === 'technician' ||
+          (current?.partnerId ?? '').toUpperCase().startsWith('TECH-');
+        return Boolean(
+          current &&
+            current.isOnline === true &&
+            (currentIsTech || getCaptainDutyAccess(current).canGoOnline)
+        );
+      },
+      onCoords: (next) => {
+        lastPartnerGpsWriteRef.current = Date.now();
+        setRiderCoords({lat: next.lat, lng: next.lng});
+        setRiderGpsStatus('active');
+      },
+      onError: () => {
+        setRiderGpsStatus('denied');
+        setRiderCoords((prev) => prev ?? resolveLocalityCoord(partnerSessionArea));
+      },
+    }
+  );
+
   useEffect(() => {
-    const isTechActive =
-      partnerSessionRole === 'technician' ||
-      (partnerSessionIdCode ?? '').toUpperCase().startsWith('TECH-');
-    if (
-      !isDeliveryPortal ||
-      !partnerSessionDocId ||
-      partnerSessionStatus !== 'approved' ||
-      partnerSessionIsOnline !== true ||
-      (!isTechActive && !getCaptainDutyAccess(partnerSessionRef.current ?? undefined).canGoOnline)
-    ) {
+    if (!shouldAutoTrackDriverGps || !partnerSessionDocId) {
       return;
     }
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -1873,37 +1914,28 @@ export function App() {
       setRiderCoords(resolveLocalityCoord(partnerSessionArea));
       return;
     }
+    setRiderGpsStatus((prev) => (prev === 'active' ? prev : 'acquiring'));
 
-    const isCaptainSession =
-      partnerSessionUid?.startsWith('cap_') ||
-      (partnerSessionIdCode ?? '').toUpperCase().startsWith('CAP-');
-    const targetCollection = isCaptainSession
-      ? SERVICE_CAPTAINS_COLLECTION
-      : partnerSessionRole === 'technician' ||
-          (partnerSessionIdCode ?? '').toUpperCase().startsWith('TECH-')
-        ? SSPART_TECHNICIANS_COLLECTION
-        : SSPART_PARTNERS_COLLECTION;
-
-    const writeCaptainLocation = (coord: {lat: number; lng: number}, force = false) => {
-      const current = partnerSessionRef.current;
-      const currentIsTech =
-        current?.role === 'technician' ||
-        (current?.partnerId ?? '').toUpperCase().startsWith('TECH-');
-      if (
-        !current ||
-        current.isOnline !== true ||
-        (!currentIsTech && !getCaptainDutyAccess(current).canGoOnline)
-      ) {
-        return;
-      }
-      setRiderCoords(coord);
-      setRiderGpsStatus('active');
-      const now = Date.now();
-      if (force || now - lastPartnerGpsWriteRef.current >= 10000) {
-        lastPartnerGpsWriteRef.current = now;
-        void updateDoc(doc(db, targetCollection, partnerSessionDocId), {
-          lat: coord.lat,
-          lng: coord.lng,
+    const handleCaptainGpsGranted = (evt: Event) => {
+      const detail = (evt as CustomEvent<{lat?: number; lng?: number}>).detail;
+      if (typeof detail?.lat === 'number' && typeof detail?.lng === 'number') {
+        const current = partnerSessionRef.current;
+        const currentIsTech =
+          current?.role === 'technician' ||
+          (current?.partnerId ?? '').toUpperCase().startsWith('TECH-');
+        if (
+          !current ||
+          current.isOnline !== true ||
+          (!currentIsTech && !getCaptainDutyAccess(current).canGoOnline)
+        ) {
+          return;
+        }
+        setRiderCoords({lat: detail.lat, lng: detail.lng});
+        setRiderGpsStatus('active');
+        lastPartnerGpsWriteRef.current = Date.now();
+        void updateDoc(doc(db, activePartnerCollection, partnerSessionDocId), {
+          lat: detail.lat,
+          lng: detail.lng,
           isOnline: true,
           lastLocationAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -1913,56 +1945,11 @@ export function App() {
       }
     };
 
-    let watchId: number | null = null;
-    const startWatch = () => {
-      if (watchId !== null) {
-        navigator.geolocation.clearWatch(watchId);
-      }
-      setRiderGpsStatus('acquiring');
-      watchId = navigator.geolocation.watchPosition(
-        (pos) => {
-          writeCaptainLocation({
-            lat: Number(pos.coords.latitude.toFixed(6)),
-            lng: Number(pos.coords.longitude.toFixed(6)),
-          });
-        },
-        () => {
-          setRiderGpsStatus('denied');
-          setRiderCoords((prev) => prev ?? resolveLocalityCoord(partnerSessionArea));
-        },
-        {enableHighAccuracy: true, maximumAge: 2000, timeout: 10000}
-      );
-    };
-
-    const handleCaptainGpsGranted = (evt: Event) => {
-      const detail = (evt as CustomEvent<{lat?: number; lng?: number}>).detail;
-      if (typeof detail?.lat === 'number' && typeof detail?.lng === 'number') {
-        writeCaptainLocation({lat: detail.lat, lng: detail.lng}, true);
-        if (watchId === null) {
-          startWatch();
-        }
-      }
-    };
-
-    startWatch();
     window.addEventListener('sspart-captain-gps', handleCaptainGpsGranted);
-
     return () => {
-      if (watchId !== null) {
-        navigator.geolocation.clearWatch(watchId);
-      }
       window.removeEventListener('sspart-captain-gps', handleCaptainGpsGranted);
     };
-  }, [
-    isDeliveryPortal,
-    partnerSessionDocId,
-    partnerSessionUid,
-    partnerSessionStatus,
-    partnerSessionIsOnline,
-    partnerSessionRole,
-    partnerSessionIdCode,
-    partnerSessionArea,
-  ]);
+  }, [shouldAutoTrackDriverGps, partnerSessionDocId, activePartnerCollection, partnerSessionArea]);
 
   useEffect(() => {
     const isTechActive =

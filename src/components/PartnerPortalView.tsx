@@ -40,6 +40,7 @@ import {
   XCircle,
   ZoomIn,
 } from 'lucide-react';
+import SarathiSinglePageTripFlow from './SarathiSinglePageTripFlow';
 import {
   buildDirectionsUrl,
   CARE_PHONE,
@@ -3312,6 +3313,62 @@ export function PartnerPortalView({
                         </span>
                       </button>
                     </div>
+                  )}
+
+                  {activeAcceptedDispatches.length > 0 && !isSvc && (
+                    <SarathiSinglePageTripFlow
+                      booking={{
+                        id: activeAcceptedDispatches[0].bookingId,
+                        pickupAddress: mapPickupLabel || 'Pickup Location',
+                        dropAddress: mapDropLabel || mapPickupLabel || 'Drop Location',
+                        customerPhone:
+                          matchedMapBooking?.phone ||
+                          activeAcceptedDispatches[0].customerPhone ||
+                          '',
+                        otp:
+                          matchedMapBooking?.pickupOtp ||
+                          activeAcceptedDispatches[0].pickupOtp ||
+                          '',
+                        initialStage: mapOtpVerified ? 'DROP' : 'PICKUP',
+                      }}
+                      onNotifyReached={() => {
+                        onNotify?.(
+                          lang === 'te'
+                            ? 'కస్టమర్‌కు రీచ్ మెసేజ్ ఫార్వర్డ్ చేయబడింది.'
+                            : 'Reached message forwarded to customer.'
+                        );
+                      }}
+                      onVerifyOtp={(enteredOtp) => {
+                        const target = activeAcceptedDispatches[0];
+                        const expectedOtp = String(
+                          matchedMapBooking?.pickupOtp || target.pickupOtp || ''
+                        ).trim();
+                        if (expectedOtp && enteredOtp === expectedOtp) {
+                          if (onPickupDispatch) {
+                            void onPickupDispatch(target);
+                          }
+                          return true;
+                        }
+                        if (!expectedOtp && enteredOtp.length === 4) {
+                          if (onPickupDispatch) {
+                            void onPickupDispatch(target);
+                          }
+                          return true;
+                        }
+                        return false;
+                      }}
+                      onCompleteDrop={() => {
+                        void onCompleteDispatch(activeAcceptedDispatches[0]);
+                      }}
+                      onCancelBooking={(_b, reason) => {
+                        if (onCancelDispatch) {
+                          void onCancelDispatch(activeAcceptedDispatches[0], {
+                            cancelledBy: 'rider',
+                            reason,
+                          });
+                        }
+                      }}
+                    />
                   )}
                 </section>
               );
