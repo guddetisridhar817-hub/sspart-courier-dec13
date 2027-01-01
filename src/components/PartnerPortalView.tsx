@@ -41,6 +41,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import SarathiSinglePageTripFlow from './SarathiSinglePageTripFlow';
+import SarathiBookingConfirmSheet from './SarathiBookingConfirmSheet';
 import {
   buildDirectionsUrl,
   CARE_PHONE,
@@ -976,17 +977,26 @@ export function PartnerPortalView({
     void requestAlertPermissions();
     const ok = await onAcceptDispatch(order);
     if (ok) {
+      const searchParams =
+        typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+      const isSarathiRoute =
+        searchParams?.get('role') === 'captain' && searchParams?.get('view') === 'sarathi';
       setSuppressAutoTripOpen(false);
-      setActiveBooking(order);
-      setPartnerNavTab('bookings');
-      setHighlightedBookingId(order.bookingId);
-      setWorkTab('mine');
-      setBookingFilter('accepted');
-      window.setTimeout(() => {
-        document
-          .getElementById('partner-active-delivery-panel')
-          ?.scrollIntoView({behavior: 'smooth', block: 'start'});
-      }, 80);
+      setActiveBooking({...order, status: 'accepted'});
+      if (isSarathiRoute && order.bookingType !== 'service') {
+        setPartnerNavTab('map');
+        setHighlightedBookingId(order.bookingId);
+      } else {
+        setPartnerNavTab('bookings');
+        setHighlightedBookingId(order.bookingId);
+        setWorkTab('mine');
+        setBookingFilter('accepted');
+        window.setTimeout(() => {
+          document
+            .getElementById('partner-active-delivery-panel')
+            ?.scrollIntoView({behavior: 'smooth', block: 'start'});
+        }, 80);
+      }
     } else {
       setAcceptedLocalIds((prev) => prev.filter((id) => id !== order.bookingId));
     }
@@ -5638,262 +5648,42 @@ export function PartnerPortalView({
       {incomingAlertItem &&
         typeof document !== 'undefined' &&
         createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="incoming-rider-order-title"
-            className="fixed inset-0 z-[130] bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 pointer-events-auto"
-          >
-            <div className="pointer-events-auto w-full max-w-md bg-white rounded-3xl shadow-[0_24px_56px_-12px_rgba(15,23,42,0.55)] border-2 border-emerald-500 overflow-hidden max-h-[calc(100dvh-2rem)] flex flex-col animate-[slideUpModal_0.22s_cubic-bezier(0.16,1,0.3,1)]">
-              <div className="bg-gradient-to-br from-[#0B1120] via-[#172554] to-emerald-700 text-white px-4 py-3.5 sm:p-5 text-center space-y-1.5 shrink-0">
-                <div className="flex items-center justify-center gap-2">
-                  <BrandLogo className="w-9 h-9 sm:w-11 sm:h-11 ring-2 ring-white/85 shadow-md" />
-                  <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center">
-                    <BellRing className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
-                  </div>
-                </div>
-                <h2 id="incoming-rider-order-title" className="text-lg sm:text-xl font-extrabold tracking-tight">
-                  {incomingAlertItem.order.bookingType === 'service'
+          <SarathiBookingConfirmSheet
+            incomingBooking={{
+              id: incomingAlertItem.order.bookingId || incomingAlertItem.order.docId,
+              serviceType:
+                incomingAlertItem.order.bookingType === 'service'
+                  ? lang === 'te'
+                    ? incomingAlertItem.order.serviceTe || incomingAlertItem.order.serviceEn
+                    : incomingAlertItem.order.serviceEn || incomingAlertItem.order.serviceTe
+                  : incomingAlertItem.order.serviceId === 'spot_bike_ride'
                     ? lang === 'te'
-                      ? 'కొత్త టెక్నీషియన్ బుకింగ్ వచ్చింది!'
-                      : 'New Technician Service Booking!'
-                    : incomingAlertItem.order.serviceId === 'spot_bike_ride'
-                      ? lang === 'te'
-                        ? 'కొత్త స్పాట్ బైక్ రైడ్ వచ్చింది!'
-                        : 'New Spot Bike Ride!'
-                      : t.partnerIncomingModalTitle}
-                </h2>
-                <p className="text-[11px] sm:text-xs text-sky-100">
-                  {incomingAlertItem.order.bookingType === 'service'
-                    ? lang === 'te'
-                      ? 'కస్టమర్ మీ సర్వీస్ కోసం బుక్ చేశారు · వెంటనే స్పందించండి'
-                      : 'Doorstep technician service request · Respond immediately'
-                    : incomingAlertItem.order.serviceId === 'spot_bike_ride'
-                      ? lang === 'te'
-                        ? 'కస్టమర్ లైవ్ లొకేషన్ నుండి రైడ్ బుక్ చేశారు · వెంటనే స్పందించండి'
-                        : 'Direct GPS bike ride request · Respond immediately'
-                      : t.partnerIncomingModalSub}
-                </p>
-              </div>
-
-              <div className="p-4 sm:p-5 space-y-3 overflow-y-auto flex-1">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono font-bold text-slate-600 px-0.5">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="tabular-nums">#ORD-{incomingAlertItem.order.orderNumber}</span>
-                    {incomingAlertItem.awayKm !== null && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#1D6FB8] text-white text-[11px] font-extrabold tabular-nums">
-                        {incomingAlertItem.awayKm} {t.partnerKmAwayLabel}
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-slate-800">
-                    {incomingAlertItem.order.bookingType === 'service'
-                      ? lang === 'te'
-                        ? incomingAlertItem.order.serviceTe || incomingAlertItem.order.serviceEn
-                        : incomingAlertItem.order.serviceEn || incomingAlertItem.order.serviceTe
-                      : incomingAlertItem.order.serviceId === 'spot_bike_ride'
-                        ? lang === 'te'
-                          ? 'స్పాట్ బైక్ రైడ్'
-                          : 'Spot Bike Ride'
-                        : incomingAlertItem.order.courierMode}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="p-2.5 sm:p-3.5 rounded-2xl bg-blue-50/80 border border-blue-200/80 text-center">
-                    <span className="block text-[11px] font-semibold text-blue-900">
-                      {incomingAlertItem.order.bookingType === 'service'
-                        ? t.partnerPreferredSlotLabel
-                        : t.partnerDistanceLabel}
-                    </span>
-                    <span className="font-mono text-lg sm:text-2xl font-black tabular-nums text-[#1D6FB8]">
-                      {incomingAlertItem.order.bookingType === 'service'
-                        ? incomingAlertItem.order.timeSlot || 'ASAP'
-                        : `${incomingAlertItem.order.distanceKm} km`}
-                    </span>
-                    {incomingAlertItem.awayKm !== null && (
-                      <span className="block text-[11px] font-bold text-blue-800 mt-0.5 tabular-nums">
-                        ({incomingAlertItem.awayKm} {t.partnerKmAwayLabel})
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="p-2.5 sm:p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 text-center flex flex-col justify-center">
-                    <span className="block text-[11px] font-semibold text-emerald-800">
-                      {incomingAlertItem.order.bookingType === 'service'
-                        ? t.partnerVisitingChargeLabel
-                        : t.partnerEarningsLabel}
-                    </span>
-                    <span className="font-mono text-xl sm:text-2xl font-black tabular-nums text-emerald-800">
-                      ₹{incomingAlertItem.order.estimatedAmount}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="p-3 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs sm:text-sm">
-                  {incomingAlertItem.order.bookingType !== 'service' &&
-                  incomingAlertItem.order.serviceId !== 'spot_bike_ride' ? (
-                    (() => {
-                      const inc = incomingAlertItem.order;
-                      const incSenderName = inc.senderName || inc.customerName || 'Customer';
-                      const incSenderPhone = (inc.senderPhone || inc.customerPhone || '')
-                        .replace(/\D/g, '')
-                        .slice(-10);
-                      const incRecName = (inc.receiverName || '').trim();
-                      const incRecPhone = (inc.receiverPhone || '').replace(/\D/g, '').slice(-10);
-                      const incIsSelf =
-                        typeof inc.isSelfBooking === 'boolean'
-                          ? inc.isSelfBooking
-                          : !incRecPhone ||
-                            (incRecPhone === incSenderPhone &&
-                              (!incRecName ||
-                                incRecName.toLowerCase() === incSenderName.trim().toLowerCase()));
-                      return (
-                        <div className="space-y-1.5 pb-1.5 border-b border-slate-200 text-xs">
-                          <p className="flex items-center justify-between gap-2 font-bold text-slate-900">
-                            <span className="truncate">
-                              <strong className="text-emerald-800">
-                                {lang === 'te' ? 'పికప్ (సెండర్):' : 'Pickup From (Sender):'}
-                              </strong>{' '}
-                              {incSenderName}
-                            </span>
-                            {incSenderPhone && (
-                              <a
-                                href={`tel:${incSenderPhone}`}
-                                className="font-mono text-emerald-700 underline shrink-0"
-                              >
-                                {incSenderPhone}
-                              </a>
-                            )}
-                          </p>
-                          {incIsSelf ? (
-                            <p className="font-bold text-sky-900">
-                              {lang === 'te'
-                                ? 'హ్యాండోవర్: స్వయంగా (Self — సెండరే)'
-                                : 'Handover: Self (same as sender)'}
-                            </p>
-                          ) : (
-                            <p className="flex items-center justify-between gap-2 font-bold text-blue-950">
-                              <span className="truncate">
-                                <strong>
-                                  {lang === 'te'
-                                    ? 'హ్యాండోవర్ (రిసీవర్):'
-                                    : 'Handover To (Receiver):'}
-                                </strong>{' '}
-                                {incRecName || (lang === 'te' ? 'రిసీవర్' : 'Receiver')}
-                              </span>
-                              {incRecPhone && (
-                                <a
-                                  href={`tel:${incRecPhone}`}
-                                  className="font-mono text-[#1D4ED8] underline shrink-0"
-                                >
-                                  {incRecPhone}
-                                </a>
-                              )}
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })()
-                  ) : (
-                    incomingAlertItem.order.customerName && (
-                      <p className="flex items-center gap-2 text-xs font-bold text-slate-800 pb-1.5 border-b border-slate-200">
-                        <User className="w-4 h-4 text-[#1D6FB8] shrink-0" />
-                        <span>
-                          {incomingAlertItem.order.customerName}
-                          {incomingAlertItem.order.customerPhone
-                            ? ` · ${incomingAlertItem.order.customerPhone}`
-                            : ''}
-                        </span>
-                      </p>
-                    )
-                  )}
-                  {incomingAlertItem.order.bookingType === 'service' ? (
-                    <p className="flex items-start gap-2">
-                      <MapPin className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" strokeWidth={2.3} />
-                      <span>
-                        <strong className="block text-[11px] text-slate-500">{t.addressLabel}</strong>
-                        <span className="font-semibold text-slate-900">
-                          {incomingAlertItem.order.address || incomingAlertItem.order.pickupLocality}
-                        </span>
-                      </span>
-                    </p>
-                  ) : (
-                    <>
-                      <p className="flex items-start gap-2">
-                        <CircleDot className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" strokeWidth={2.3} />
-                        <span className="min-w-0 break-all">
-                          <strong className="block text-[11px] text-slate-500">
-                            {t.partnerPickupLabel}
-                          </strong>
-                          <span className="font-semibold text-slate-900">
-                            {incomingAlertItem.order.pickupLocality}
-                          </span>
-                        </span>
-                      </p>
-                      <p className="flex items-start gap-2">
-                        <MapPin className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" strokeWidth={2.3} />
-                        <span className="min-w-0 break-all">
-                          <strong className="block text-[11px] text-slate-500">
-                            {lang === 'te' ? 'డ్రాపింగ్' : t.partnerDropLabel}
-                          </strong>
-                          <span className="font-semibold text-slate-900">
-                            {incomingAlertItem.order.dropLocality}
-                          </span>
-                        </span>
-                      </p>
-                    </>
-                  )}
-                  {incomingAlertItem.order.itemSummary && (
-                    <p className="flex items-start gap-2 text-xs text-slate-700 pt-1.5 border-t border-slate-200">
-                      <Package className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" />
-                      <span>{incomingAlertItem.order.itemSummary}</span>
-                    </p>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5 pt-0.5">
-                  <button
-                    type="button"
-                    onClick={() => handleDeclineIncoming(incomingAlertItem.order.bookingId)}
-                    className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-rose-50 hover:bg-rose-100 border-2 border-rose-300 text-rose-800 text-sm font-extrabold transition-colors cursor-pointer tap-spring"
-                  >
-                    {t.partnerDeclineActionBtn}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={
-                      claimingDispatchId === incomingAlertItem?.order?.docId ||
-                      claimingDispatchId === incomingAlertItem?.order?.bookingId
-                    }
-                    onClick={() => incomingAlertItem?.order && void handleAcceptOrder(incomingAlertItem.order)}
-                    className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-sm font-extrabold shadow-lg shadow-emerald-600/30 transition-colors cursor-pointer tap-spring"
-                  >
-                    {claimingDispatchId === incomingAlertItem?.order?.docId ||
-                    claimingDispatchId === incomingAlertItem?.order?.bookingId
-                      ? t.partnerAcceptingLabel
-                      : incomingAlertItem.order.serviceId === 'spot_bike_ride'
-                        ? lang === 'te'
-                          ? 'రైడ్ యాక్సెప్ట్'
-                          : 'Accept Ride'
-                        : t.partnerAcceptActionBtn}
-                  </button>
-                </div>
-
-                <a
-                  href={`tel:${CARE_PHONE}`}
-                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
-                >
-                  <Phone className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {lang === 'te'
-                      ? `సపోర్ట్ కాల్: ${CARE_PHONE}`
-                      : `Support Call: ${CARE_PHONE}`}
-                  </span>
-                </a>
-              </div>
-            </div>
-          </div>,
+                      ? 'స్పాట్ బైక్ రైడ్'
+                      : 'Spot Bike Ride'
+                    : incomingAlertItem.order.courierMode || 'Parcel',
+              fare: incomingAlertItem.order.estimatedAmount,
+              pickupAddress:
+                incomingAlertItem.order.bookingType === 'service'
+                  ? incomingAlertItem.order.address || incomingAlertItem.order.pickupLocality
+                  : incomingAlertItem.order.pickupLocality,
+              dropAddress:
+                incomingAlertItem.order.bookingType === 'service'
+                  ? incomingAlertItem.order.timeSlot || 'ASAP'
+                  : incomingAlertItem.order.dropLocality,
+            }}
+            isAccepting={
+              claimingDispatchId === incomingAlertItem.order.docId ||
+              claimingDispatchId === incomingAlertItem.order.bookingId
+            }
+            declineLabel="Skip"
+            acceptLabel="Accept"
+            onDecline={() => handleDeclineIncoming(incomingAlertItem.order.bookingId)}
+            onAccept={() => {
+              if (incomingAlertItem?.order) {
+                void handleAcceptOrder(incomingAlertItem.order);
+              }
+            }}
+          />,
           document.body
         )}
 

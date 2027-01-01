@@ -42,7 +42,8 @@ export const ChooseCourierTypeSheet: React.FC<ChooseCourierTypeSheetProps> = ({
       className="fixed inset-0 z-[85] flex items-end justify-center bg-black/60 backdrop-blur-[1px] overflow-x-clip"
       role="dialog"
       aria-modal="true"
-      aria-label={isTe ? 'కొరియర్ రకం ఎంచుకోండి' : 'Choose Courier Type'}
+      aria-label={isTe ? 'పార్సెల్ డెలివరీ రకం ఎంచుకోండి' : 'Choose Parcel Delivery Type'}
+      data-flow="parcel-delivery"
       onClick={onClose}
     >
       <div
@@ -59,12 +60,12 @@ export const ChooseCourierTypeSheet: React.FC<ChooseCourierTypeSheetProps> = ({
             />
             <div className="min-w-0">
               <h2 className="text-white text-xl font-bold leading-tight break-words">
-                {isTe ? 'కొరియర్ రకం ఎంచుకోండి' : 'Choose Courier Type'}
+                {isTe ? 'పార్సెల్ డెలివరీ రకం ఎంచుకోండి' : 'Choose Parcel Delivery Type'}
               </h2>
               <p className="text-amber-300 text-sm font-medium mt-0.5 break-words">
                 {isTe
-                  ? 'ఇన్‌స్టంట్ లేదా సేమ్ డే డెలివరీని ఎంచుకోండి'
-                  : 'Select Instant or Same Day delivery'}
+                  ? 'ఇన్‌స్టంట్ లేదా సేమ్ డే పార్సెల్ డెలివరీని ఎంచుకోండి'
+                  : 'Select Instant or Same Day parcel delivery'}
               </p>
             </div>
           </div>

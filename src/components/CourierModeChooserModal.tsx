@@ -38,7 +38,8 @@ export function CourierModeChooserModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="courier-mode-chooser-title"
+      aria-labelledby="parcel-delivery-mode-chooser-title"
+      data-flow="parcel-delivery"
       onClick={onClose}
       className="fixed inset-0 z-[85] bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
     >
@@ -53,22 +54,22 @@ export function CourierModeChooserModal({
               <BrandLogo className="w-11 h-11 ring-2 ring-[#FACC15]/85 shadow-md shrink-0" />
               <div className="min-w-0">
                 <h2
-                  id="courier-mode-chooser-title"
+                  id="parcel-delivery-mode-chooser-title"
                   className="text-lg font-extrabold tracking-tight text-white truncate"
                 >
-                  {lang === 'te' ? 'కొరియర్ రకం ఎంచుకోండి' : 'Choose Courier Type'}
+                  {lang === 'te' ? 'పార్సెల్ డెలివరీ రకం ఎంచుకోండి' : 'Choose Parcel Delivery Type'}
                 </h2>
                 <p className="text-xs text-[#FDE047] mt-0.5">
                   {lang === 'te'
-                    ? 'ఇన్‌స్టంట్ లేదా సేమ్ డే డెలివరీని ఎంచుకోండి'
-                    : 'Select Instant or Same Day delivery'}
+                    ? 'ఇన్‌స్టంట్ లేదా సేమ్ డే పార్సెల్ డెలివరీని ఎంచుకోండి'
+                    : 'Select Instant or Same Day parcel delivery'}
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={onClose}
-              aria-label={lang === 'te' ? 'మూసివేయండి' : 'Close courier options'}
+              aria-label={lang === 'te' ? 'మూసివేయండి' : 'Close parcel delivery options'}
               className="min-w-[40px] min-h-[40px] rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white flex items-center justify-center shrink-0 cursor-pointer"
             >
               <X className="w-4 h-4" />

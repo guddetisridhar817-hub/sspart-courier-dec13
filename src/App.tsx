@@ -6730,7 +6730,7 @@ export function App() {
             key="courier"
             type="button"
             onClick={() => setShowCourierModeChooser(true)}
-            aria-label={lang === 'te' ? 'కొరియర్ & పార్సెల్ బుకింగ్' : 'Courier & Parcel Booking'}
+            aria-label={lang === 'te' ? 'పార్సెల్ డెలివరీ బుకింగ్' : 'Parcel Delivery Booking'}
             className={`w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-[11px] leading-tight font-semibold cursor-pointer tap-spring ${
               showCourierModeChooser || showInstantCourierModal || showSpotCourierModal
                 ? 'bg-[#e6f5ea] text-[#0d5c2d]'

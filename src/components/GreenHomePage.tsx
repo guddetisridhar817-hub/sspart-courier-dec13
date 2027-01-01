@@ -160,14 +160,19 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
           {/* Primary Actions inside Hero when embedded or interactive */}
           {onNavigate && (
             <div className="space-y-2.5 pt-1 w-full">
-              <button
-                type="button"
-                onClick={() => onNavigate('parcel')}
-                className="min-h-[48px] px-5 py-2.5 rounded-2xl bg-[#0d5c2d] hover:bg-[#094722] text-white text-base font-bold inline-flex items-center gap-2 shadow-sm cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f6c41c]"
-              >
-                <Package className="w-5 h-5 text-[#f6c41c]" strokeWidth={2.3} />
-                <span>{lang === 'te' ? 'పార్సెల్ బుక్ చేయండి' : 'Book Parcel Delivery'}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('parcel')}
+                  className="min-h-[48px] px-5 py-2.5 rounded-2xl bg-[#0d5c2d] hover:bg-[#094722] text-white text-base font-bold inline-flex items-center gap-2 shadow-sm cursor-pointer tap-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f6c41c]"
+                >
+                  <Package className="w-5 h-5 text-[#f6c41c]" strokeWidth={2.3} />
+                  <span>{lang === 'te' ? 'పార్సెల్ బుక్ చేయండి' : 'Book Parcel Delivery'}</span>
+                </button>
+                <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-bold whitespace-nowrap">
+                  {lang === 'te' ? 'పార్సెల్ డెలివరీ' : 'Parcel Delivery'}
+                </span>
+              </div>
               <div className="flex items-center gap-3 w-full">
                 <button
                   type="button"

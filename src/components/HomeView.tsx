@@ -201,8 +201,8 @@ export function HomeView({
     }
     onNotify?.(
       lang === 'te'
-        ? 'బైక్ డెలివరీ (పార్సెల్ & కొరియర్) ఓపెన్ అవుతోంది...'
-        : 'Opening Bike Parcel & Courier Delivery...'
+        ? 'బైక్ పార్సెల్ డెలివరీ ఓపెన్ అవుతోంది...'
+        : 'Opening Bike Parcel Delivery...'
     );
     onOpenCourierFlow();
   };

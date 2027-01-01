@@ -86,6 +86,7 @@ import {
   type AdminSectionTab,
 } from './AdminDashboardHome';
 import {AdminDriversTable, type DriverEditPayload} from './AdminDriversTable';
+import AdminDriversList from './AdminDriversList';
 import {AdminPhoneSearch, type DirectoryUser} from './AdminPhoneSearch';
 import {AdminCourierRatesPanel} from './AdminCourierRatesPanel';
 import {AdminTestBookingsPurgeCard} from './AdminTestBookingsPurgeCard';
@@ -215,7 +216,7 @@ export function CareAdminView({
   const [rejectTarget, setRejectTarget] = useState<PartnerProfile | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [verifierTarget, setVerifierTarget] = useState<{uid: string; isTech: boolean} | null>(null);
-  const [driversViewMode, setDriversViewMode] = useState<'table' | 'cards'>('table');
+  const [driversViewMode, setDriversViewMode] = useState<'directory' | 'table' | 'cards'>('directory');
   const [activeAdminTab, setActiveAdminTab] = useState<AdminSectionTab>('dashboard');
   const [driverStatusFilter, setDriverStatusFilter] = useState<
     'all' | 'pending' | 'approved' | 'rejected'
@@ -833,18 +834,23 @@ export function CareAdminView({
   }, [mergedDriversList]);
 
   const filteredDriversList = useMemo(() => {
-    const q = driverSearch.trim().toLowerCase();
+    const norm = (val: unknown = '') =>
+      String(val)
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+    const cleanQ = norm(driverSearch);
     return mergedDriversList.filter((d) => {
-      if (driverStatusFilter !== 'all' && normalizeDriverStatus(d) !== driverStatusFilter) {
+      // సెర్చ్ టైప్ చేస్తుంటే అన్ని ట్యాబ్‌లలో (Pending/Approved/Rejected) వెతికి చూపిస్తుంది
+      if (!cleanQ && driverStatusFilter !== 'all' && normalizeDriverStatus(d) !== driverStatusFilter) {
         return false;
       }
-      if (!q) return true;
+      if (!cleanQ) return true;
       return (
-        (d.name || '').toLowerCase().includes(q) ||
-        (d.phone || '').toLowerCase().includes(q) ||
-        (d.bikeNumber || '').toLowerCase().includes(q) ||
-        (d.partnerId || '').toLowerCase().includes(q) ||
-        (d.area || '').toLowerCase().includes(q)
+        norm(d.name).includes(cleanQ) ||
+        norm(d.phone).includes(cleanQ) ||
+        norm(d.bikeNumber).includes(cleanQ) ||
+        norm(d.partnerId).includes(cleanQ) ||
+        norm(d.area).includes(cleanQ)
       );
     });
   }, [mergedDriversList, driverStatusFilter, driverSearch]);
@@ -1791,6 +1797,17 @@ export function CareAdminView({
                   <div className="inline-flex rounded-lg border border-amber-700/40 bg-[#1e120a] p-0.5 text-xs font-bold">
                     <button
                       type="button"
+                      onClick={() => setDriversViewMode('directory')}
+                      className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                        driversViewMode === 'directory'
+                          ? 'bg-amber-500 text-black'
+                          : 'text-amber-200 hover:text-white'
+                      }`}
+                    >
+                      {lang === 'te' ? 'డైరెక్టరీ' : 'Directory'}
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setDriversViewMode('table')}
                       className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
                         driversViewMode === 'table'
@@ -1979,7 +1996,51 @@ export function CareAdminView({
               </div>
             )}
 
-            {filteredDriversList.length === 0 ? (
+            {driversViewMode === 'directory' ? (
+              <AdminDriversList
+                drivers={mergedDriversList.map((d) => ({
+                  id: d.docId || d.uid,
+                  uid: d.uid,
+                  docId: d.docId,
+                  name: d.name,
+                  phone: d.phone,
+                  status: normalizeDriverStatus(d),
+                  isApproved: d.isApproved,
+                  vehicleNumber: d.bikeNumber,
+                  bikeNumber: d.bikeNumber,
+                  vehicleType: d.vehicleType,
+                  vehicleCategory: d.vehicleCategory,
+                  aadhaarDoc: d.aadhaarDoc,
+                  licenseDoc: d.licenseDoc,
+                  rcStatus: d.vehicleDocsStatus?.rc || (d.rcDoc ? 'Uploaded' : '-'),
+                  permitStatus: d.vehicleDocsStatus?.permit || '-',
+                  insuranceStatus:
+                    d.vehicleDocsStatus?.insurance || (d.insuranceDoc ? 'Uploaded' : '-'),
+                  fitnessStatus: d.vehicleDocsStatus?.fitness || (d.fitnessDoc ? 'Uploaded' : '-'),
+                  vehicleDocsStatus: d.vehicleDocsStatus,
+                }))}
+                onApprove={(driver) => {
+                  const targetId = driver.uid || driver.docId || driver.id;
+                  if (targetId) void handleQuickDriverStatus(targetId, 'approved');
+                }}
+                onReject={(driver) => {
+                  const targetId = driver.uid || driver.docId || driver.id;
+                  const found = mergedDriversList.find(
+                    (d) => d.uid === targetId || d.docId === targetId
+                  );
+                  if (found) {
+                    setRejectTarget(found);
+                    setRejectReason(found.rejectionReason || '');
+                  } else if (targetId) {
+                    void handleQuickDriverStatus(targetId, 'rejected');
+                  }
+                }}
+                onResetPending={(driver) => {
+                  const targetId = driver.uid || driver.docId || driver.id;
+                  if (targetId) void handleQuickDriverStatus(targetId, 'pending');
+                }}
+              />
+            ) : filteredDriversList.length === 0 ? (
               <div className="border border-dashed border-slate-300 rounded-xl bg-slate-50 p-6 text-center text-sm font-medium text-slate-600">
                 {lang === 'te'
                   ? 'ఈ విభాగంలో డ్రైవర్లు ఎవరూ లేరు.'
