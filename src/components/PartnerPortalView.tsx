@@ -41,7 +41,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import SarathiSinglePageTripFlow from './SarathiSinglePageTripFlow';
-import SarathiBookingConfirmSheet from './SarathiBookingConfirmSheet';
+import SarathiBookingCenterModal from './SarathiBookingCenterModal';
 import {
   buildDirectionsUrl,
   CARE_PHONE,
@@ -5644,8 +5644,8 @@ export function PartnerPortalView({
       {incomingAlertItem &&
         typeof document !== 'undefined' &&
         createPortal(
-          <SarathiBookingConfirmSheet
-            incomingBooking={{
+          <SarathiBookingCenterModal
+            booking={{
               id: incomingAlertItem.order.bookingId || incomingAlertItem.order.docId,
               serviceType:
                 incomingAlertItem.order.bookingType === 'service'
@@ -5656,7 +5656,7 @@ export function PartnerPortalView({
                     ? lang === 'te'
                       ? 'స్పాట్ బైక్ రైడ్'
                       : 'Spot Bike Ride'
-                    : incomingAlertItem.order.courierMode || 'Parcel',
+                    : incomingAlertItem.order.courierMode || 'SPOTDELIVERY',
               fare: incomingAlertItem.order.estimatedAmount,
               pickupAddress:
                 incomingAlertItem.order.bookingType === 'service'
@@ -5671,9 +5671,7 @@ export function PartnerPortalView({
               claimingDispatchId === incomingAlertItem.order.docId ||
               claimingDispatchId === incomingAlertItem.order.bookingId
             }
-            declineLabel="Skip"
-            acceptLabel="Accept"
-            onDecline={() => handleDeclineIncoming(incomingAlertItem.order.bookingId)}
+            onSkip={() => handleDeclineIncoming(incomingAlertItem.order.bookingId)}
             onAccept={() => {
               if (incomingAlertItem?.order) {
                 void handleAcceptOrder(incomingAlertItem.order);
