@@ -132,7 +132,10 @@ export function AdminNavTabs({
               type="button"
               onClick={() => onSelectTab(id)}
               aria-current={isActive ? 'page' : undefined}
+              data-active={isActive ? 'true' : undefined}
               className={`min-h-[44px] px-3.5 py-2 rounded-xl text-left transition-all inline-flex items-center gap-2 cursor-pointer whitespace-nowrap ${
+                isActive ? 'active-tab ' : ''
+              }${
                 isActive
                   ? 'bg-gradient-to-r from-[#FACC15] to-[#FF7A18] text-[#1e120a] shadow-sm'
                   : 'text-amber-100 hover:bg-[#2a1a10] hover:text-white'

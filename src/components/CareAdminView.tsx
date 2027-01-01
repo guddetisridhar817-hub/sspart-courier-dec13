@@ -468,7 +468,7 @@ export function CareAdminView({
     };
 
     return (
-      <div className="max-w-lg mx-auto py-6 sm:py-8">
+      <div data-admin-panel="true" className="admin-panel admin-wrapper max-w-lg mx-auto py-6 sm:py-8">
         <div className="rounded-3xl bg-[#1f120b] border border-amber-500/30 shadow-2xl p-5 sm:p-8 space-y-5 text-amber-50">
           <div className="space-y-4">
             <div className="flex items-center justify-end">
@@ -1073,7 +1073,7 @@ export function CareAdminView({
   };
 
   return (
-    <div className="space-y-6 pb-28">
+    <div data-admin-panel="true" className="admin-panel admin-wrapper admin-dashboard space-y-6 pb-28">
       {isQuotaExceeded && (
         <div
           role="alert"
@@ -1759,7 +1759,7 @@ export function CareAdminView({
       )}
 
       {!showCustomers && activeAdminTab === 'drivers' && (
-        <div className="space-y-4 pb-28">
+        <div className="admin-drivers-panel space-y-4 pb-28">
           <section aria-labelledby="partner-approvals-heading" className="bento-card p-5 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-start gap-3">

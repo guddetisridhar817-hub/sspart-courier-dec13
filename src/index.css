@@ -428,3 +428,56 @@ body:not([data-is-admin="true"]) [data-customer-profile-header="true"] {
   border-top: 1px solid #e2e8f0;
 }
 
+/* MitroSpot.online - Entire Admin Panel White BG & Black Text */
+body[data-route-admin="true"] {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  background-image: none !important;
+  color: #000000 !important;
+}
+[data-admin-panel],
+[data-admin-panel] *:not(img):not(svg):not(path):not(circle):not(rect):not(line):not(polygon),
+.admin-panel,
+.admin-panel *:not(img):not(svg):not(path):not(circle):not(rect):not(line):not(polygon),
+.admin-dashboard,
+.admin-wrapper,
+.admin-drivers-panel,
+.admin-drivers-panel *:not(img):not(svg):not(path):not(circle):not(rect):not(line):not(polygon) {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  background-image: none !important;
+  color: #000000 !important;
+  border-color: #d1d5db !important;
+  box-shadow: none !important;
+}
+[data-admin-panel] button,
+.admin-panel button,
+.admin-drivers-panel button {
+  background: #ffffff !important;
+  color: #000000 !important;
+  border: 1px solid #000000 !important;
+}
+[data-admin-panel] button[data-active="true"],
+[data-admin-panel] button[aria-current="page"],
+[data-admin-panel] button[data-active="true"] *,
+[data-admin-panel] button[aria-current="page"] *,
+.admin-panel button[data-active="true"],
+.admin-panel .active-tab,
+.admin-panel .active-tab *,
+.admin-drivers-panel .active-tab,
+.admin-drivers-panel .active-tab * {
+  background: #000000 !important;
+  background-color: #000000 !important;
+  color: #ffffff !important;
+  border-color: #000000 !important;
+}
+[data-admin-panel] input,
+[data-admin-panel] select,
+[data-admin-panel] textarea,
+.admin-panel input,
+.admin-panel select,
+.admin-panel textarea {
+  background: #ffffff !important;
+  color: #000000 !important;
+  border: 2px solid #000000 !important;
+}
