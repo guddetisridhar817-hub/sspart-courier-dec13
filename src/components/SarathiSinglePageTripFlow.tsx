@@ -1,4 +1,5 @@
 import {useEffect, useState, type ChangeEvent} from 'react';
+import {BLOCKED_STATUSES} from '../utils/cancelSarathiBooking';
 
 const CANCEL_REASONS = [
   'Customer not responding',
@@ -15,11 +16,13 @@ export interface SarathiTripBooking {
   dropAddress: string;
   customerPhone?: string;
   otp?: string | number;
+  status?: string;
   initialStage?: SarathiTripStage;
 }
 
 interface SarathiSinglePageTripFlowProps {
   booking: SarathiTripBooking | null;
+  dismissedIds?: Set<string>;
   onNotifyReached?: (booking: SarathiTripBooking) => void;
   onVerifyOtp?: (enteredOtp: string, booking: SarathiTripBooking) => boolean;
   onCompleteDrop?: (booking: SarathiTripBooking) => void;
@@ -28,6 +31,7 @@ interface SarathiSinglePageTripFlowProps {
 
 export default function SarathiSinglePageTripFlow({
   booking,
+  dismissedIds,
   onNotifyReached,
   onVerifyOtp,
   onCompleteDrop,
@@ -50,7 +54,15 @@ export default function SarathiSinglePageTripFlow({
     setStatusNote('');
   }, [booking?.id, booking?.initialStage]);
 
-  if (!booking) return null;
+  // Guard: never render idle Pickup/Drop cards or blocked/dismissed bookings
+  if (!booking?.id) return null;
+  if (dismissedIds?.has(booking.id)) return null;
+  const normalizedStatus = String(booking.status || 'accepted').toLowerCase();
+  if (BLOCKED_STATUSES.has(normalizedStatus)) return null;
+
+  const canCancel =
+    (normalizedStatus === 'accepted' || normalizedStatus === 'reached_pickup') &&
+    stage !== 'DROP';
 
   const cleanPhone = (booking.customerPhone || '').replace(/\D/g, '').slice(-10);
   const whatsappText = encodeURIComponent(
@@ -92,24 +104,26 @@ export default function SarathiSinglePageTripFlow({
 
   return (
     <div className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-40 bg-white rounded-t-3xl border-t-2 border-slate-900 p-4 shadow-2xl max-h-[72dvh] overflow-y-auto">
-      {/* Top Row: Stage + Same-Page Cancel Trigger */}
+      {/* Top Row: Stage + Guarded Same-Page Cancel Trigger */}
       <div className="flex items-center justify-between gap-2">
         <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-300 text-slate-950">
           {stage === 'PICKUP' && 'Stage 1: Pickup'}
           {stage === 'REACHED_OTP' && 'Stage 2: Reached & OTP'}
           {stage === 'DROP' && 'Stage 3: Drop Location'}
         </span>
-        <button
-          type="button"
-          onClick={() => setShowCancelBox((prev) => !prev)}
-          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-50 text-red-700 border border-red-200 cursor-pointer"
-        >
-          Cancel Booking
-        </button>
+        {canCancel && (
+          <button
+            type="button"
+            onClick={() => setShowCancelBox((prev) => !prev)}
+            className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-50 text-red-700 border border-red-200 cursor-pointer"
+          >
+            Cancel Booking
+          </button>
+        )}
       </div>
 
       {/* Same-Page Inline Cancel Panel (కొత్త పేజీ ఓపెన్ కాదు) */}
-      {showCancelBox && (
+      {canCancel && showCancelBox && (
         <div className="mt-3 p-3 rounded-2xl bg-red-50 border border-red-200 space-y-2.5">
           <div className="text-sm font-bold text-red-900">
             ఈ బుకింగ్ క్యాన్సల్ చేయాలా? (ఇదే పేజీలో)

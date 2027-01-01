@@ -43,7 +43,7 @@ export const GreenHomePage: React.FC<GreenHomePageProps> = ({
   }> = [
     {id: 'home', label: lang === 'te' ? 'హోమ్' : 'Home', icon: Home},
     {id: 'parcel', label: lang === 'te' ? 'పార్సెల్' : 'Parcel', icon: Package},
-    {id: 'truck', label: lang === 'te' ? 'ట్రక్' : 'Truck', imgSrc: '/images/default-trolley.svg'},
+    {id: 'truck', label: lang === 'te' ? 'ట్రాలీ & ట్రక్' : 'Trolley & Truck', imgSrc: '/images/default-trolley.svg'},
     {id: 'tech', label: lang === 'te' ? 'టెక్' : 'Tech', icon: Wrench},
     {id: 'orders', label: lang === 'te' ? 'ఆర్డర్లు' : 'Orders', icon: ClipboardList},
   ];

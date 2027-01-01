@@ -6724,16 +6724,16 @@ export function App() {
               setView('customer');
               setTruckOpenNonce((n) => n + 1);
             }}
-            aria-label={lang === 'te' ? 'ట్రక్ & గూడ్స్ బుకింగ్' : 'Truck & Goods Booking'}
-            className="w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-[11px] leading-tight font-semibold text-emerald-900 hover:bg-emerald-50 cursor-pointer tap-spring"
+            aria-label={lang === 'te' ? 'ట్రాలీ & ట్రక్ బుకింగ్' : 'Trolley & Truck Booking'}
+            className="w-full min-w-0 min-h-[48px] px-0.5 flex flex-col items-center justify-center py-1 rounded-2xl text-[10px] leading-tight font-semibold text-emerald-900 hover:bg-emerald-50 cursor-pointer tap-spring"
           >
             <img
               src="/images/default-trolley.svg"
-              alt="Truck"
+              alt="Trolley & Truck"
               className="w-7 h-4 mb-0.5 object-contain shrink-0"
             />
             <span className="w-full truncate text-center">
-              {lang === 'te' ? 'ట్రక్' : 'Truck'}
+              {lang === 'te' ? 'ట్రాలీ & ట్రక్' : 'Trolley & Truck'}
             </span>
           </button>
 

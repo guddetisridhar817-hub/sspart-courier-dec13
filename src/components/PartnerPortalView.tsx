@@ -463,9 +463,41 @@ export function PartnerPortalView({
   const [bikeFlowMessages, setBikeFlowMessages] = useState<
     Record<string, {tone: 'info' | 'error' | 'success'; text: string}>
   >({});
-  const [manualArea, setManualArea] = useState('');
+  const [gpsRetrying, setGpsRetrying] = useState(false);
   const [highlightedBookingId, setHighlightedBookingId] = useState<string | null>(null);
   const [cancellingDispatchId, setCancellingDispatchId] = useState<string | null>(null);
+
+  const handleRetryGps = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      onNotify?.(
+        lang === 'te'
+          ? 'ఈ డివైజ్‌లో GPS అందుబాటులో లేదు.'
+          : 'GPS is not supported on this device.'
+      );
+      return;
+    }
+    setGpsRetrying(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGpsRetrying(false);
+        const next = {
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+        };
+        window.dispatchEvent(new CustomEvent('sspart-captain-gps', {detail: next}));
+        onNotify?.(lang === 'te' ? 'GPS లొకేషన్ అప్‌డేట్ అయింది.' : 'GPS location updated.');
+      },
+      () => {
+        setGpsRetrying(false);
+        onNotify?.(
+          lang === 'te'
+            ? 'GPS ఆన్ చేయండి / Chrome Settings లో Location Allow చేయండి.'
+            : 'Please enable GPS and allow Location permission.'
+        );
+      },
+      {enableHighAccuracy: true, maximumAge: 0, timeout: 10000}
+    );
+  };
   const tripSoundPlayedRef = useRef<Set<string>>(new Set());
   const triggerTripStartSoundOnce = (bookingKey: string) => {
     if (!bookingKey) return;
@@ -570,18 +602,19 @@ export function PartnerPortalView({
 
   const [cancelledIds, setCancelledIds] = useState<Set<string>>(() => new Set());
   const [activeBooking, setActiveBooking] = useState<CourierDispatch | null>(null);
+  const [suppressAutoTripOpen, setSuppressAutoTripOpen] = useState(false);
 
   const onCancelSuccess = (bookingId: string) => {
-    if (!bookingId) return;
-    setCancelledIds((prev) => {
-      const next = new Set(prev);
-      next.add(bookingId);
-      return next;
-    });
-    setActiveBooking((curr) => {
-      const currId = curr?.bookingId || curr?.docId || '';
-      return currId === bookingId ? null : curr;
-    });
+    if (bookingId) {
+      setCancelledIds((prev) => {
+        const next = new Set(prev);
+        next.add(bookingId);
+        return next;
+      });
+    }
+    setActiveBooking(null);
+    // Cancel తర్వాత పాత లిస్ట్ నుంచి తదుపరి Pickup కార్డ్ ఆటోమేటిక్‌గా ఓపెన్ అవ్వకూడదు
+    setSuppressAutoTripOpen(true);
   };
 
   const activeAcceptedDispatches = useMemo(
@@ -594,8 +627,12 @@ export function PartnerPortalView({
   );
 
   useEffect(() => {
+    if (suppressAutoTripOpen) {
+      setActiveBooking(null);
+      return;
+    }
     setActiveBooking(pickNextActiveBooking(activeAcceptedDispatches, cancelledIds));
-  }, [activeAcceptedDispatches, cancelledIds]);
+  }, [activeAcceptedDispatches, cancelledIds, suppressAutoTripOpen]);
 
   const activeCount = activeAcceptedDispatches.length;
   const completedCount = useMemo(
@@ -939,6 +976,8 @@ export function PartnerPortalView({
     void requestAlertPermissions();
     const ok = await onAcceptDispatch(order);
     if (ok) {
+      setSuppressAutoTripOpen(false);
+      setActiveBooking(order);
       setPartnerNavTab('bookings');
       setHighlightedBookingId(order.bookingId);
       setWorkTab('mine');
@@ -2975,29 +3014,32 @@ export function PartnerPortalView({
             partnerProfile.status === 'approved' &&
             !isRechargeLocked &&
             (riderGpsStatus === 'denied' || riderGpsStatus === 'unsupported' || !riderCoords) && (
-              <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200 flex flex-wrap items-center justify-between gap-3">
-                <span className="text-xs font-semibold text-blue-950 flex items-center gap-1.5">
-                  <LocateFixed className="w-4 h-4 text-[#1D6FB8]" />
-                  {t.partnerGpsManualFallbackTitle}
+              <div
+                role="alert"
+                className="p-3.5 rounded-2xl bg-red-50 border-2 border-red-300 flex flex-wrap items-center justify-between gap-3"
+              >
+                <span className="text-xs sm:text-sm font-bold text-red-900 flex items-center gap-1.5">
+                  <LocateFixed className="w-4 h-4 text-red-600 shrink-0" />
+                  <span>
+                    {lang === 'te'
+                      ? 'GPS ఆన్ చేయండి / Allow Location'
+                      : 'Enable GPS / Allow Location'}
+                  </span>
                 </span>
-                <div className="flex items-center gap-2">
-                  <select
-                    value={manualArea || partnerProfile.area}
-                    onChange={(e) => {
-                      const area = e.target.value;
-                      setManualArea(area);
-                      if (area) onSelectManualAreaCoords(area);
-                    }}
-                    className="h-9 px-3 rounded-lg bg-white border border-blue-200 text-xs font-medium text-slate-800"
-                  >
-                    <option value="">{t.partnerGpsManualSelectLabel}</option>
-                    {HYDERABAD_LOCALITIES.map((loc) => (
-                      <option key={loc} value={loc}>
-                        {loc}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <button
+                  type="button"
+                  disabled={gpsRetrying}
+                  onClick={handleRetryGps}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white text-xs font-extrabold whitespace-nowrap cursor-pointer tap-spring"
+                >
+                  {gpsRetrying
+                    ? lang === 'te'
+                      ? 'చెక్ చేస్తోంది...'
+                      : 'Checking...'
+                    : lang === 'te'
+                      ? 'మళ్లీ ప్రయత్నించు'
+                      : 'Retry GPS'}
+                </button>
               </div>
             )}
 
@@ -3186,7 +3228,7 @@ export function PartnerPortalView({
             </section>
           ) : partnerNavTab === 'map' ? (
             (() => {
-              const mapOrder = activeAcceptedDispatches[0] ?? nearbyAvailable[0]?.order ?? null;
+              const mapOrder = activeBooking;
               const isSvc = mapOrder?.bookingType === 'service';
               const matchedMapBooking = mapOrder
                 ? safeAcceptedBookings.find(
@@ -3281,31 +3323,32 @@ export function PartnerPortalView({
                     )}
 
                     {needsManualArea && (
-                      <div className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/95 border border-blue-300 shadow-lg backdrop-blur-sm w-fit max-w-full">
-                        <LocateFixed className="w-3.5 h-3.5 text-[#1D6FB8] shrink-0" />
-                        <label
-                          htmlFor="map-overlay-area"
-                          className="text-[11px] font-bold text-slate-700 whitespace-nowrap"
+                      <div
+                        role="alert"
+                        className="pointer-events-auto flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-red-50/95 border-2 border-red-300 shadow-lg backdrop-blur-sm w-full"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-red-900 min-w-0">
+                          <LocateFixed className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                          <span className="truncate">
+                            {lang === 'te'
+                              ? 'GPS ఆన్ చేయండి / Allow Location'
+                              : 'Enable GPS / Allow Location'}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          disabled={gpsRetrying}
+                          onClick={handleRetryGps}
+                          className="min-h-[32px] px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white text-[11px] font-extrabold whitespace-nowrap cursor-pointer shrink-0"
                         >
-                          {lang === 'te' ? 'ఏరియా:' : 'Set Area:'}
-                        </label>
-                        <select
-                          id="map-overlay-area"
-                          value={manualArea || partnerProfile.area}
-                          onChange={(e) => {
-                            const area = e.target.value;
-                            setManualArea(area);
-                            if (area) onSelectManualAreaCoords(area);
-                          }}
-                          className="h-7 px-1.5 rounded-full bg-blue-50 border border-blue-200 text-[11px] font-bold text-slate-900 max-w-[140px] focus:outline-none"
-                        >
-                          <option value="">{t.partnerGpsManualSelectLabel}</option>
-                          {HYDERABAD_LOCALITIES.map((loc) => (
-                            <option key={loc} value={loc}>
-                              {loc}
-                            </option>
-                          ))}
-                        </select>
+                          {gpsRetrying
+                            ? lang === 'te'
+                              ? 'చెక్...'
+                              : 'Retrying...'
+                            : lang === 'te'
+                              ? 'Retry GPS'
+                              : 'Retry GPS'}
+                        </button>
                       </div>
                     )}
                   </div>
@@ -3343,8 +3386,10 @@ export function PartnerPortalView({
 
                   {activeBooking && !isSvc && (
                     <SarathiSinglePageTripFlow
+                      dismissedIds={cancelledIds}
                       booking={{
                         id: activeBooking.bookingId || activeBooking.docId || '',
+                        status: activeBooking.status,
                         pickupAddress: mapPickupLabel || 'Pickup Location',
                         dropAddress: mapDropLabel || mapPickupLabel || 'Drop Location',
                         customerPhone:
