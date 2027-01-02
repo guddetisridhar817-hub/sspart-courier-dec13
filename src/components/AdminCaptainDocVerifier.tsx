@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {createPortal} from 'react-dom';
+import AdminImagePreviewModal from './AdminImagePreviewModal';
 
 export type DocKey =
   | 'aadhaar'
@@ -51,8 +52,6 @@ export function AdminCaptainDocVerifier({
   disabled = false,
 }: AdminCaptainDocVerifierProps) {
   const [activeDoc, setActiveDoc] = useState<CaptainDocItem | null>(null);
-  const [zoom, setZoom] = useState(1);
-  const [rotation, setRotation] = useState(0);
   const [uploadingKey, setUploadingKey] = useState<DocKey | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
@@ -86,8 +85,6 @@ export function AdminCaptainDocVerifier({
 
   const openViewer = (doc: CaptainDocItem) => {
     setActiveDoc(doc);
-    setZoom(1);
-    setRotation(0);
     if (typeof window !== 'undefined') {
       window.history.pushState({sspartView: 'doc_viewer_fullscreen'}, '');
     }
@@ -251,15 +248,23 @@ export function AdminCaptainDocVerifier({
         </div>
       )}
 
-      {/* Fullscreen Zoom & Rotate Modal */}
+      {/* Fullscreen Preview: Images via AdminImagePreviewModal, PDFs via iframe */}
+      {activeDoc && !isPdfItem(activeDoc) && activeDoc.url && (
+        <AdminImagePreviewModal
+          imageUrl={activeDoc.url}
+          title={`${activeDoc.labelTe} (${activeDoc.labelEn})`}
+          onClose={closeViewer}
+        />
+      )}
       {activeDoc &&
+        isPdfItem(activeDoc) &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
             role="dialog"
             aria-modal="true"
             onClick={closeViewer}
-            className="fixed inset-0 z-[140] flex flex-col bg-black/95 p-4"
+            className="fixed inset-0 z-[9999] flex flex-col bg-black/95 p-4"
           >
             <div
               onClick={(e) => e.stopPropagation()}
@@ -275,65 +280,26 @@ export function AdminCaptainDocVerifier({
                 </button>
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-white truncate">{activeDoc.labelTe}</p>
-                  <p className="text-xs text-slate-400">Zoom: {Math.round(zoom * 100)}%</p>
+                  <p className="text-xs text-slate-400">PDF Document</p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                {!isPdfItem(activeDoc) && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
-                      className="rounded-lg bg-slate-800 px-3 py-1.5 text-sm font-bold text-white cursor-pointer"
-                    >
-                      −
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setZoom((z) => Math.min(4, Number((z + 0.25).toFixed(2))))}
-                      className="rounded-lg bg-slate-800 px-3 py-1.5 text-sm font-bold text-white cursor-pointer"
-                    >
-                      +
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRotation((r) => (r + 90) % 360)}
-                      className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold text-amber-300 cursor-pointer"
-                    >
-                      ↻ Rotate
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={closeViewer}
-                  className="rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
-                >
-                  Close ✕
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={closeViewer}
+                className="rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+              >
+                Close ✕
+              </button>
             </div>
             <div
               onClick={(e) => e.stopPropagation()}
               className="flex-1 overflow-auto flex items-center justify-center p-4"
             >
-              {isPdfItem(activeDoc) ? (
-                <iframe
-                  title={activeDoc.labelEn}
-                  src={activeDoc.url}
-                  className="h-full w-full min-h-[420px] rounded-xl bg-white"
-                />
-              ) : (
-                <img
-                  src={activeDoc.url}
-                  alt={activeDoc.labelEn}
-                  style={{
-                    transform: `scale(${zoom}) rotate(${rotation}deg)`,
-                    transformOrigin: 'center center',
-                  }}
-                  className="max-h-full max-w-full object-contain transition-transform duration-150"
-                />
-              )}
+              <iframe
+                title={activeDoc.labelEn}
+                src={activeDoc.url}
+                className="h-full w-full min-h-[420px] rounded-xl bg-white"
+              />
             </div>
           </div>,
           document.body

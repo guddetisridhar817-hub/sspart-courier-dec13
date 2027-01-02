@@ -194,6 +194,11 @@ import {
   type DriverStatusFilter,
 } from './utils/firestoreCache';
 import {
+  getCachedData,
+  onAppDataSync,
+  swrFetch,
+} from './utils/swrLiveSync';
+import {
   ADMIN_STATS_COLLECTION,
   computeNextDriversSummary,
   DRIVERS_SUMMARY_DOC_ID,
@@ -718,30 +723,40 @@ export function App() {
 
       inFlightFetchesRef.current.add(cacheKey);
       try {
-        const allowedStatuses =
-          statusFilter === 'all'
-            ? VALID_BOOKING_STATUSES
-            : getBookingStatusQueryValues(statusFilter);
-        const qBookings = query(
-          collection(db, SSPART_BOOKINGS_COLLECTION),
-          where('status', 'in', allowedStatuses),
-          limit(FIRESTORE_PAGE_LIMIT)
+        await swrFetch(
+          cacheKey,
+          async () => {
+            const allowedStatuses =
+              statusFilter === 'all'
+                ? VALID_BOOKING_STATUSES
+                : getBookingStatusQueryValues(statusFilter);
+            const qBookings = query(
+              collection(db, SSPART_BOOKINGS_COLLECTION),
+              where('status', 'in', allowedStatuses),
+              limit(FIRESTORE_PAGE_LIMIT)
+            );
+            const snap = await getDocs(qBookings);
+            return snap.docs
+              .map((d) => mapBookingDoc(d))
+              .filter(
+                (b): b is Booking =>
+                  Boolean(b && typeof b === 'object') && (b?.bookingEpoch ?? 0) >= BOOKING_EPOCH
+              )
+              .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
+          },
+          (data, meta) => {
+            if (!Array.isArray(data)) return;
+            setBookings(data);
+            if (!meta.fromCache) {
+              const savedAt = writeCache(cacheKey, data);
+              setLastBookingsUpdatedMs(savedAt);
+              setLastAdminUpdatedMs(savedAt);
+              fetchedKeysRef.current.add(cacheKey);
+              firstBookingsLoadRef.current = false;
+              setIsQuotaExceeded(false);
+            }
+          }
         );
-        const snap = await getDocs(qBookings);
-        const mapped = snap.docs
-          .map((d) => mapBookingDoc(d))
-          .filter(
-            (b): b is Booking =>
-              Boolean(b && typeof b === 'object') && (b?.bookingEpoch ?? 0) >= BOOKING_EPOCH
-          )
-          .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
-        setBookings(mapped);
-        const savedAt = writeCache(cacheKey, mapped);
-        setLastBookingsUpdatedMs(savedAt);
-        setLastAdminUpdatedMs(savedAt);
-        fetchedKeysRef.current.add(cacheKey);
-        firstBookingsLoadRef.current = false;
-        setIsQuotaExceeded(false);
       } catch (err) {
         if (isQuotaExceededError(err)) {
           setIsQuotaExceeded(true);
@@ -771,26 +786,36 @@ export function App() {
 
       inFlightFetchesRef.current.add(cacheKey);
       try {
-        const allowedStatuses =
-          statusFilter === 'all'
-            ? VALID_BOOKING_STATUSES
-            : getBookingStatusQueryValues(statusFilter);
-        const qLegacy = query(
-          collection(db, BOOKINGS_COLLECTION),
-          where('status', 'in', allowedStatuses),
-          limit(FIRESTORE_PAGE_LIMIT)
+        await swrFetch(
+          cacheKey,
+          async () => {
+            const allowedStatuses =
+              statusFilter === 'all'
+                ? VALID_BOOKING_STATUSES
+                : getBookingStatusQueryValues(statusFilter);
+            const qLegacy = query(
+              collection(db, BOOKINGS_COLLECTION),
+              where('status', 'in', allowedStatuses),
+              limit(FIRESTORE_PAGE_LIMIT)
+            );
+            const snap = await getDocs(qLegacy);
+            return snap.docs
+              .map((d) => mapBookingDoc(d))
+              .filter(
+                (b): b is Booking =>
+                  Boolean(b && typeof b === 'object') && (b?.bookingEpoch ?? 0) >= BOOKING_EPOCH
+              )
+              .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
+          },
+          (data, meta) => {
+            if (!Array.isArray(data)) return;
+            setLegacyBookings(data);
+            if (!meta.fromCache) {
+              writeCache(cacheKey, data);
+              fetchedKeysRef.current.add(cacheKey);
+            }
+          }
         );
-        const snap = await getDocs(qLegacy);
-        const mapped = snap.docs
-          .map((d) => mapBookingDoc(d))
-          .filter(
-            (b): b is Booking =>
-              Boolean(b && typeof b === 'object') && (b?.bookingEpoch ?? 0) >= BOOKING_EPOCH
-          )
-          .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
-        setLegacyBookings(mapped);
-        writeCache(cacheKey, mapped);
-        fetchedKeysRef.current.add(cacheKey);
       } catch (err) {
         console.error('Firestore bookings getDocs error (bookings):', err);
       } finally {
@@ -817,23 +842,33 @@ export function App() {
 
     inFlightFetchesRef.current.add(cacheKey);
     try {
-      const qDispatches = query(
-        collection(db, SSPART_COURIER_DISPATCH_COLLECTION),
-        where('status', 'in', VALID_BOOKING_STATUSES),
-        limit(FIRESTORE_PAGE_LIMIT)
+      await swrFetch(
+        cacheKey,
+        async () => {
+          const qDispatches = query(
+            collection(db, SSPART_COURIER_DISPATCH_COLLECTION),
+            where('status', 'in', VALID_BOOKING_STATUSES),
+            limit(FIRESTORE_PAGE_LIMIT)
+          );
+          const snap = await getDocs(qDispatches);
+          return snap.docs
+            .map((d) => mapDispatchDoc(d))
+            .filter(
+              (d): d is CourierDispatch =>
+                Boolean(d && typeof d === 'object') && (d?.bookingEpoch ?? 0) >= BOOKING_EPOCH
+            )
+            .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
+        },
+        (data, meta) => {
+          if (!Array.isArray(data)) return;
+          setDispatches(data);
+          if (!meta.fromCache) {
+            const savedAt = writeCache(cacheKey, data);
+            setLastCaptainUpdatedMs(savedAt);
+            fetchedKeysRef.current.add(cacheKey);
+          }
+        }
       );
-      const snap = await getDocs(qDispatches);
-      const mapped = snap.docs
-        .map((d) => mapDispatchDoc(d))
-        .filter(
-          (d): d is CourierDispatch =>
-            Boolean(d && typeof d === 'object') && (d?.bookingEpoch ?? 0) >= BOOKING_EPOCH
-        )
-        .sort((a, b) => (b?.createdAtMs ?? 0) - (a?.createdAtMs ?? 0));
-      setDispatches(mapped);
-      const savedAt = writeCache(cacheKey, mapped);
-      setLastCaptainUpdatedMs(savedAt);
-      fetchedKeysRef.current.add(cacheKey);
     } catch (err) {
       console.error('Firestore dispatches getDocs error (sspart_courier_dispatch):', err);
     } finally {
@@ -859,42 +894,56 @@ export function App() {
 
       inFlightFetchesRef.current.add(cacheKey);
       try {
-        let snap;
-        try {
-          const qPartners =
-            statusFilter === 'all'
-              ? query(
+        await swrFetch(
+          cacheKey,
+          async () => {
+            let snap;
+            try {
+              const qPartners =
+                statusFilter === 'all'
+                  ? query(
+                      collection(db, SSPART_PARTNERS_COLLECTION),
+                      limit(ADMIN_DRIVERS_FETCH_LIMIT)
+                    )
+                  : query(
+                      collection(db, SSPART_PARTNERS_COLLECTION),
+                      where('status', 'in', getDriverStatusQueryValues(statusFilter)),
+                      limit(ADMIN_DRIVERS_FETCH_LIMIT)
+                    );
+              snap = await getDocs(qPartners);
+            } catch {
+              const statuses =
+                statusFilter === 'all'
+                  ? VALID_PARTNER_STATUSES
+                  : getDriverStatusQueryValues(statusFilter);
+              snap = await getDocs(
+                query(
                   collection(db, SSPART_PARTNERS_COLLECTION),
+                  where('status', 'in', statuses),
                   limit(ADMIN_DRIVERS_FETCH_LIMIT)
                 )
-              : query(
-                  collection(db, SSPART_PARTNERS_COLLECTION),
-                  where('status', 'in', getDriverStatusQueryValues(statusFilter)),
-                  limit(ADMIN_DRIVERS_FETCH_LIMIT)
-                );
-          snap = await getDocs(qPartners);
-        } catch {
-          const statuses =
-            statusFilter === 'all'
-              ? VALID_PARTNER_STATUSES
-              : getDriverStatusQueryValues(statusFilter);
-          snap = await getDocs(
-            query(
-              collection(db, SSPART_PARTNERS_COLLECTION),
-              where('status', 'in', statuses),
-              limit(ADMIN_DRIVERS_FETCH_LIMIT)
-            )
-          );
-        }
-        const list = snap.docs
-          .map((d) => mapPartnerDoc(d, 'partner'))
-          .filter((p): p is PartnerProfile => Boolean(p))
-          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
-        setPartners(list);
-        const savedAt = writeCache(cacheKey, list);
-        setLastAdminUpdatedMs(savedAt);
-        fetchedKeysRef.current.add(cacheKey);
-        setIsQuotaExceeded(false);
+              );
+            }
+            return snap.docs
+              .map((d) => mapPartnerDoc(d, 'partner'))
+              .filter((p): p is PartnerProfile => Boolean(p))
+              .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+          },
+          (data, meta) => {
+            if (!Array.isArray(data)) return;
+            setPartners(
+              meta.fromCache
+                ? data.map((p) => (p && typeof p === 'object' ? applyRetroactiveRechargeGate(p) : p))
+                : data
+            );
+            if (!meta.fromCache) {
+              const savedAt = writeCache(cacheKey, data);
+              setLastAdminUpdatedMs(savedAt);
+              fetchedKeysRef.current.add(cacheKey);
+              setIsQuotaExceeded(false);
+            }
+          }
+        );
       } catch (err) {
         if (isQuotaExceededError(err)) {
           setIsQuotaExceeded(true);
@@ -924,40 +973,50 @@ export function App() {
 
       inFlightFetchesRef.current.add(cacheKey);
       try {
-        let snap;
-        try {
-          const qTechs =
-            statusFilter === 'all'
-              ? query(
+        await swrFetch(
+          cacheKey,
+          async () => {
+            let snap;
+            try {
+              const qTechs =
+                statusFilter === 'all'
+                  ? query(
+                      collection(db, SSPART_TECHNICIANS_COLLECTION),
+                      limit(ADMIN_DRIVERS_FETCH_LIMIT)
+                    )
+                  : query(
+                      collection(db, SSPART_TECHNICIANS_COLLECTION),
+                      where('status', 'in', getDriverStatusQueryValues(statusFilter)),
+                      limit(ADMIN_DRIVERS_FETCH_LIMIT)
+                    );
+              snap = await getDocs(qTechs);
+            } catch {
+              const statuses =
+                statusFilter === 'all'
+                  ? VALID_PARTNER_STATUSES
+                  : getDriverStatusQueryValues(statusFilter);
+              snap = await getDocs(
+                query(
                   collection(db, SSPART_TECHNICIANS_COLLECTION),
+                  where('status', 'in', statuses),
                   limit(ADMIN_DRIVERS_FETCH_LIMIT)
                 )
-              : query(
-                  collection(db, SSPART_TECHNICIANS_COLLECTION),
-                  where('status', 'in', getDriverStatusQueryValues(statusFilter)),
-                  limit(ADMIN_DRIVERS_FETCH_LIMIT)
-                );
-          snap = await getDocs(qTechs);
-        } catch {
-          const statuses =
-            statusFilter === 'all'
-              ? VALID_PARTNER_STATUSES
-              : getDriverStatusQueryValues(statusFilter);
-          snap = await getDocs(
-            query(
-              collection(db, SSPART_TECHNICIANS_COLLECTION),
-              where('status', 'in', statuses),
-              limit(ADMIN_DRIVERS_FETCH_LIMIT)
-            )
-          );
-        }
-        const list = snap.docs
-          .map((d) => mapPartnerDoc(d, 'technician'))
-          .filter((p): p is PartnerProfile => Boolean(p))
-          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
-        setTechnicians(list);
-        writeCache(cacheKey, list);
-        fetchedKeysRef.current.add(cacheKey);
+              );
+            }
+            return snap.docs
+              .map((d) => mapPartnerDoc(d, 'technician'))
+              .filter((p): p is PartnerProfile => Boolean(p))
+              .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+          },
+          (data, meta) => {
+            if (!Array.isArray(data)) return;
+            setTechnicians(data);
+            if (!meta.fromCache) {
+              writeCache(cacheKey, data);
+              fetchedKeysRef.current.add(cacheKey);
+            }
+          }
+        );
       } catch (err) {
         console.error('Firestore technicians getDocs error (sspart_technicians):', err);
       } finally {
@@ -984,40 +1043,50 @@ export function App() {
 
       inFlightFetchesRef.current.add(cacheKey);
       try {
-        let snap;
-        try {
-          const qCaptains =
-            statusFilter === 'all'
-              ? query(
+        await swrFetch(
+          cacheKey,
+          async () => {
+            let snap;
+            try {
+              const qCaptains =
+                statusFilter === 'all'
+                  ? query(
+                      collection(db, SERVICE_CAPTAINS_COLLECTION),
+                      limit(ADMIN_DRIVERS_FETCH_LIMIT)
+                    )
+                  : query(
+                      collection(db, SERVICE_CAPTAINS_COLLECTION),
+                      where('status', 'in', getDriverStatusQueryValues(statusFilter)),
+                      limit(ADMIN_DRIVERS_FETCH_LIMIT)
+                    );
+              snap = await getDocs(qCaptains);
+            } catch {
+              const statuses =
+                statusFilter === 'all'
+                  ? VALID_PARTNER_STATUSES
+                  : getDriverStatusQueryValues(statusFilter);
+              snap = await getDocs(
+                query(
                   collection(db, SERVICE_CAPTAINS_COLLECTION),
+                  where('status', 'in', statuses),
                   limit(ADMIN_DRIVERS_FETCH_LIMIT)
                 )
-              : query(
-                  collection(db, SERVICE_CAPTAINS_COLLECTION),
-                  where('status', 'in', getDriverStatusQueryValues(statusFilter)),
-                  limit(ADMIN_DRIVERS_FETCH_LIMIT)
-                );
-          snap = await getDocs(qCaptains);
-        } catch {
-          const statuses =
-            statusFilter === 'all'
-              ? VALID_PARTNER_STATUSES
-              : getDriverStatusQueryValues(statusFilter);
-          snap = await getDocs(
-            query(
-              collection(db, SERVICE_CAPTAINS_COLLECTION),
-              where('status', 'in', statuses),
-              limit(ADMIN_DRIVERS_FETCH_LIMIT)
-            )
-          );
-        }
-        const list = snap.docs
-          .map((d) => mapServiceCaptainDoc(d))
-          .filter((c): c is ServiceCaptain => Boolean(c))
-          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
-        setServiceCaptains(list);
-        writeCache(cacheKey, list);
-        fetchedKeysRef.current.add(cacheKey);
+              );
+            }
+            return snap.docs
+              .map((d) => mapServiceCaptainDoc(d))
+              .filter((c): c is ServiceCaptain => Boolean(c))
+              .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+          },
+          (data, meta) => {
+            if (!Array.isArray(data)) return;
+            setServiceCaptains(data);
+            if (!meta.fromCache) {
+              writeCache(cacheKey, data);
+              fetchedKeysRef.current.add(cacheKey);
+            }
+          }
+        );
       } catch (err) {
         console.error('Firestore service_captains getDocs error:', err);
       } finally {
@@ -1047,25 +1116,39 @@ export function App() {
       inFlightFetchesRef.current.add(cacheKey);
       try {
         setDriversError(null);
-        // Query without orderBy('createdAt') when loading 'all' so legacy driver docs missing createdAt are never excluded
-        const qDrivers =
-          statusFilter === 'all'
-            ? query(collection(db, DRIVERS_COLLECTION), limit(ADMIN_DRIVERS_FETCH_LIMIT))
-            : query(
-                collection(db, DRIVERS_COLLECTION),
-                where('status', 'in', getDriverStatusQueryValues(statusFilter)),
-                limit(ADMIN_DRIVERS_FETCH_LIMIT)
-              );
-        const snap = await getDocs(qDrivers);
-        const list = snap.docs
-          .map((d) => mapDriverDoc(d))
-          .filter((p): p is PartnerProfile => Boolean(p))
-          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
-        setDrivers(list);
-        const savedAt = writeCache(cacheKey, list);
-        setLastAdminUpdatedMs(savedAt);
-        fetchedKeysRef.current.add(cacheKey);
-        setIsQuotaExceeded(false);
+        await swrFetch(
+          cacheKey,
+          async () => {
+            // Query without orderBy('createdAt') when loading 'all' so legacy driver docs missing createdAt are never excluded
+            const qDrivers =
+              statusFilter === 'all'
+                ? query(collection(db, DRIVERS_COLLECTION), limit(ADMIN_DRIVERS_FETCH_LIMIT))
+                : query(
+                    collection(db, DRIVERS_COLLECTION),
+                    where('status', 'in', getDriverStatusQueryValues(statusFilter)),
+                    limit(ADMIN_DRIVERS_FETCH_LIMIT)
+                  );
+            const snap = await getDocs(qDrivers);
+            return snap.docs
+              .map((d) => mapDriverDoc(d))
+              .filter((p): p is PartnerProfile => Boolean(p))
+              .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+          },
+          (data, meta) => {
+            if (!Array.isArray(data)) return;
+            setDrivers(
+              meta.fromCache
+                ? data.map((d) => (d && typeof d === 'object' ? applyRetroactiveRechargeGate(d) : d))
+                : data
+            );
+            if (!meta.fromCache) {
+              const savedAt = writeCache(cacheKey, data);
+              setLastAdminUpdatedMs(savedAt);
+              fetchedKeysRef.current.add(cacheKey);
+              setIsQuotaExceeded(false);
+            }
+          }
+        );
       } catch (err) {
         if (isQuotaExceededError(err)) {
           setIsQuotaExceeded(true);
@@ -1103,6 +1186,10 @@ export function App() {
       }
       inFlightFetchesRef.current.add(cacheKey);
       try {
+        const cachedSummary = getCachedData<DriversSummaryCounts>(cacheKey);
+        if (cachedSummary && typeof cachedSummary === 'object') {
+          setDriversSummary(cachedSummary);
+        }
         const snap = await getDoc(doc(db, ADMIN_STATS_COLLECTION, DRIVERS_SUMMARY_DOC_ID));
         if (snap.exists()) {
           const d = snap.data() as Partial<DriversSummaryCounts>;
@@ -1152,6 +1239,14 @@ export function App() {
     inFlightFetchesRef.current.add(cacheKey);
     try {
       setCustomersError(null);
+      const cachedCustomers = getCachedData<CustomerRecord[]>(cacheKey);
+      const cachedCount = getCachedData<number>(countCacheKey);
+      if (Array.isArray(cachedCustomers)) {
+        setCustomers(cachedCustomers);
+      }
+      if (typeof cachedCount === 'number' && Number.isFinite(cachedCount)) {
+        setCustomersTotalCount(cachedCount);
+      }
       const colRef = collection(db, CUSTOMERS_COLLECTION);
       const latestQuery = query(
         colRef,
@@ -1913,6 +2008,62 @@ export function App() {
     fetchServiceCaptains,
     fetchCustomers,
   ]);
+
+  // Cross-tab live sync via BroadcastChannel("mitrospot_live_sync")
+  useEffect(() => {
+    return onAppDataSync((msg) => {
+      if (msg.type === 'CLEAR') {
+        clearCache(msg.key, false);
+        return;
+      }
+      if (msg.type === 'CLEAR_PREFIX') {
+        clearCachePrefix(msg.key, false);
+        return;
+      }
+      if (msg.type !== 'UPDATE') return;
+      const {key, data, t} = msg;
+      writeCache(key, data, t, false);
+      if (key === CACHE_KEYS.bookings('all') && Array.isArray(data)) {
+        setBookings(data as Booking[]);
+        setLastBookingsUpdatedMs(t);
+        setLastAdminUpdatedMs(t);
+      } else if (key === CACHE_KEYS.legacyBookings('all') && Array.isArray(data)) {
+        setLegacyBookings(data as Booking[]);
+      } else if (key === CACHE_KEYS.dispatches() && Array.isArray(data)) {
+        setDispatches(data as CourierDispatch[]);
+        setLastCaptainUpdatedMs(t);
+      } else if (key === CACHE_KEYS.drivers('all') && Array.isArray(data)) {
+        setDrivers(
+          (data as PartnerProfile[]).map((d) =>
+            d && typeof d === 'object' ? applyRetroactiveRechargeGate(d) : d
+          )
+        );
+        setLastAdminUpdatedMs(t);
+      } else if (key === CACHE_KEYS.partners('all') && Array.isArray(data)) {
+        setPartners(
+          (data as PartnerProfile[]).map((p) =>
+            p && typeof p === 'object' ? applyRetroactiveRechargeGate(p) : p
+          )
+        );
+        setLastAdminUpdatedMs(t);
+      } else if (key === CACHE_KEYS.technicians('all') && Array.isArray(data)) {
+        setTechnicians(data as PartnerProfile[]);
+      } else if (key === CACHE_KEYS.captains('all') && Array.isArray(data)) {
+        setServiceCaptains(data as ServiceCaptain[]);
+      } else if (key === CACHE_KEYS.driversSummary() && data && typeof data === 'object') {
+        setDriversSummary(data as DriversSummaryCounts);
+      } else if (key === CACHE_KEYS.customers() && Array.isArray(data)) {
+        setCustomers(data as CustomerRecord[]);
+        setLastAdminUpdatedMs(t);
+      } else if (
+        key === CACHE_KEYS.customersTotalCount() &&
+        typeof data === 'number' &&
+        Number.isFinite(data)
+      ) {
+        setCustomersTotalCount(data);
+      }
+    });
+  }, []);
 
   const isPartnerTechActive =
     partnerSessionRole === 'technician' ||

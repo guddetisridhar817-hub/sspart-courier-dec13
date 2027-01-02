@@ -35,6 +35,7 @@ import {
 import {getCaptainDutyAccess} from '../utils/captainRecharge';
 import {isSafeDocumentUrl} from '../utils/imageCompress';
 import {DriverSelfieAvatar} from './DriverSelfieAvatar';
+import AdminImagePreviewModal from './AdminImagePreviewModal';
 
 export interface DriverEditPayload {
   name: string;
@@ -119,6 +120,7 @@ export function AdminDriversTable({
   );
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+  const [previewImage, setPreviewImage] = useState<{url: string; title: string} | null>(null);
   const [editForm, setEditForm] = useState<DriverEditPayload>({
     name: '',
     phone: '',
@@ -554,15 +556,20 @@ export function AdminDriversTable({
                     return (
                       <td key={col.key} className="p-3 text-center">
                         {safe ? (
-                          <a
-                            href={docUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold hover:bg-emerald-600 hover:text-white transition"
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPreviewImage({
+                                url: docUrl!,
+                                title: `${driver.name || 'Driver'} — ${col.label}`,
+                              });
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold hover:bg-emerald-600 hover:text-white transition cursor-pointer"
                           >
                             <Check className="w-3 h-3" />
                             <span>View</span>
-                          </a>
+                          </button>
                         ) : (
                           <span className="inline-flex items-center px-2 py-1 rounded-lg bg-amber-950/60 text-amber-300/80 border border-amber-800/60 text-[11px] font-semibold">
                             {lang === 'te' ? 'లేవు' : 'Missing'}
@@ -744,17 +751,22 @@ export function AdminDriversTable({
               ].map(({label, url, Icon}) => {
                 const safe = isSafeDocumentUrl(url);
                 return safe ? (
-                  <a
+                  <button
                     key={label}
-                    href={url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex flex-col items-center gap-1 p-2.5 bg-black/40 rounded-xl border border-amber-800 hover:border-amber-400 transition text-amber-100"
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPreviewImage({
+                        url: url!,
+                        title: `${selectedDriver.name || 'Driver'} — ${label}`,
+                      });
+                    }}
+                    className="flex flex-col items-center gap-1 p-2.5 bg-black/40 rounded-xl border border-amber-800 hover:border-amber-400 transition text-amber-100 cursor-pointer"
                   >
                     <Icon className="w-4 h-4 text-amber-400" />
                     <span className="font-semibold leading-tight">{label}</span>
                     <ExternalLink className="w-3 h-3 text-amber-300/80" />
-                  </a>
+                  </button>
                 ) : (
                   <div
                     key={label}
@@ -869,15 +881,20 @@ export function AdminDriversTable({
                       <div className="font-semibold text-sm flex items-center gap-1.5 flex-wrap">
                         <span>{lang === 'te' ? item.labelTe : item.labelEn}</span>
                         {hasUrl && (
-                          <a
-                            href={docUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-0.5 text-[11px] text-amber-300 underline"
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPreviewImage({
+                                url: docUrl!,
+                                title: `${selectedDriver.name || 'Driver'} — ${lang === 'te' ? item.labelTe : item.labelEn}`,
+                              });
+                            }}
+                            className="inline-flex items-center gap-0.5 text-[11px] text-amber-300 underline cursor-pointer"
                           >
                             <span>{lang === 'te' ? 'చూడండి' : 'View'}</span>
                             <ExternalLink className="w-3 h-3" />
-                          </a>
+                          </button>
                         )}
                       </div>
                       <div
@@ -1151,6 +1168,12 @@ export function AdminDriversTable({
           </div>
         </div>
       )}
+
+      <AdminImagePreviewModal
+        imageUrl={previewImage?.url ?? null}
+        title={previewImage?.title ?? 'Document Verification'}
+        onClose={() => setPreviewImage(null)}
+      />
     </div>
   );
 }

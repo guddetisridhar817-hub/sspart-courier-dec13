@@ -1,3 +1,5 @@
+import {clearCachedData, clearCachedPrefix, setCachedData} from './swrLiveSync';
+
 export const DEFAULT_CACHE_TTL_MS = 3 * 60 * 1000; // 3 minutes
 export const STATIC_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours for rate cards, categories, banners
 export const FIRESTORE_PAGE_LIMIT = 20;
@@ -218,9 +220,15 @@ export function readCache<T>(
   }
 }
 
-export function writeCache<T>(key: string, data: T, savedAt: number = Date.now()): number {
+export function writeCache<T>(
+  key: string,
+  data: T,
+  savedAt: number = Date.now(),
+  broadcast = true
+): number {
   const envelope: CacheEnvelope<T> = {key, data, savedAt};
   memoryCache.set(key, envelope);
+  setCachedData(key, data, broadcast, savedAt);
 
   const storage = getStorage();
   if (!storage) return savedAt;
@@ -269,8 +277,9 @@ export function updateCachePrefix<T>(prefix: string, updater: (prev: T) => T): v
   }
 }
 
-export function clearCache(key: string): void {
+export function clearCache(key: string, broadcast = true): void {
   memoryCache.delete(key);
+  clearCachedData(key, broadcast);
   const storage = getStorage();
   if (!storage) return;
   try {
@@ -280,10 +289,11 @@ export function clearCache(key: string): void {
   }
 }
 
-export function clearCachePrefix(prefix: string): void {
+export function clearCachePrefix(prefix: string, broadcast = true): void {
   for (const k of Array.from(memoryCache.keys())) {
     if (k.startsWith(prefix)) memoryCache.delete(k);
   }
+  clearCachedPrefix(prefix, broadcast);
   const storage = getStorage();
   if (!storage) return;
   try {

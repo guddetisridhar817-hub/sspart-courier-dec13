@@ -3,6 +3,7 @@ import {ArrowRight, Info, Search, ShieldCheck, User, Wrench, X} from 'lucide-rea
 import {MENU_DELIVERY_ITEMS, MENU_TECH_SERVICES, type MenuDeliveryItem} from '../constants';
 import type {Lang, ServiceItem} from '../types';
 import {BrandLogo} from './BrandLogo';
+import SecurityGuardCard from './SecurityGuardCard';
 import {ServiceIcon} from './ServiceIcon';
 
 interface MenuModalProps {
@@ -66,6 +67,14 @@ export function MenuModal({
 
   const showDelivery = activeTab === 'all' || activeTab === 'delivery';
   const showTech = activeTab === 'all' || activeTab === 'technicians';
+  const showSecurityGuard =
+    activeTab === 'all' &&
+    (!queryNorm ||
+      'security guard watchman సెక్యూరిటీ గార్డ్'.includes(queryNorm) ||
+      queryNorm.includes('security') ||
+      queryNorm.includes('guard') ||
+      queryNorm.includes('సెక్యూరిటీ') ||
+      queryNorm.includes('గార్డ్'));
 
   return (
     <div
@@ -147,7 +156,7 @@ export function MenuModal({
                     : 'text-slate-200 hover:text-white'
                 }`}
               >
-                {lang === 'te' ? 'అన్నీ (36)' : 'All (36)'}
+                {lang === 'te' ? 'అన్నీ (37)' : 'All (37)'}
               </button>
               <button
                 type="button"
@@ -176,6 +185,12 @@ export function MenuModal({
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-7">
+          {showSecurityGuard && (
+            <section aria-label="Security Guard Service">
+              <SecurityGuardCard />
+            </section>
+          )}
+
           {showDelivery && (
             <section aria-labelledby="menu-section-delivery" className="space-y-4">
               <div className="rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-700 to-teal-700 text-white p-4 sm:p-5 shadow-[0_14px_30px_-12px_rgba(5,150,105,0.55)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">

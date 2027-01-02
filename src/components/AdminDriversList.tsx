@@ -1,4 +1,5 @@
 import React, {useMemo, useState} from 'react';
+import AdminImagePreviewModal from './AdminImagePreviewModal';
 
 export interface AdminDriverRecord {
   id?: string;
@@ -26,6 +27,11 @@ export interface AdminDriverRecord {
   aadhaarDoc?: string;
   licenseNumber?: string;
   licenseDoc?: string;
+  selfieUrl?: string;
+  vehiclePhotoDoc?: string;
+  rcDoc?: string;
+  insuranceDoc?: string;
+  fitnessDoc?: string;
   rcStatus?: string;
   permitStatus?: string;
   insuranceStatus?: string;
@@ -101,6 +107,7 @@ export default function AdminDriversList({
 }: AdminDriversListProps) {
   const [activeTab, setActiveTab] = useState<DriverTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [previewImage, setPreviewImage] = useState<{url: string; title: string} | null>(null);
 
   const cleanQuery = normalize(searchQuery);
 
@@ -298,6 +305,45 @@ export default function AdminDriversList({
                   </div>
                 </div>
 
+                {(driver.selfieUrl ||
+                  driver.vehiclePhotoDoc ||
+                  driver.aadhaarDoc ||
+                  driver.licenseDoc ||
+                  driver.rcDoc ||
+                  driver.insuranceDoc ||
+                  driver.fitnessDoc) && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {[
+                      {label: 'Selfie', url: driver.selfieUrl},
+                      {label: 'Vehicle Photo', url: driver.vehiclePhotoDoc},
+                      {label: 'Aadhaar', url: driver.aadhaarDoc},
+                      {label: 'Licence', url: driver.licenseDoc},
+                      {label: 'RC', url: driver.rcDoc},
+                      {label: 'Insurance', url: driver.insuranceDoc},
+                      {label: 'Fitness', url: driver.fitnessDoc},
+                    ]
+                      .filter((item): item is {label: string; url: string} =>
+                        Boolean(item.url && item.url.trim())
+                      )
+                      .map((item) => (
+                        <button
+                          key={item.label}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPreviewImage({
+                              url: item.url,
+                              title: `${driver.name || 'Driver'} — ${item.label}`,
+                            });
+                          }}
+                          className="px-2.5 py-1 text-xs font-bold bg-white text-black border border-black rounded cursor-pointer"
+                        >
+                          View {item.label}
+                        </button>
+                      ))}
+                  </div>
+                )}
+
                 <div className="flex flex-wrap gap-2 pt-2">
                   {status !== 'approved' && (
                     <button
@@ -332,6 +378,12 @@ export default function AdminDriversList({
           })}
         </div>
       )}
+
+      <AdminImagePreviewModal
+        imageUrl={previewImage?.url ?? null}
+        title={previewImage?.title ?? 'Document Verification'}
+        onClose={() => setPreviewImage(null)}
+      />
     </div>
   );
 }

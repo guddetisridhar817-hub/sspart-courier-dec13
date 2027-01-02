@@ -2098,6 +2098,11 @@ export function CareAdminView({
                   vehicleCategory: d.vehicleCategory,
                   aadhaarDoc: d.aadhaarDoc,
                   licenseDoc: d.licenseDoc,
+                  selfieUrl: d.selfieUrl || d.selfiePhotoDoc,
+                  vehiclePhotoDoc: d.vehiclePhotoDoc,
+                  rcDoc: d.rcDoc,
+                  insuranceDoc: d.insuranceDoc,
+                  fitnessDoc: d.fitnessDoc,
                   rcStatus: d.vehicleDocsStatus?.rc || (d.rcDoc ? 'Uploaded' : '-'),
                   permitStatus: d.vehicleDocsStatus?.permit || '-',
                   insuranceStatus:
