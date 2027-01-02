@@ -3,6 +3,7 @@ import {ArrowRight, Info, Search, ShieldCheck, User, Wrench, X} from 'lucide-rea
 import {MENU_DELIVERY_ITEMS, MENU_TECH_SERVICES, type MenuDeliveryItem} from '../constants';
 import type {Lang, ServiceItem} from '../types';
 import {BrandLogo} from './BrandLogo';
+import FoodKitchenBookingCard from './FoodKitchenBookingCard';
 import SecurityGuardCard from './SecurityGuardCard';
 import {ServiceIcon} from './ServiceIcon';
 
@@ -75,6 +76,21 @@ export function MenuModal({
       queryNorm.includes('guard') ||
       queryNorm.includes('సెక్యూరిటీ') ||
       queryNorm.includes('గార్డ్'));
+  const showFoodKitchen =
+    (activeTab === 'all' || activeTab === 'delivery') &&
+    (!queryNorm ||
+      'food kitchen four seasons cloud veg non-veg sweets tiffins bulk biryani ఫుడ్ కిచెన్ టిఫిన్స్ స్వీట్స్ బల్క్'.includes(
+        queryNorm
+      ) ||
+      queryNorm.includes('food') ||
+      queryNorm.includes('kitchen') ||
+      queryNorm.includes('four seasons') ||
+      queryNorm.includes('tiffin') ||
+      queryNorm.includes('sweet') ||
+      queryNorm.includes('bulk') ||
+      queryNorm.includes('biryani') ||
+      queryNorm.includes('ఫుడ్') ||
+      queryNorm.includes('కిచెన్'));
 
   return (
     <div
@@ -156,7 +172,7 @@ export function MenuModal({
                     : 'text-slate-200 hover:text-white'
                 }`}
               >
-                {lang === 'te' ? 'అన్నీ (37)' : 'All (37)'}
+                {lang === 'te' ? 'అన్నీ (38)' : 'All (38)'}
               </button>
               <button
                 type="button"
@@ -167,7 +183,7 @@ export function MenuModal({
                     : 'text-slate-200 hover:text-white'
                 }`}
               >
-                {lang === 'te' ? 'డెలివరీ (18)' : 'Delivery (18)'}
+                {lang === 'te' ? 'డెలివరీ (19)' : 'Delivery (19)'}
               </button>
               <button
                 type="button"
@@ -185,6 +201,12 @@ export function MenuModal({
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-7">
+          {showFoodKitchen && (
+            <section aria-label="Food Kitchen (Four Seasons Cloud Kitchen)">
+              <FoodKitchenBookingCard />
+            </section>
+          )}
+
           {showSecurityGuard && (
             <section aria-label="Security Guard Service">
               <SecurityGuardCard />
